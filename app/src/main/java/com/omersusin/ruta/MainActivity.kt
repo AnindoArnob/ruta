@@ -425,7 +425,7 @@ private fun RutaRoot(
             showMarkerControls = settings.showMarkerControls,
             calibrating = calibrating,
             onMarkerClick = { dropManualMarker(null) },
-            onCameraClick = { cameraLauncher.launch(Unit) },
+            onCameraClick = { cameraLauncher.launch(null) },
             onMusicClick = { openMusicApp(context) },
         )
 
