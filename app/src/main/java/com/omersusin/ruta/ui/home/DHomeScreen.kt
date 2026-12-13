@@ -273,7 +273,7 @@ fun DHomeContent(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 HorizontalDivider(color = RutaHairline)
-                BottomNav(onSettingsClick = onSettingsClick)
+                BottomNav()
             }
         }
     }
@@ -330,10 +330,10 @@ private fun WeekDots(
     }
 }
 
-private enum class NavIconKind { HOME, HISTORY, MAP, SLIDERS }
+private enum class NavIconKind { HOME, HISTORY, MAP, STATS }
 
 @Composable
-private fun BottomNav(onSettingsClick: () -> Unit) {
+private fun BottomNav() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -343,7 +343,9 @@ private fun BottomNav(onSettingsClick: () -> Unit) {
         NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
         NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = {})
         NavItem(NavIconKind.MAP, "Harita", active = false, onClick = {})
-        NavItem(NavIconKind.SLIDERS, "Ayarlar", active = false, onClick = onSettingsClick)
+        // Settings lives ONLY on the top-right sliders button (above);
+        // this slot is Stats, so there is exactly one way into Settings.
+        NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = {})
     }
 }
 
@@ -427,7 +429,18 @@ private fun NavGlyph(kind: NavIconKind, color: Color, modifier: Modifier = Modif
                 }
                 drawPath(folded, color = color, style = stroke)
             }
-            NavIconKind.SLIDERS -> drawSliders(color)
+            NavIconKind.STATS -> {
+                // Three ascending bars from a shared baseline.
+                val bars = listOf(8f, 13f, 10f)
+                bars.forEachIndexed { index, height ->
+                    val left = (5f + index * 5.5f) * s
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(left, (20f - height) * s),
+                        size = androidx.compose.ui.geometry.Size(3.5f * s, height * s),
+                    )
+                }
+            }
         }
     }
 }
