@@ -64,5 +64,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation(libs.maplibre.android)
+    implementation(libs.material.icons.core)
+
     testImplementation(libs.junit)
 }

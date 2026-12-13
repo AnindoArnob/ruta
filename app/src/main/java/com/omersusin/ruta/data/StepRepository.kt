@@ -20,6 +20,14 @@ class StepRepository(private val database: RutaDatabase) {
         dao.observeDay(epochDay).map { it?.steps ?: 0L }
 
     /**
+     * Steps for the 7 days starting at [fromEpochDay] (week strip on the
+     * home sheet). Missing days are simply absent from the map.
+     */
+    fun observeWeekSteps(fromEpochDay: Long): Flow<Map<Long, Long>> =
+        dao.observeRange(fromEpochDay, fromEpochDay + 6)
+            .map { rows -> rows.associate { it.epochDay to it.steps } }
+
+    /**
      * Records one sensor reading. The read-modify-write of day total, hour
      * bucket and sensor baseline happens in a single transaction, so a
      * process death can never leave counters half-updated.

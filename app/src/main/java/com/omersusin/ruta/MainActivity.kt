@@ -1,47 +1,34 @@
 package com.omersusin.ruta
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.service.StepService
-import com.omersusin.ruta.ui.theme.RutaCoral
-import com.omersusin.ruta.ui.theme.RutaInk
-import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.home.DHomeContent
 import com.omersusin.ruta.ui.theme.RutaTheme
-import java.text.NumberFormat
 import java.time.LocalDate
-import java.util.Locale
+import org.maplibre.android.geometry.LatLng
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,13 +43,26 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Requests ACTIVITY_RECOGNITION (required by the step sensor and the health
- * FGS type) and starts the counting service; shows today's real step total
- * from Room in the skeleton placeholder home.
+ * Wiring layer: runtime permissions, step service start, Room flows and
+ * lightweight location updates for the home map dot. All screens hang off
+ * this; the D home itself lives in ui/home/DHomeScreen.kt.
+ *
+ * Location here only centers the map and moves the now-dot while the home
+ * is visible (1 s / 1 m). Route recording during workouts is a later phase
+ * with its own stricter filtering.
  */
 @Composable
 private fun RutaRoot(repository: StepRepository) {
     val context = LocalContext.current
+    var hasLocationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+
     val activityPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -71,6 +71,9 @@ private fun RutaRoot(repository: StepRepository) {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* FGS keeps running without it; the notification just stays hidden. */ }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> hasLocationPermission = granted }
 
     LaunchedEffect(Unit) {
         val activityGranted = ContextCompat.checkSelfPermission(
@@ -91,100 +94,72 @@ private fun RutaRoot(repository: StepRepository) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        if (!hasLocationPermission) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
     }
 
-    val todaySteps by remember(repository) {
-        repository.observeTodaySteps(LocalDate.now().toEpochDay())
+    val today = remember { LocalDate.now() }
+    val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
+    val todaySteps by remember(repository, today) {
+        repository.observeTodaySteps(today.toEpochDay())
     }.collectAsState(initial = 0L)
+    val weekSteps by remember(repository, monday) {
+        repository.observeWeekSteps(monday.toEpochDay())
+    }.collectAsState(initial = emptyMap())
 
-    RutaHomePlaceholder(steps = todaySteps)
-}
+    var nowPoint by remember { mutableStateOf<LatLng?>(null) }
+    DisposableEffect(hasLocationPermission) {
+        if (!hasLocationPermission) {
+            onDispose { }
+        } else {
+            val locationManager =
+                context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    // Ignore very coarse fixes for the map dot (workout
+                    // recording will filter much stricter later).
+                    if (location.accuracy <= 100f) {
+                        nowPoint = LatLng(location.latitude, location.longitude)
+                    }
+                }
 
-/**
- * Skeleton placeholder for the locked D home screen ("Map Today"):
- * date+weather pill on top, steps headline, one thin progress line.
- * TODO(home): replace with the real D home — full-bleed MapLibre map,
- * today's route + pulsing now-dot, floating start pill, bottom sheet.
- * TODO(weather): the pill temp is sample data for now; real weather needs
- * a data source decision (candidate: Open-Meteo, no API key) and must
- * degrade silently when offline or permission is denied.
- */
-@Composable
-private fun RutaHomePlaceholder(steps: Long = 8412L) {
-    // TODO(settings): goal lives in DataStore settings later; 10.000 for now.
-    val goalSteps = 10_000
-    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
-    val formattedSteps = numberFormat.format(steps)
-    val remaining = (goalSteps - steps).coerceAtLeast(0L)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(50.dp),
-            color = Color.White,
-            shadowElevation = 2.dp,
-        ) {
-            Text(
-                text = "12 Aralık Cumartesi · 9°",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = RutaInk,
-            )
+                override fun onProviderEnabled(provider: String) = Unit
+
+                override fun onProviderDisabled(provider: String) = Unit
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+            }
+            val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .firstOrNull { runCatching { locationManager.getProvider(it) }.getOrNull() != null }
+            if (provider != null) {
+                runCatching {
+                    locationManager.getLastKnownLocation(provider)?.let { last ->
+                        if (last.accuracy <= 100f) {
+                            nowPoint = LatLng(last.latitude, last.longitude)
+                        }
+                    }
+                    @Suppress("DEPRECATION")
+                    locationManager.requestLocationUpdates(provider, 1000L, 1f, listener)
+                }
+            }
+            onDispose { locationManager.removeUpdates(listener) }
         }
-        Spacer(modifier = Modifier.height(32.dp))
-        Text(
-            text = "Ruta",
-            style = MaterialTheme.typography.headlineLarge,
-            color = RutaInk,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row {
-            Text(
-                text = formattedSteps,
-                style = MaterialTheme.typography.displayMedium,
-                color = RutaInk,
-            )
-            Text(
-                text = " adım",
-                style = MaterialTheme.typography.bodyLarge,
-                color = RutaMuted,
-                modifier = Modifier.padding(top = 28.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        val fraction = StepProgress.fraction(steps = steps.toInt(), goal = goalSteps)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(50.dp))
-                .background(Color(0xFFE7E7E0)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(50.dp))
-                    .background(RutaCoral),
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            // TODO(i18n): move to strings.xml with proper Turkish suffix/plural rules.
-            text = "Hedefe ${numberFormat.format(remaining)} kaldı · hedefin %${(fraction * 100).toInt()}'ü",
-            style = MaterialTheme.typography.bodyMedium,
-            color = RutaMuted,
-        )
     }
-}
 
-@Preview(showBackground = true)
-@Composable
-private fun RutaHomePlaceholderPreview() {
-    RutaTheme {
-        RutaHomePlaceholder()
-    }
+    DHomeContent(
+        stepsToday = todaySteps,
+        weekSteps = weekSteps,
+        mondayEpochDay = monday.toEpochDay(),
+        todayEpochDay = today.toEpochDay(),
+        nowPoint = nowPoint,
+        // TODO(nav): real destinations replace these toasts as screens land.
+        onSettingsClick = {
+            Toast.makeText(context, "Ayarlar yakında", Toast.LENGTH_SHORT).show()
+        },
+        onStartWalkClick = {
+            Toast.makeText(context, "Yürüyüş takibi yakında", Toast.LENGTH_SHORT).show()
+        },
+    )
 }

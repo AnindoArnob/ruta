@@ -23,6 +23,9 @@ interface DailyStepsDao {
     @Upsert
     suspend fun upsertHour(entity: HourlyStepsEntity)
 
+    @Query("SELECT * FROM daily_steps WHERE epochDay BETWEEN :fromEpochDay AND :toEpochDay")
+    fun observeRange(fromEpochDay: Long, toEpochDay: Long): Flow<List<DailyStepsEntity>>
+
     @Query("SELECT * FROM sensor_state WHERE id = 1")
     suspend fun getSensorState(): SensorStateEntity?
 
