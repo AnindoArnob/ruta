@@ -1,0 +1,57 @@
+package com.omersusin.ruta.data
+
+import androidx.room.withTransaction
+import com.omersusin.ruta.data.db.DailyStepsEntity
+import com.omersusin.ruta.data.db.HourlyStepsEntity
+import com.omersusin.ruta.data.db.RutaDatabase
+import com.omersusin.ruta.data.db.SensorStateEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Single entry point for step data. Every screen reads from here so the
+ * numbers can never disagree between views.
+ */
+class StepRepository(private val database: RutaDatabase) {
+
+    private val dao = database.dailyStepsDao()
+
+    fun observeTodaySteps(epochDay: Long): Flow<Long> =
+        dao.observeDay(epochDay).map { it?.steps ?: 0L }
+
+    /**
+     * Records one sensor reading. The read-modify-write of day total, hour
+     * bucket and sensor baseline happens in a single transaction, so a
+     * process death can never leave counters half-updated.
+     */
+    suspend fun recordSensorReading(
+        rawValue: Long,
+        epochDay: Long,
+        hourOfDay: Int,
+        nowMillis: Long,
+    ) {
+        database.withTransaction {
+            val previous = dao.getSensorState()
+            val delta = StepDeltaCalculator.delta(previous?.lastRawValue, rawValue)
+            dao.upsertSensorState(SensorStateEntity(lastRawValue = rawValue))
+            if (delta > 0L) {
+                val day = dao.getDay(epochDay)
+                dao.upsertDay(
+                    DailyStepsEntity(
+                        epochDay = epochDay,
+                        steps = (day?.steps ?: 0L) + delta,
+                        updatedAtMillis = nowMillis,
+                    ),
+                )
+                val hour = dao.getHour(epochDay, hourOfDay)
+                dao.upsertHour(
+                    HourlyStepsEntity(
+                        epochDay = epochDay,
+                        hourOfDay = hourOfDay,
+                        steps = (hour?.steps ?: 0L) + delta,
+                    ),
+                )
+            }
+        }
+    }
+}

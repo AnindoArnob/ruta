@@ -1,0 +1,31 @@
+package com.omersusin.ruta.data.db
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DailyStepsDao {
+
+    @Query("SELECT * FROM daily_steps WHERE epochDay = :epochDay")
+    fun observeDay(epochDay: Long): Flow<DailyStepsEntity?>
+
+    @Query("SELECT * FROM daily_steps WHERE epochDay = :epochDay")
+    suspend fun getDay(epochDay: Long): DailyStepsEntity?
+
+    @Upsert
+    suspend fun upsertDay(entity: DailyStepsEntity)
+
+    @Query("SELECT * FROM hourly_steps WHERE epochDay = :epochDay AND hourOfDay = :hourOfDay")
+    suspend fun getHour(epochDay: Long, hourOfDay: Int): HourlyStepsEntity?
+
+    @Upsert
+    suspend fun upsertHour(entity: HourlyStepsEntity)
+
+    @Query("SELECT * FROM sensor_state WHERE id = 1")
+    suspend fun getSensorState(): SensorStateEntity?
+
+    @Upsert
+    suspend fun upsertSensorState(entity: SensorStateEntity)
+}
