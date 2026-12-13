@@ -534,22 +534,6 @@ private fun RutaRoot(
             },
             onHeightChange = { cm -> scope.launch { settingsRepository.setHeightCm(cm) } },
             onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },
-            onAutoPauseChange = { enabled ->
-                scope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
-            },
-            onVoiceCuesChange = { enabled ->
-                scope.launch { settingsRepository.setVoiceCuesEnabled(enabled) }
-            },
-            onSmartDetectChange = { enabled ->
-                scope.launch { settingsRepository.setSmartWalkDetectEnabled(enabled) }
-            },
-            onShowMarkerControlsChange = { shown ->
-                scope.launch { settingsRepository.setShowMarkerControls(shown) }
-            },
-            onCalibrateClick = {
-                calibrating = true
-                startWorkout()
-            },
             locationGranted = hasLocationPermission,
             onRequestLocationClick = {
                 locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
