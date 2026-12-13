@@ -53,8 +53,16 @@ object GeoMath {
         for (km in 1..fullKilometers) {
             val target = km * 1000.0
             var index = 1
-            while (index < cumulative.size && cumulative[index] < target) index++
-            if (index >= cumulative.size) break
+            while (index < cumulative.size && cumulative[index] < target - 0.01) index++
+            if (index >= cumulative.size) {
+                // Walk ended within a centimetre of the boundary (floating
+                // point noise at the final point): count the split there.
+                if (cumulative.last() < target - 0.01) break
+                val crossingMillis = points.last().recordedAtMillis
+                splits += (crossingMillis - previousSplitMillis) / 1000L
+                previousSplitMillis = crossingMillis
+                continue
+            }
             val segmentMeters = cumulative[index] - cumulative[index - 1]
             val fraction = if (segmentMeters > 0.0) {
                 (target - cumulative[index - 1]) / segmentMeters
