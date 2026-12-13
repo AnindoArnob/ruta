@@ -45,7 +45,8 @@ object GeoMath {
             )
             cumulative += total
         }
-        val fullKilometers = (total / 1000.0).toInt()
+        // +1 cm tolerance: ending a hair under 2000.0 m still counts 2 km.
+        val fullKilometers = ((total + 0.01) / 1000.0).toInt()
         if (fullKilometers < 1) return emptyList()
 
         val splits = ArrayList<Long>(fullKilometers)
