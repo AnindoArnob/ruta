@@ -16,14 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -123,12 +119,7 @@ fun DHomeContent(
             color = Color.White,
             shadowElevation = 2.dp,
         ) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = "Ayarlar",
-                modifier = Modifier.padding(9.dp),
-                tint = RutaInk,
-            )
+            SlidersIcon(modifier = Modifier.padding(9.dp).size(18.dp), color = RutaInk)
         }
 
         // Start-walk pill floats on the map, above the sheet (bottom-right).
@@ -145,12 +136,7 @@ fun DHomeContent(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = StartPillAccent,
-                    modifier = Modifier.size(18.dp),
-                )
+                PlayIcon(modifier = Modifier.size(18.dp), color = StartPillAccent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Yürüyüşe başla",
@@ -331,6 +317,8 @@ private fun WeekDots(
     }
 }
 
+private enum class NavIconKind { HOME, HISTORY, MAP, SLIDERS }
+
 @Composable
 private fun BottomNav(onSettingsClick: () -> Unit) {
     Row(
@@ -339,16 +327,16 @@ private fun BottomNav(onSettingsClick: () -> Unit) {
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        NavItem(Icons.Filled.Home, "Bugün", active = true, onClick = {})
-        NavItem(Icons.Filled.History, "Geçmiş", active = false, onClick = {})
-        NavItem(Icons.Filled.Map, "Harita", active = false, onClick = {})
-        NavItem(Icons.Filled.Tune, "Ayarlar", active = false, onClick = onSettingsClick)
+        NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
+        NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = {})
+        NavItem(NavIconKind.MAP, "Harita", active = false, onClick = {})
+        NavItem(NavIconKind.SLIDERS, "Ayarlar", active = false, onClick = onSettingsClick)
     }
 }
 
 @Composable
 private fun NavItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    kind: NavIconKind,
     label: String,
     active: Boolean,
     onClick: () -> Unit,
@@ -369,13 +357,107 @@ private fun NavItem(
             )
             Spacer(modifier = Modifier.height(3.dp))
         }
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        NavGlyph(kind = kind, color = tint, modifier = Modifier.size(20.dp))
         Text(
             text = label,
             fontSize = 10.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             color = tint,
         )
+    }
+}
+
+/** Line glyphs in a 24-unit space, matching the D mockup's thin icons. */
+@Composable
+private fun NavGlyph(kind: NavIconKind, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val stroke = Stroke(width = 1.7f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            NavIconKind.HOME -> {
+                val house = Path().apply {
+                    moveTo(o(4f, 11f).x, o(4f, 11f).y)
+                    lineTo(o(12f, 4f).x, o(12f, 4f).y)
+                    lineTo(o(20f, 11f).x, o(20f, 11f).y)
+                    moveTo(o(5.5f, 9.5f).x, o(5.5f, 9.5f).y)
+                    lineTo(o(5.5f, 20f).x, o(5.5f, 20f).y)
+                    lineTo(o(18.5f, 20f).x, o(18.5f, 20f).y)
+                    lineTo(o(18.5f, 9.5f).x, o(18.5f, 9.5f).y)
+                    moveTo(o(10f, 20f).x, o(10f, 20f).y)
+                    lineTo(o(10f, 14.5f).x, o(10f, 14.5f).y)
+                    lineTo(o(14f, 14.5f).x, o(14f, 14.5f).y)
+                    lineTo(o(14f, 20f).x, o(14f, 20f).y)
+                }
+                drawPath(house, color = color, style = stroke)
+            }
+            NavIconKind.HISTORY -> {
+                drawCircle(color = color, radius = 7.5f * s, center = o(12f, 12f), style = stroke)
+                drawLine(color, o(12f, 12f), o(12f, 7.8f), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+                drawLine(color, o(12f, 12f), o(15.4f, 14f), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+            }
+            NavIconKind.MAP -> {
+                val folded = Path().apply {
+                    moveTo(o(3f, 6f).x, o(3f, 6f).y)
+                    lineTo(o(9f, 3.5f).x, o(9f, 3.5f).y)
+                    lineTo(o(15f, 6f).x, o(15f, 6f).y)
+                    lineTo(o(21f, 3.5f).x, o(21f, 3.5f).y)
+                    lineTo(o(21f, 18f).x, o(21f, 18f).y)
+                    lineTo(o(15f, 20.5f).x, o(15f, 20.5f).y)
+                    lineTo(o(9f, 18f).x, o(9f, 18f).y)
+                    lineTo(o(3f, 20.5f).x, o(3f, 20.5f).y)
+                    close()
+                    moveTo(o(9f, 3.5f).x, o(9f, 3.5f).y)
+                    lineTo(o(9f, 18f).x, o(9f, 18f).y)
+                    moveTo(o(15f, 6f).x, o(15f, 6f).y)
+                    lineTo(o(15f, 20.5f).x, o(15f, 20.5f).y)
+                }
+                drawPath(folded, color = color, style = stroke)
+            }
+            NavIconKind.SLIDERS -> drawSliders(color)
+        }
+    }
+}
+
+@Composable
+private fun SlidersIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        drawSliders(color)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSliders(color: Color) {
+    val s = size.width / 24f
+    fun o(x: Float, y: Float) = Offset(x * s, y * s)
+    val tracks = listOf(6f to 14f, 12f to 9f, 18f to 16f)
+    for ((y, knobX) in tracks) {
+        drawLine(color, o(4f, y), o(20f, y), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+        drawCircle(
+            color = Color.White,
+            radius = 2.3f * s,
+            center = o(knobX, y),
+        )
+        drawCircle(
+            color = color,
+            radius = 2.3f * s,
+            center = o(knobX, y),
+            style = Stroke(width = 1.5f * s),
+        )
+    }
+}
+
+@Composable
+private fun PlayIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val triangle = Path().apply {
+            moveTo(o(8f, 5f).x, o(8f, 5f).y)
+            lineTo(o(19f, 12f).x, o(19f, 12f).y)
+            lineTo(o(8f, 19f).x, o(8f, 19f).y)
+            close()
+        }
+        drawPath(triangle, color = color)
     }
 }
 
