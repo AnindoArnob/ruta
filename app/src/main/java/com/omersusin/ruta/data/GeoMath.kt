@@ -4,6 +4,7 @@ import com.omersusin.ruta.data.db.RoutePointEntity
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -72,7 +73,9 @@ object GeoMath {
             }
             val t0 = points[index - 1].recordedAtMillis
             val t1 = points[index].recordedAtMillis
-            val crossingMillis = t0 + ((t1 - t0) * fraction).toLong()
+            // Round, don't truncate: fraction can be 0.9999999999 when the
+            // crossing lands on a point, and truncating shaves a whole second.
+            val crossingMillis = t0 + ((t1 - t0) * fraction).roundToLong()
             splits += (crossingMillis - previousSplitMillis) / 1000L
             previousSplitMillis = crossingMillis
         }
