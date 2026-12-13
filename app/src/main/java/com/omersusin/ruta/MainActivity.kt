@@ -52,6 +52,10 @@ import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.StepService
+import com.omersusin.ruta.data.db.WorkoutEntity
+import com.omersusin.ruta.ui.history.HistoryContent
+import com.omersusin.ruta.ui.history.HistoryDayRow
+import com.omersusin.ruta.ui.history.WorkoutDetailContent
 import com.omersusin.ruta.ui.home.DHomeContent
 import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
@@ -108,7 +112,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS }
+private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS, HISTORY, WORKOUT_DETAIL }
 
 /**
  * Wiring layer: runtime permissions, step service start, Room flows,
@@ -131,6 +135,7 @@ private fun RutaRoot(
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var calibrating by remember { mutableStateOf(false) }
+    var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
     var hasActivityPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -312,6 +317,53 @@ private fun RutaRoot(
     }
     val splitsSeconds = remember(liveRouteEntities) {
         GeoMath.kmSplitsSeconds(liveRouteEntities)
+    }
+
+    // History: last 30 days + finished workouts.
+    val last30Steps by remember(stepRepository, today) {
+        stepRepository.observeStepsBetween(
+            today.minusDays(29).toEpochDay(),
+            today.toEpochDay(),
+        )
+    }.collectAsState(initial = emptyMap())
+    val historyDays = remember(last30Steps, settings.goalSteps, today) {
+        (29 downTo 0).map { offset ->
+            val epochDay = today.minusDays(offset.toLong()).toEpochDay()
+            val steps = last30Steps[epochDay] ?: 0L
+            HistoryDayRow(
+                epochDay = epochDay,
+                steps = steps,
+                goalMet = steps >= settings.goalSteps.toLong(),
+            )
+        }
+    }
+    val finishedWorkouts by remember(workoutRepository) {
+        workoutRepository.observeFinishedWorkouts()
+    }.collectAsState(initial = emptyList())
+
+    // Workout detail flows (null until a workout is picked).
+    val detailWorkout by remember(selectedWorkoutId, workoutRepository) {
+        val id = selectedWorkoutId
+        if (id == null) flowOf<WorkoutEntity?>(null)
+        else workoutRepository.observeWorkout(id)
+    }.collectAsState(initial = null)
+    val detailRouteEntities by remember(selectedWorkoutId, workoutRepository) {
+        val id = selectedWorkoutId
+        if (id == null) flowOf(emptyList<RoutePointEntity>())
+        else workoutRepository.observeRoutePoints(id)
+    }.collectAsState(initial = emptyList())
+    val detailBreaks by remember(selectedWorkoutId, workoutRepository) {
+        val id = selectedWorkoutId
+        if (id == null) flowOf(emptyList())
+        else workoutRepository.observeBreakMarkers(id)
+    }.collectAsState(initial = emptyList())
+    val detailMarkers by remember(selectedWorkoutId, workoutRepository) {
+        val id = selectedWorkoutId
+        if (id == null) flowOf(emptyList())
+        else workoutRepository.observeManualMarkers(id)
+    }.collectAsState(initial = emptyList())
+    val detailRoutePoints = remember(detailRouteEntities) {
+        detailRouteEntities.map { LatLng(it.latitude, it.longitude) }
     }
 
     var nowPoint by remember { mutableStateOf<LatLng?>(null) }
@@ -516,7 +568,11 @@ private fun RutaRoot(
     BackHandler(enabled = screen != RutaScreen.HOME) {
         // Leaving the live screen does not stop recording; the service
         // keeps the workout alive and the home pill offers to return.
-        screen = RutaScreen.HOME
+        screen = if (screen == RutaScreen.WORKOUT_DETAIL) {
+            RutaScreen.HISTORY
+        } else {
+            RutaScreen.HOME
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -554,6 +610,7 @@ private fun RutaRoot(
             strideMeters = settings.strideMeters,
             onSettingsClick = { screen = RutaScreen.SETTINGS },
             onStatsClick = { screen = RutaScreen.STATS },
+            onHistoryClick = { screen = RutaScreen.HISTORY },
             onStartWalkClick = {
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
@@ -595,6 +652,45 @@ private fun RutaRoot(
             nowPlaying = nowPlaying,
             showNowPlaying = settings.showNowPlaying && nowPlayingAccessGranted,
             )
+        }
+
+        AnimatedVisibility(
+            visible = screen == RutaScreen.HISTORY,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            HistoryContent(
+                days = historyDays,
+                workouts = finishedWorkouts,
+                useKm = settings.useKm,
+                onWorkoutClick = { workoutId ->
+                    selectedWorkoutId = workoutId
+                    screen = RutaScreen.WORKOUT_DETAIL
+                },
+                onBackClick = { screen = RutaScreen.HOME },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = screen == RutaScreen.WORKOUT_DETAIL,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            val workout = detailWorkout
+            if (workout != null) {
+                WorkoutDetailContent(
+                    workout = workout,
+                    routePoints = detailRoutePoints,
+                    breakMarkers = detailBreaks,
+                    manualMarkers = detailMarkers,
+                    weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
+                    useKm = settings.useKm,
+                    onNoteSave = { markerId, note ->
+                        scope.launch { workoutRepository.updateMarkerNote(markerId, note) }
+                    },
+                    onBackClick = { screen = RutaScreen.HISTORY },
+                )
+            }
         }
 
         AnimatedVisibility(

@@ -102,6 +102,13 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
     fun observeLatestFinishedWorkout(): Flow<WorkoutEntity?> =
         workoutDao.observeLatestFinishedWorkout()
 
+    fun observeFinishedWorkouts(): Flow<List<WorkoutEntity>> =
+        workoutDao.observeFinishedWorkouts()
+
+    suspend fun updateMarkerNote(markerId: Long, note: String?) {
+        workoutDao.updateMarkerNote(markerId, note)
+    }
+
     suspend fun addBreakMarker(
         workoutId: Long,
         latitude: Double,

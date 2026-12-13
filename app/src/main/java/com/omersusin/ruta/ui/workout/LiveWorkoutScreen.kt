@@ -3,8 +3,10 @@ package com.omersusin.ruta.ui.workout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -19,7 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -137,7 +141,8 @@ fun LiveWorkoutContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 20.dp, top = 36.dp)
+                .statusBarsPadding()
+                .padding(start = 20.dp, top = 12.dp)
                 .size(36.dp)
                 .clickable(onClick = onBackClick),
             shape = CircleShape,
@@ -153,14 +158,16 @@ fun LiveWorkoutContent(
         // the live media session. When nothing plays, the same button keeps
         // its original job: open the user's default music app.
         val musicPlaying = showNowPlaying && nowPlaying.isPlaying
-        if (musicPlaying && musicExpanded) {
+        AnimatedVisibility(
+            visible = musicPlaying && musicExpanded,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(end = 20.dp, top = 56.dp),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 20.dp, top = 36.dp)
-                    .animateContentSize(
-                        spring(dampingRatio = 0.7f, stiffness = 380f),
-                    ),
                 shape = RoundedCornerShape(50.dp),
                 color = Color.White,
                 shadowElevation = 3.dp,
@@ -223,11 +230,13 @@ fun LiveWorkoutContent(
                     }
                 }
             }
-        } else {
+        }
+        if (!musicExpanded) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 20.dp, top = 36.dp)
+                    .statusBarsPadding()
+                    .padding(end = 20.dp, top = 12.dp)
                     .size(36.dp)
                     .clickable {
                         if (musicPlaying) musicExpanded = true else onMusicClick()
@@ -257,7 +266,8 @@ fun LiveWorkoutContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 36.dp),
+                .statusBarsPadding()
+                .padding(top = 12.dp),
             shape = RoundedCornerShape(50.dp),
             color = Color.White,
             shadowElevation = 2.dp,
@@ -295,6 +305,7 @@ fun LiveWorkoutContent(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
                 .clip(RoundedCornerShape(24.dp))

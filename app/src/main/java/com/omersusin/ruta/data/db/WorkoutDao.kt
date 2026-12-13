@@ -72,6 +72,9 @@ interface WorkoutDao {
     )
     fun observeLatestFinishedWorkout(): Flow<WorkoutEntity?>
 
+    @Query("UPDATE break_markers SET note = :note WHERE id = :markerId")
+    suspend fun updateMarkerNote(markerId: Long, note: String?)
+
     @Query("SELECT COUNT(*) FROM break_markers WHERE kind = 'break'")
     fun observeBreakCount(): Flow<Int>
 

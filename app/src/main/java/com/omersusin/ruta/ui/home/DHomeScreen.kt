@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -94,6 +96,7 @@ fun DHomeContent(
     onCalibrateClick: () -> Unit = {},
     onCalibrateDismiss: () -> Unit = {},
     onStatsClick: () -> Unit = {},
+    onHistoryClick: () -> Unit = {},
     showActivityPermissionBanner: Boolean = false,
     onGrantActivityClick: () -> Unit = {},
     useKm: Boolean = true,
@@ -132,7 +135,8 @@ fun DHomeContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 20.dp, top = 36.dp),
+                .statusBarsPadding()
+                .padding(start = 20.dp, top = 12.dp),
             shape = RoundedCornerShape(50.dp),
             color = Color.White,
             shadowElevation = 2.dp,
@@ -156,7 +160,8 @@ fun DHomeContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = 20.dp, top = 36.dp)
+                .statusBarsPadding()
+                .padding(end = 20.dp, top = 12.dp)
                 .size(36.dp)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -175,7 +180,8 @@ fun DHomeContent(
             visible = showActivityPermissionBanner,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(start = 20.dp, end = 20.dp, top = 84.dp),
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 48.dp),
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -226,7 +232,8 @@ fun DHomeContent(
             visible = showCalibrationBanner && !showActivityPermissionBanner,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(start = 20.dp, end = 20.dp, top = 84.dp),
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 48.dp),
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically(),
         ) {
@@ -333,6 +340,7 @@ fun DHomeContent(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(340.dp)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
@@ -442,7 +450,7 @@ fun DHomeContent(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 HorizontalDivider(color = RutaHairline)
-                BottomNav(onStatsClick = onStatsClick)
+                BottomNav(onStatsClick = onStatsClick, onHistoryClick = onHistoryClick)
             }
         }
     }
@@ -502,7 +510,7 @@ private fun WeekDots(
 private enum class NavIconKind { HOME, HISTORY, MAP, STATS }
 
 @Composable
-private fun BottomNav(onStatsClick: () -> Unit) {
+private fun BottomNav(onStatsClick: () -> Unit, onHistoryClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -510,7 +518,7 @@ private fun BottomNav(onStatsClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
-        NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = {})
+        NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = onHistoryClick)
         NavItem(NavIconKind.MAP, "Harita", active = false, onClick = {})
         // Settings lives ONLY on the top-right sliders button (above);
         // this slot is Stats, so there is exactly one way into Settings.

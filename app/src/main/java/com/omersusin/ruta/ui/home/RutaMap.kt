@@ -36,6 +36,7 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.style.layers.CircleLayer
@@ -78,6 +79,7 @@ fun RutaMap(
     routePoints: List<LatLng> = emptyList(),
     breakPoints: List<LatLng> = emptyList(),
     markerPoints: List<LatLng> = emptyList(),
+    fitBoundsPoints: List<LatLng> = emptyList(),
     followLocation: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -116,6 +118,7 @@ fun RutaMap(
     var centeredOnce by remember(mapView) { mutableStateOf(false) }
     var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
     var lastDrawnRoute by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
+    var lastFittedPoints by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnBreaks by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnMarkers by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     val currentNowPoint by rememberUpdatedState(nowPoint)
@@ -230,6 +233,17 @@ fun RutaMap(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
         update = {
+            if (fitBoundsPoints.size >= 2 && fitBoundsPoints != lastFittedPoints) {
+                lastFittedPoints = fitBoundsPoints
+                val map = libreMap
+                if (map != null && styleLoaded) {
+                    val boundsBuilder = LatLngBounds.Builder()
+                    fitBoundsPoints.forEach { boundsBuilder.include(it) }
+                    map.moveCamera(
+                        CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 64),
+                    )
+                }
+            }
             if (markerPoints != lastDrawnMarkers) {
                 lastDrawnMarkers = markerPoints
                 markerSource?.setGeoJson(

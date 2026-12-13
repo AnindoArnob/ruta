@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -89,7 +91,10 @@ fun SettingsContent(
             .fillMaxSize()
             .background(Color(0xFFF7F6F2))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 36.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 12.dp, bottom = 36.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
