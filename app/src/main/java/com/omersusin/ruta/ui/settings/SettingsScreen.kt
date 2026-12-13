@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -69,6 +70,12 @@ fun SettingsContent(
     onSmartDetectChange: (Boolean) -> Unit,
     onShowMarkerControlsChange: (Boolean) -> Unit,
     onCalibrateClick: () -> Unit = {},
+    onShowNowPlayingChange: (Boolean) -> Unit,
+    nowPlayingAccessGranted: Boolean,
+    onNowPlayingAccessClick: () -> Unit,
+    stepSensorAvailable: Boolean,
+    activityGranted: Boolean,
+    lastRawSensorValue: Long?,
     locationGranted: Boolean,
     onRequestLocationClick: () -> Unit,
     onOpenSystemSettingsClick: () -> Unit,
@@ -329,7 +336,6 @@ fun SettingsContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
                             .height(38.dp)
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
@@ -389,6 +395,50 @@ fun SettingsContent(
                 checked = settings.showMarkerControls,
                 onCheckedChange = onShowMarkerControlsChange,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Çalan müzik bilgisi",
+                description = "Canlı ekranda çalan şarkının kapağını gösterir.",
+                checked = settings.showNowPlaying,
+                onCheckedChange = onShowNowPlayingChange,
+            )
+            if (settings.showNowPlaying && !nowPlayingAccessGranted) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.clickable(onClick = onNowPlayingAccessClick),
+                    shape = RoundedCornerShape(50.dp),
+                    color = RutaInk,
+                ) {
+                    Text(
+                        text = "Bildirim erişimi ver",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Device diagnostics (why steps might be zero).
+        SettingsCard {
+            Text("Cihaz durumu", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Adım sayımı çalışmıyorsa buradan görürsün.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            DiagnosticRow("Adım sensörü", if (stepSensorAvailable) "Var" else "Yok")
+            DiagnosticRow("Aktivite izni", if (activityGranted) "Açık" else "Kapalı")
+            DiagnosticRow(
+                "Son sensör değeri",
+                lastRawSensorValue?.let { numberFormat.format(it) } ?: "—",
+                last = true,
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -424,6 +474,19 @@ fun SettingsContent(
             }
         }
     }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String, last: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Text(label, fontSize = 13.sp, color = RutaMuted, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+    }
+    if (!last) HorizontalDivider(color = RutaHairline)
 }
 
 @Composable
@@ -569,6 +632,12 @@ private fun SettingsContentPreview() {
             onVoiceCuesChange = {},
             onSmartDetectChange = {},
             onShowMarkerControlsChange = {},
+            onShowNowPlayingChange = {},
+            nowPlayingAccessGranted = true,
+            onNowPlayingAccessClick = {},
+            stepSensorAvailable = true,
+            activityGranted = true,
+            lastRawSensorValue = 12345L,
             locationGranted = true,
             onRequestLocationClick = {},
             onOpenSystemSettingsClick = {},

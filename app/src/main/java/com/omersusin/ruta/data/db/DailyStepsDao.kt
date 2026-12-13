@@ -32,6 +32,9 @@ interface DailyStepsDao {
     @Query("SELECT * FROM sensor_state WHERE id = 1")
     suspend fun getSensorState(): SensorStateEntity?
 
+    @Query("SELECT * FROM sensor_state WHERE id = 1")
+    fun observeSensorState(): Flow<SensorStateEntity?>
+
     @Upsert
     suspend fun upsertSensorState(entity: SensorStateEntity)
 }

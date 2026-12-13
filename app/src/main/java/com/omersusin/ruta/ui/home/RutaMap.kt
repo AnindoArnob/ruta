@@ -14,6 +14,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -114,6 +115,10 @@ fun RutaMap(
     var lastMarkerCount by remember(mapView) { mutableIntStateOf(-1) }
     var centeredOnce by remember(mapView) { mutableStateOf(false) }
     var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
+    var lastDrawnRoute by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
+    var lastDrawnBreaks by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
+    var lastDrawnMarkers by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
+    val currentNowPoint by rememberUpdatedState(nowPoint)
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
     var showLoadError by remember(mapView) { mutableStateOf(false) }
 
@@ -202,6 +207,13 @@ fun RutaMap(
                     .zoom(10.0)
                     .build()
                 styleLoaded = true
+                // A fix may have arrived before the style finished loading;
+                // center on it now that the camera actually sticks.
+                val point = currentNowPoint
+                if (point != null && !centeredOnce) {
+                    centeredOnce = true
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
+                }
             }
         }
     }
@@ -218,8 +230,8 @@ fun RutaMap(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
         update = {
-            if (markerPoints.size != lastMarkerCount) {
-                lastMarkerCount = markerPoints.size
+            if (markerPoints != lastDrawnMarkers) {
+                lastDrawnMarkers = markerPoints
                 markerSource?.setGeoJson(
                     FeatureCollection.fromFeatures(
                         markerPoints.map {
@@ -228,8 +240,8 @@ fun RutaMap(
                     ),
                 )
             }
-            if (breakPoints.size != lastBreakCount) {
-                lastBreakCount = breakPoints.size
+            if (breakPoints != lastDrawnBreaks) {
+                lastDrawnBreaks = breakPoints
                 breakSource?.setGeoJson(
                     FeatureCollection.fromFeatures(
                         breakPoints.map {
@@ -238,14 +250,22 @@ fun RutaMap(
                     ),
                 )
             }
-            if (routePoints.size >= 2 && routePoints.size != lastRoutePointCount) {
-                lastRoutePointCount = routePoints.size
-                val line = LineString.fromLngLats(
-                    routePoints.map { Point.fromLngLat(it.longitude, it.latitude) },
-                )
-                routeSource?.setGeoJson(
-                    FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(line))),
-                )
+            if (routePoints != lastDrawnRoute) {
+                lastDrawnRoute = routePoints
+                val features = if (routePoints.size >= 2) {
+                    listOf(
+                        Feature.fromGeometry(
+                            LineString.fromLngLats(
+                                routePoints.map {
+                                    Point.fromLngLat(it.longitude, it.latitude)
+                                },
+                            ),
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+                routeSource?.setGeoJson(FeatureCollection.fromFeatures(features))
             }
             val point = nowPoint
             if (point != null) {
@@ -259,7 +279,7 @@ fun RutaMap(
                     ),
                 )
                 val map = libreMap
-                if (map != null && (followLocation || !centeredOnce)) {
+                if (map != null && styleLoaded && (followLocation || !centeredOnce)) {
                     centeredOnce = true
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
                 }

@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.Uri
 import android.provider.Settings
 import android.location.Location
@@ -21,6 +23,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.RutaSettings
@@ -37,6 +43,7 @@ import com.omersusin.ruta.data.StatsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RoutePointEntity
+import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.ui.home.DHomeContent
 import com.omersusin.ruta.ui.settings.SettingsContent
@@ -117,7 +124,18 @@ private fun RutaRoot(
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var calibrating by remember { mutableStateOf(false) }
-    var calibrationDismissed by remember { mutableStateOf(false) }
+    var hasActivityPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACTIVITY_RECOGNITION,
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val stepSensorAvailable = remember {
+        (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager)
+            .getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
+    }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -134,6 +152,7 @@ private fun RutaRoot(
     val activityPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        hasActivityPermission = granted
         if (granted && settings.trackingEnabled) StepService.start(context)
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -157,29 +176,61 @@ private fun RutaRoot(
         }
     }
 
-    LaunchedEffect(Unit) {
-        val activityGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACTIVITY_RECOGNITION,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!activityGranted) {
-            activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+    // One combined dialog: back-to-back single requests can make Android
+    // auto-deny all but the first (audit finding: steps silently stayed 0).
+    val multiPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        results[Manifest.permission.ACTIVITY_RECOGNITION]?.let { granted ->
+            hasActivityPermission = granted
+            if (granted && settings.trackingEnabled) StepService.start(context)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val notificationsGranted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!notificationsGranted) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-        if (!hasLocationPermission) {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        results[Manifest.permission.ACCESS_FINE_LOCATION]?.let { granted ->
+            hasLocationPermission = granted
         }
     }
 
-    val today = remember { LocalDate.now() }
+    LaunchedEffect(Unit) {
+        val needed = mutableListOf<String>()
+        if (!hasActivityPermission) needed += Manifest.permission.ACTIVITY_RECOGNITION
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (!hasLocationPermission) needed += Manifest.permission.ACCESS_FINE_LOCATION
+        if (needed.isNotEmpty()) {
+            multiPermissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                // Rolls dates over at midnight and refreshes permission
+                // states after returning from system settings.
+                today = LocalDate.now()
+                hasActivityPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACTIVITY_RECOGNITION,
+                ) == PackageManager.PERMISSION_GRANTED
+                hasLocationPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasActivityPermission && settings.trackingEnabled) {
+                    StepService.start(context)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
     val todaySteps by remember(stepRepository, today) {
         stepRepository.observeTodaySteps(today.toEpochDay())
@@ -188,10 +239,19 @@ private fun RutaRoot(
         stepRepository.observeWeekSteps(monday.toEpochDay())
     }.collectAsState(initial = emptyMap())
 
+    val lastRawSensorValue by remember(stepRepository) {
+        stepRepository.observeLastRawSensorValue()
+    }.collectAsState(initial = null)
+    val nowPlaying by NowPlayingListenerService.state.collectAsState()
+    val nowPlayingAccessGranted = remember(screen, settings.showNowPlaying) {
+        NotificationManagerCompat.getEnabledListenerPackages(context)
+            .contains(context.packageName)
+    }
+
     val stats by remember(statsRepository, settings.goalSteps) {
         statsRepository.observeStats(settings.goalSteps)
     }.collectAsState(initial = null)
-    val yearMonth = remember { YearMonth.now() }
+    val yearMonth = remember(today) { YearMonth.from(today) }
     val monthSteps by remember(stepRepository, yearMonth) {
         stepRepository.observeStepsBetween(
             yearMonth.atDay(1).toEpochDay(),
@@ -270,12 +330,13 @@ private fun RutaRoot(
                 @Deprecated("Deprecated in Java")
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
             }
-            val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .firstOrNull { it in locationManager.allProviders }
-            if (provider != null) {
+            // GPS + network together: indoor/no-GPS fixes still center the map.
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .filter { it in locationManager.allProviders }
+            for (provider in providers) {
                 try {
                     locationManager.getLastKnownLocation(provider)?.let { last ->
-                        if (last.accuracy <= 100f) {
+                        if (last.accuracy <= 1000f) {
                             nowPoint = LatLng(last.latitude, last.longitude)
                         }
                     }
@@ -367,6 +428,14 @@ private fun RutaRoot(
     }
 
     fun startWorkout() {
+        if (!hasActivityPermission || !hasLocationPermission) {
+            Toast.makeText(
+                context,
+                "Yürüyüş için aktivite ve konum izni gerekli",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
         scope.launch {
             val startedAt = System.currentTimeMillis()
             val workoutId = workoutRepository.startWorkout(startedAt)
@@ -377,6 +446,7 @@ private fun RutaRoot(
 
     fun finishWorkout() {
         scope.launch {
+            calibrating = false
             val snapshot = StepService.liveState.value
             val workoutId = snapshot.workoutId
             if (workoutId != null) {
@@ -453,12 +523,19 @@ private fun RutaRoot(
             breakPoints = latestBreakPoints,
             markerPoints = latestMarkerPoints,
             startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
-            showCalibrationBanner = !settings.strideCalibrated && !calibrationDismissed,
+            showCalibrationBanner =
+                !settings.strideCalibrated && !settings.calibrationBannerDismissed,
+            showActivityPermissionBanner = !hasActivityPermission,
+            onGrantActivityClick = {
+                activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            },
             onCalibrateClick = {
                 calibrating = true
                 startWorkout()
             },
-            onCalibrateDismiss = { calibrationDismissed = true },
+            onCalibrateDismiss = {
+                scope.launch { settingsRepository.setCalibrationBannerDismissed() }
+            },
             goalSteps = settings.goalSteps,
             useKm = settings.useKm,
             strideMeters = settings.strideMeters,
@@ -488,6 +565,7 @@ private fun RutaRoot(
             onFinishClick = { finishWorkout() },
             onBackClick = { screen = RutaScreen.HOME },
             weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
+            useKm = settings.useKm,
             breakPoints = liveBreakPoints,
             markerPoints = liveMarkerPoints,
             showMarkerControls = settings.showMarkerControls,
@@ -495,6 +573,8 @@ private fun RutaRoot(
             onMarkerClick = { dropManualMarker(null) },
             onCameraClick = { cameraLauncher.launch(null) },
             onMusicClick = { openMusicApp(context) },
+            nowPlaying = nowPlaying,
+            showNowPlaying = settings.showNowPlaying && nowPlayingAccessGranted,
         )
 
         RutaScreen.STATS -> StatsContent(
@@ -504,6 +584,7 @@ private fun RutaRoot(
             mondayEpochDay = monday.toEpochDay(),
             goalSteps = settings.goalSteps,
             strideMeters = settings.strideMeters,
+            useKm = settings.useKm,
             shareEnabled = latestRoutePoints.size >= 2,
             onShareClick = { shareCard() },
             onBackClick = { screen = RutaScreen.HOME },
@@ -538,6 +619,18 @@ private fun RutaRoot(
             },
             onHeightChange = { cm -> scope.launch { settingsRepository.setHeightCm(cm) } },
             onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },
+            onShowNowPlayingChange = { shown ->
+                scope.launch { settingsRepository.setShowNowPlaying(shown) }
+            },
+            nowPlayingAccessGranted = nowPlayingAccessGranted,
+            onNowPlayingAccessClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                )
+            },
+            stepSensorAvailable = stepSensorAvailable,
+            activityGranted = hasActivityPermission,
+            lastRawSensorValue = lastRawSensorValue,
             locationGranted = hasLocationPermission,
             onRequestLocationClick = {
                 locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)

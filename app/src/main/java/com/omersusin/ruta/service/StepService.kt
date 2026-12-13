@@ -74,6 +74,10 @@ data class LiveWorkoutState(
 class StepService : Service(), SensorEventListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Sensor readings must be applied in arrival order (baseline/delta math
+    // assumes monotonic raw values); a single-thread scope guarantees it.
+    private val sensorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var sensorManager: SensorManager
@@ -87,6 +91,7 @@ class StepService : Service(), SensorEventListener {
     private var workoutDistanceMeters: Double = 0.0
     private var workoutSteps: Long = 0L
     private var routeSeq: Int = 0
+    private var lastAcceptedPointAtMillis: Long = 0L
     private var lastLatitude: Double? = null
     private var lastLongitude: Double? = null
 
@@ -131,16 +136,31 @@ class StepService : Service(), SensorEventListener {
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val workoutId = recordingWorkoutId ?: return
-            // Research rule: discard fixes worse than 25 m accuracy.
-            if (location.accuracy > MAX_ACCURACY_METERS) return
             val atMillis = location.time
+            // Research rule: discard fixes worse than 25 m accuracy, unless
+            // nothing was accepted for a while (indoors) — then tolerate
+            // 65 m so distance/route don't freeze completely.
+            val maxAccuracy = if (lastAcceptedPointAtMillis > 0L &&
+                atMillis - lastAcceptedPointAtMillis > 15_000L
+            ) {
+                65f
+            } else {
+                MAX_ACCURACY_METERS
+            }
+            if (location.accuracy > maxAccuracy) return
             if (liveState.value.isPaused) {
                 handlePausedFix(location, atMillis)
                 return
             }
             // Break detection runs on every usable fix, before the
-            // sub-metre segment filter below.
-            when (stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)) {
+            // sub-metre segment filter below (auto-pause toggle gates it;
+            // manual-pause markers are dropped separately).
+            val breakEvent = if (autoPauseEnabled) {
+                stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)
+            } else {
+                StationaryTracker.Event.None
+            }
+            when (breakEvent) {
                 StationaryTracker.Event.BreakStarted -> {
                     dropBreakMarker(
                         latitude = location.latitude,
@@ -176,11 +196,13 @@ class StepService : Service(), SensorEventListener {
             lastLongitude = location.longitude
             workoutDistanceMeters += segmentMeters
             routeSeq += 1
+            val seqSnapshot = routeSeq
+            lastAcceptedPointAtMillis = atMillis
             val repository = (application as RutaApp).container.workoutRepository
             scope.launch {
                 repository.addRoutePoint(
                     workoutId = workoutId,
-                    seq = routeSeq,
+                    seq = seqSnapshot,
                     latitude = location.latitude,
                     longitude = location.longitude,
                     recordedAtMillis = location.time,
@@ -257,8 +279,11 @@ class StepService : Service(), SensorEventListener {
             ACTION_RESUME_WORKOUT -> resumeWorkoutRecording()
             ACTION_STOP_WORKOUT -> stopWorkoutRecording()
             ACTION_STOP_SERVICE -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                // Never kill an in-progress workout via the tracking toggle.
+                if (recordingWorkoutId == null) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
         // START_STICKY: OEM battery savers may kill us; come back if recreated.
@@ -274,6 +299,7 @@ class StepService : Service(), SensorEventListener {
         tts = null
         ttsReady = false
         scope.cancel()
+        sensorScope.cancel()
         super.onDestroy()
     }
 
@@ -314,8 +340,7 @@ class StepService : Service(), SensorEventListener {
         val rawValue = event.values.firstOrNull()?.toLong() ?: return
         val repository = (application as RutaApp).container.stepRepository
         val now = LocalDateTime.now()
-        // (delta handled by caller scope below)
-        scope.launch {
+        sensorScope.launch {
             val delta = repository.recordSensorReading(
                 rawValue = rawValue,
                 epochDay = now.toLocalDate().toEpochDay(),
@@ -678,19 +703,26 @@ class StepService : Service(), SensorEventListener {
             ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager).also {
                 locationManager = it
             }
-        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .firstOrNull { provider ->
+        // GPS + network together so fixes keep flowing indoors too.
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .filter { provider ->
                 runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
             }
-            ?: LocationManager.GPS_PROVIDER
+            .ifEmpty { listOf(LocationManager.GPS_PROVIDER) }
         try {
             manager.removeUpdates(locationListener)
-            @Suppress("DEPRECATION")
-            manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
         } catch (e: SecurityException) {
             // Permission revoked between check and request; ignore.
-        } catch (e: IllegalArgumentException) {
-            // Provider unavailable on this device; ignore.
+        }
+        for (provider in providers) {
+            try {
+                @Suppress("DEPRECATION")
+                manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
+            } catch (e: SecurityException) {
+                // Permission revoked between check and request; ignore.
+            } catch (e: IllegalArgumentException) {
+                // Provider unavailable on this device; try the next one.
+            }
         }
     }
 
@@ -729,8 +761,17 @@ class StepService : Service(), SensorEventListener {
         val notification = buildNotification(workoutActive, paused)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val type = if (workoutActive) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                // Location FGS type is only legal with the fine-location grant.
+                val fineGranted = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (fineGranted) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+                }
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
             }

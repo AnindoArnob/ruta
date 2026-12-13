@@ -80,6 +80,8 @@ fun DHomeContent(
     onCalibrateClick: () -> Unit = {},
     onCalibrateDismiss: () -> Unit = {},
     onStatsClick: () -> Unit = {},
+    showActivityPermissionBanner: Boolean = false,
+    onGrantActivityClick: () -> Unit = {},
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
 ) {
@@ -143,8 +145,9 @@ fun DHomeContent(
             SlidersIcon(modifier = Modifier.padding(9.dp).size(18.dp), color = RutaInk)
         }
 
-        // Stride calibration prompt (first run, until stride is measured).
-        if (showCalibrationBanner) {
+        // One banner slot at a time: missing activity permission first
+        // (steps cannot count without it), then stride calibration.
+        if (showActivityPermissionBanner) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -154,41 +157,92 @@ fun DHomeContent(
                 color = Color.White,
                 shadowElevation = 3.dp,
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Adım boyunu kalibre edelim",
-                            fontSize = 15.sp,
+                            text = "Adım izni gerekli",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = RutaInk,
-                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Geç",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = RutaCoral,
-                            modifier = Modifier.clickable(onClick = onCalibrateDismiss),
+                            text = "Arka planda adım saymak için aktivite izni gerekiyor.",
+                            fontSize = 11.sp,
+                            color = RutaMuted,
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "100 metre yürü; adım sayınla GPS mesafesi karşılaştırılıp adım boyun otomatik saklansın.",
-                        fontSize = 12.sp,
-                        color = RutaMuted,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Surface(
-                        modifier = Modifier.clickable(onClick = onCalibrateClick),
+                        modifier = Modifier.clickable(onClick = onGrantActivityClick),
                         shape = RoundedCornerShape(50.dp),
                         color = RutaInk,
                     ) {
                         Text(
-                            text = "Kalibrasyonu başlat",
-                            fontSize = 13.sp,
+                            text = "İzin ver",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+        } else if (showCalibrationBanner) {
+            // Stride calibration prompt (first run, until stride is measured).
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(start = 20.dp, end = 20.dp, top = 84.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 3.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Adım boyunu kalibre edelim",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = RutaInk,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "100 metre yürü; adım boyun otomatik saklansın.",
+                            fontSize = 11.sp,
+                            color = RutaMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Surface(
+                            modifier = Modifier.clickable(onClick = onCalibrateClick),
+                            shape = RoundedCornerShape(50.dp),
+                            color = RutaInk,
+                        ) {
+                            Text(
+                                text = "Başlat",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            )
+                        }
+                        Text(
+                            text = "Geç",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaCoral,
+                            modifier = Modifier
+                                .clickable(onClick = onCalibrateDismiss)
+                                .padding(top = 6.dp, end = 4.dp),
                         )
                     }
                 }

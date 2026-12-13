@@ -1,6 +1,7 @@
 package com.omersusin.ruta.ui.workout
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -29,14 +31,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.data.CalorieEstimator
 import com.omersusin.ruta.service.LiveWorkoutState
+import com.omersusin.ruta.service.NowPlayingUiState
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
@@ -65,6 +71,7 @@ fun LiveWorkoutContent(
     onFinishClick: () -> Unit,
     onBackClick: () -> Unit,
     weightKg: Float = 70f,
+    useKm: Boolean = true,
     breakPoints: List<LatLng> = emptyList(),
     markerPoints: List<LatLng> = emptyList(),
     showMarkerControls: Boolean = true,
@@ -72,16 +79,21 @@ fun LiveWorkoutContent(
     onMarkerClick: () -> Unit = {},
     onCameraClick: () -> Unit = {},
     onMusicClick: () -> Unit = {},
+    nowPlaying: NowPlayingUiState = NowPlayingUiState(),
+    showNowPlaying: Boolean = false,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val distanceKm = state.distanceMeters / 1000.0
+    val displayDistance = if (useKm) distanceKm else state.distanceMeters / 1609.344
     val effectiveSeconds = state.movingSeconds
     val paceSecondsPerKm = if (state.distanceMeters >= 100.0 && effectiveSeconds > 0L) {
         effectiveSeconds / (state.distanceMeters / 1000.0)
     } else {
         null
     }
-    val paceText = paceSecondsPerKm?.let { formatPace(it) } ?: "—"
+    val paceText = paceSecondsPerKm?.let { pace ->
+        formatPace(if (useKm) pace else pace * 1.609344)
+    } ?: "—"
     val kcal = CalorieEstimator.estimateWalkKcal(
         distanceMeters = state.distanceMeters,
         weightKg = weightKg,
@@ -90,7 +102,7 @@ fun LiveWorkoutContent(
         humidityPercent = state.humidityPercent,
     )
     val statsText = buildString {
-        append("tempo $paceText · adım ${numberFormat.format(state.steps)} · $kcal kcal (tahmin)")
+        append("tempo $paceText${if (useKm) "" else "/mi"} · adım ${numberFormat.format(state.steps)} · $kcal kcal (tahmin)")
         if (state.totalSeconds > state.movingSeconds) {
             append(" · toplam ${formatElapsed(state.totalSeconds)}")
         }
@@ -134,6 +146,68 @@ fun LiveWorkoutContent(
             shadowElevation = 2.dp,
         ) {
             MusicNoteIcon(modifier = Modifier.padding(9.dp), color = RutaInk)
+        }
+
+        // Now-playing pill (top-left, under the back button): album cover
+        // circle + title/artist while music is playing (needs the
+        // notification-access grant from Settings).
+        if (showNowPlaying && nowPlaying.isPlaying) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = 84.dp),
+                shape = RoundedCornerShape(50.dp),
+                color = Color.White,
+                shadowElevation = 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(RutaCoral),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val artwork = nowPlaying.artwork
+                        if (artwork != null) {
+                            Image(
+                                bitmap = artwork.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            MusicNoteIcon(color = Color.White, modifier = Modifier.padding(6.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = nowPlaying.title.ifBlank { "Çalıyor" },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 150.dp),
+                        )
+                        if (nowPlaying.artist.isNotBlank()) {
+                            Text(
+                                text = nowPlaying.artist,
+                                fontSize = 9.sp,
+                                color = RutaMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+            }
         }
 
         // Recording chip (top-center): dot + elapsed timer, mono tabular.
@@ -196,14 +270,14 @@ fun LiveWorkoutContent(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
-                        text = String.format(Locale.forLanguageTag("tr-TR"), "%.2f", distanceKm),
+                        text = String.format(Locale.forLanguageTag("tr-TR"), "%.2f", displayDistance),
                         fontSize = 36.sp,
                         fontWeight = FontWeight.Bold,
                         color = RutaInk,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "km",
+                        text = if (useKm) "km" else "mi",
                         fontSize = 13.sp,
                         color = RutaMuted,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -224,7 +298,7 @@ fun LiveWorkoutContent(
                     fontSize = 12.sp,
                     color = Color(0xFF3A4149),
                 )
-                if (splitsSeconds.isNotEmpty()) {
+                if (splitsSeconds.isNotEmpty() && useKm) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = splitsSeconds.mapIndexed { index, seconds ->
@@ -300,7 +374,7 @@ fun LiveWorkoutContent(
                     Spacer(modifier = Modifier.weight(1f))
                     Surface(
                         modifier = Modifier
-                            .width(104.dp)
+                            .weight(1f)
                             .height(52.dp)
                             .clickable(onClick = onFinishClick),
                         shape = RoundedCornerShape(50.dp),

@@ -23,6 +23,10 @@ class StepRepository(private val database: RutaDatabase) {
      * Steps for the 7 days starting at [fromEpochDay] (week strip on the
      * home sheet). Missing days are simply absent from the map.
      */
+    /** Last raw sensor value (diagnostics in Settings). */
+    fun observeLastRawSensorValue(): Flow<Long?> =
+        dao.observeSensorState().map { it?.lastRawValue }
+
     fun observeWeekSteps(fromEpochDay: Long): Flow<Map<Long, Long>> =
         observeStepsBetween(fromEpochDay, fromEpochDay + 6)
 

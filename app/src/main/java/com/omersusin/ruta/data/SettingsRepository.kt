@@ -41,6 +41,10 @@ data class RutaSettings(
     val showMarkerControls: Boolean = true,
     /** True once stride was entered, hand-set, or GPS-calibrated. */
     val strideCalibrated: Boolean = false,
+    /** Home calibration banner was dismissed for good. */
+    val calibrationBannerDismissed: Boolean = false,
+    /** Show the now-playing pill on the live screen (needs notification access). */
+    val showNowPlaying: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -65,6 +69,8 @@ class SettingsRepository(context: Context) {
                 smartWalkDetectEnabled = prefs[Keys.SMART_DETECT] ?: false,
                 showMarkerControls = prefs[Keys.SHOW_MARKERS] ?: true,
                 strideCalibrated = prefs[Keys.STRIDE_CALIBRATED] ?: false,
+                calibrationBannerDismissed = prefs[Keys.CALIBRATION_DISMISSED] ?: false,
+                showNowPlaying = prefs[Keys.SHOW_NOW_PLAYING] ?: false,
             )
         }
 
@@ -100,6 +106,14 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.SHOW_MARKERS] = shown }
     }
 
+    suspend fun setCalibrationBannerDismissed() {
+        dataStore.edit { it[Keys.CALIBRATION_DISMISSED] = true }
+    }
+
+    suspend fun setShowNowPlaying(shown: Boolean) {
+        dataStore.edit { it[Keys.SHOW_NOW_PLAYING] = shown }
+    }
+
     suspend fun setTrackingEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.TRACKING_ENABLED] = enabled }
     }
@@ -124,5 +138,7 @@ class SettingsRepository(context: Context) {
         val SMART_DETECT = booleanPreferencesKey("smart_walk_detect_enabled")
         val SHOW_MARKERS = booleanPreferencesKey("show_marker_controls")
         val STRIDE_CALIBRATED = booleanPreferencesKey("stride_calibrated")
+        val CALIBRATION_DISMISSED = booleanPreferencesKey("calibration_banner_dismissed")
+        val SHOW_NOW_PLAYING = booleanPreferencesKey("show_now_playing")
     }
 }
