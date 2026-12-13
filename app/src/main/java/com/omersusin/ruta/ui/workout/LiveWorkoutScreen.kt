@@ -138,167 +138,175 @@ fun LiveWorkoutContent(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Back chevron (top-left).
-        Surface(
+        // Top row: back | recording chip | music slot. When the music pill
+        // expands the chip slides left (the weight spacer absorbs the growth
+        // with animateContentSize) and the player sits beside it, same row.
+        // Collapsed, the slot is just the album-cover circle (or the note
+        // button that opens the music app when nothing is loaded). A paused
+        // song keeps its session alive here — play resumes from the pill.
+        val hasMusicSession = showNowPlaying &&
+            (nowPlaying.isPlaying || nowPlaying.title.isNotBlank() || nowPlaying.artwork != null)
+        Row(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(start = 20.dp, top = 12.dp)
-                .size(36.dp)
-                .clickable(onClick = onBackClick),
-            shape = CircleShape,
-            color = Color.White,
-            shadowElevation = 2.dp,
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 380f)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
-        }
+            Surface(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable(onClick = onBackClick),
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 2.dp,
+            ) {
+                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            }
+            Spacer(modifier = Modifier.weight(1f))
 
-        // Dynamic music pill at the top-right music button spot: while a
-        // song plays it collapses to just the album-cover circle; tapping
-        // expands transport controls (previous / pause / next) that talk to
-        // the live media session. When nothing plays, the same button keeps
-        // its original job: open the user's default music app.
-        val musicPlaying = showNowPlaying && nowPlaying.isPlaying
-        AnimatedVisibility(
-            visible = musicPlaying && musicExpanded,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(end = 20.dp, top = 56.dp),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
+            // Recording chip: slides left as the music pill expands.
             Surface(
                 shape = RoundedCornerShape(50.dp),
                 color = Color.White,
-                shadowElevation = 3.dp,
+                shadowElevation = 2.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(RutaCoral)
-                            .clickable { musicExpanded = false },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val artwork = nowPlaying.artwork
-                        if (artwork != null) {
-                            Image(
-                                bitmap = artwork.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            MusicNoteIcon(color = Color.White, modifier = Modifier.padding(6.dp))
-                        }
-                    }
+                            .background(if (state.isPaused) RutaMuted else RutaCoral),
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = nowPlaying.title.ifBlank { "Çalıyor" },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = RutaInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 110.dp),
-                        )
-                        if (nowPlaying.artist.isNotBlank()) {
+                    Text(
+                        text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
+                        fontSize = 9.sp,
+                        letterSpacing = 1.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatElapsed(state.movingSeconds),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // Music slot.
+            if (musicExpanded && hasMusicSession) {
+                Surface(
+                    shape = RoundedCornerShape(50.dp),
+                    color = Color.White,
+                    shadowElevation = 3.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(RutaCoral)
+                                .clickable { musicExpanded = false },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val artwork = nowPlaying.artwork
+                            if (artwork != null) {
+                                Image(
+                                    bitmap = artwork.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                MusicNoteIcon(color = Color.White, modifier = Modifier.padding(6.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
                             Text(
-                                text = nowPlaying.artist,
-                                fontSize = 9.sp,
-                                color = RutaMuted,
+                                text = nowPlaying.title.ifBlank { "Çalıyor" },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 110.dp),
                             )
+                            if (nowPlaying.artist.isNotBlank()) {
+                                Text(
+                                    text = nowPlaying.artist,
+                                    fontSize = 9.sp,
+                                    color = RutaMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 110.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        TransportButton(onClick = { NowPlayingListenerService.skipToPrevious() }) {
+                            SkipGlyph(previous = true, color = RutaInk)
+                        }
+                        TransportButton(
+                            onClick = {
+                                if (nowPlaying.isPlaying) {
+                                    NowPlayingListenerService.pause()
+                                } else {
+                                    NowPlayingListenerService.play()
+                                }
+                            },
+                        ) {
+                            if (nowPlaying.isPlaying) {
+                                PauseGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
+                            } else {
+                                PlayGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
+                            }
+                        }
+                        TransportButton(onClick = { NowPlayingListenerService.skipToNext() }) {
+                            SkipGlyph(previous = false, color = RutaInk)
                         }
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    TransportButton(onClick = { NowPlayingListenerService.skipToPrevious() }) {
-                        SkipGlyph(previous = true, color = RutaInk)
-                    }
-                    TransportButton(onClick = { NowPlayingListenerService.pause() }) {
-                        PauseGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
-                    }
-                    TransportButton(onClick = { NowPlayingListenerService.skipToNext() }) {
-                        SkipGlyph(previous = false, color = RutaInk)
-                    }
                 }
-            }
-        }
-        if (!musicExpanded) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 20.dp, top = 12.dp)
-                    .size(36.dp)
-                    .clickable {
-                        if (musicPlaying) musicExpanded = true else onMusicClick()
-                    },
-                shape = CircleShape,
-                color = if (musicPlaying && nowPlaying.artwork == null) RutaCoral else Color.White,
-                shadowElevation = 2.dp,
-            ) {
-                val artwork = if (musicPlaying) nowPlaying.artwork else null
-                if (artwork != null) {
-                    Image(
-                        bitmap = artwork.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    MusicNoteIcon(
-                        modifier = Modifier.padding(9.dp),
-                        color = if (musicPlaying) Color.White else RutaInk,
-                    )
-                }
-            }
-        }
-
-        // Recording chip (top-center): dot + elapsed timer, mono tabular.
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 12.dp),
-            shape = RoundedCornerShape(50.dp),
-            color = Color.White,
-            shadowElevation = 2.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+            } else {
+                Surface(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (state.isPaused) RutaMuted else RutaCoral),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RutaInk,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatElapsed(state.movingSeconds),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RutaInk,
-                )
+                        .size(36.dp)
+                        .clickable {
+                            if (hasMusicSession) musicExpanded = true else onMusicClick()
+                        },
+                    shape = CircleShape,
+                    color = if (hasMusicSession && nowPlaying.artwork == null) RutaCoral else Color.White,
+                    shadowElevation = 2.dp,
+                ) {
+                    val artwork = if (hasMusicSession) nowPlaying.artwork else null
+                    if (artwork != null) {
+                        Image(
+                            bitmap = artwork.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        MusicNoteIcon(
+                            modifier = Modifier.padding(9.dp),
+                            color = if (hasMusicSession) Color.White else RutaInk,
+                        )
+                    }
+                }
             }
         }
 
@@ -581,7 +589,7 @@ private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PauseGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
         val s = size.width / 24f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         val bar = Path().apply {
@@ -602,7 +610,7 @@ private fun PauseGlyph(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PlayGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
         val s = size.width / 24f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         val triangle = Path().apply {
