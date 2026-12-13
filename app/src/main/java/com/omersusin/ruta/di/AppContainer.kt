@@ -3,6 +3,7 @@ package com.omersusin.ruta.di
 import android.content.Context
 import androidx.room.Room
 import com.omersusin.ruta.data.SettingsRepository
+import com.omersusin.ruta.data.StatsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RutaDatabase
@@ -36,5 +37,9 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(appContext)
+    }
+
+    val statsRepository: StatsRepository by lazy {
+        StatsRepository(database)
     }
 }

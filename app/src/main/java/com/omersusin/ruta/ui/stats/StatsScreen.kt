@@ -1,0 +1,434 @@
+package com.omersusin.ruta.ui.stats
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.omersusin.ruta.StepProgress
+import com.omersusin.ruta.data.Achievements
+import com.omersusin.ruta.data.StatsSnapshot
+import com.omersusin.ruta.ui.theme.RutaCoral
+import com.omersusin.ruta.ui.theme.RutaHairline
+import com.omersusin.ruta.ui.theme.RutaInk
+import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaTheme
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Stats: monthly heatmap (tap a day for detail), last-7-days chart,
+ * personal records and the local badge shelf. Month paging is a
+ * later pass (TODO(stats-nav)); current month only for now.
+ */
+@Composable
+fun StatsContent(
+    snapshot: StatsSnapshot?,
+    monthSteps: Map<Long, Long>,
+    weekSteps: Map<Long, Long>,
+    mondayEpochDay: Long,
+    goalSteps: Int,
+    strideMeters: Float,
+    shareEnabled: Boolean,
+    onShareClick: () -> Unit,
+    onBackClick: () -> Unit,
+) {
+    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val today = LocalDate.now()
+    var selectedEpochDay by remember { mutableLongStateOf(today.toEpochDay()) }
+    val month = YearMonth.now()
+    val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale("tr", "TR")).format(month)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF7F6F2))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 36.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable(onClick = onBackClick),
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 2.dp,
+            ) {
+                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("İstatistik", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+            Spacer(modifier = Modifier.weight(1f))
+            Surface(
+                modifier = Modifier
+                    .height(38.dp)
+                    .clickable(enabled = shareEnabled, onClick = onShareClick),
+                shape = RoundedCornerShape(50.dp),
+                color = if (shareEnabled) RutaInk else Color(0xFFD9D9D2),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Kartı paylaş",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Monthly heatmap.
+        Text(monthTitle.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            "Bir güne dokun: adım ve tahminî mesafe.",
+            fontSize = 12.sp,
+            color = RutaMuted,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        val weekdayLetters = listOf("P", "S", "Ç", "P", "C", "C", "P")
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekdayLetters.forEach { letter ->
+                Text(
+                    text = letter,
+                    fontSize = 10.sp,
+                    color = RutaMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        val firstDay = month.atDay(1)
+        val leadingBlanks = firstDay.dayOfWeek.value - 1
+        val cells: List<Int?> = (List(leadingBlanks) { null } +
+            (1..month.lengthOfMonth()).toList()).let { raw ->
+            val padded = raw + List((7 - raw.size % 7) % 7) { null }
+            padded
+        }
+        cells.chunked(7).forEach { weekRow ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                weekRow.forEach { dayNumber ->
+                    if (dayNumber == null) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    } else {
+                        val date = month.atDay(dayNumber)
+                        val epochDay = date.toEpochDay()
+                        val steps = monthSteps[epochDay] ?: 0L
+                        val fraction = StepProgress.fraction(steps.toInt(), goalSteps)
+                        val isToday = epochDay == today.toEpochDay()
+                        val isFuture = date.isAfter(today)
+                        val cellColor = when {
+                            isFuture -> Color(0xFFEEEEEC)
+                            fraction <= 0f -> Color(0xFFE7E7E0)
+                            else -> RutaInk.copy(alpha = 0.14f + 0.72f * fraction)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .padding(2.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(cellColor)
+                                .then(
+                                    if (isToday) Modifier.border(2.dp, RutaCoral, RoundedCornerShape(10.dp))
+                                    else Modifier,
+                                )
+                                .clickable(enabled = !isFuture) { selectedEpochDay = epochDay },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = dayNumber.toString(),
+                                fontSize = 11.sp,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = if (!isFuture && fraction > 0.45f) Color.White else RutaInk,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
+        val selectedSteps = monthSteps[selectedEpochDay] ?: weekSteps[selectedEpochDay] ?: 0L
+        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale("tr", "TR"))
+                        .format(selectedDate)
+                        .replaceFirstChar { it.uppercase() },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RutaInk,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                if (selectedSteps > 0L) {
+                    val km = String.format(
+                        Locale("tr", "TR"),
+                        "%.1f",
+                        selectedSteps * strideMeters / 1000.0,
+                    )
+                    Text(
+                        text = "${numberFormat.format(selectedSteps)} adım · ≈ $km km tahminî",
+                        fontSize = 13.sp,
+                        color = RutaMuted,
+                    )
+                } else {
+                    Text(
+                        text = "Bu gün için kayıt yok.",
+                        fontSize = 13.sp,
+                        color = RutaMuted,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Last 7 days chart.
+        Text("Son 7 gün", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+        Spacer(modifier = Modifier.height(12.dp))
+        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    for (index in 0..6) {
+                        val epochDay = mondayEpochDay + index
+                        val steps = weekSteps[epochDay] ?: monthSteps[epochDay] ?: 0L
+                        val fraction = StepProgress.fraction(steps.toInt(), goalSteps)
+                        val isToday = epochDay == today.toEpochDay()
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(20.dp)
+                                    .height((6 + 52 * fraction).dp)
+                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                    .background(if (isToday) RutaCoral else RutaInk.copy(alpha = 0.75f)),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(color = RutaHairline)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    weekdayLetters.forEachIndexed { index, letter ->
+                        val isToday = mondayEpochDay + index == today.toEpochDay()
+                        Text(
+                            text = letter,
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            color = if (isToday) RutaCoral else RutaMuted,
+                            fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Records.
+        Text("Rekorlar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+        Spacer(modifier = Modifier.height(12.dp))
+        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                RecordRow("Toplam adım", numberFormat.format(snapshot?.totalSteps ?: 0L))
+                RecordRow(
+                    "Yürüyüş toplamı",
+                    String.format(Locale("tr", "TR"), "%.1f km", snapshot?.totalWorkoutsDistanceKm ?: 0.0),
+                )
+                RecordRow("En iyi gün", "${numberFormat.format(snapshot?.bestDaySteps ?: 0L)} adım")
+                RecordRow(
+                    "En uzun yürüyüş",
+                    String.format(Locale("tr", "TR"), "%.1f km", (snapshot?.longestWorkoutMeters ?: 0.0) / 1000.0),
+                )
+                RecordRow("Antrenman sayısı", numberFormat.format((snapshot?.workoutCount ?: 0).toLong()))
+                RecordRow(
+                    "Seri (dondurma haklı)",
+                    "${snapshot?.streakDays ?: 0} gün",
+                    last = true,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Badges shelf.
+        val earned = snapshot?.earnedBadgeIds ?: emptySet()
+        Text(
+            "Rozetler (${earned.size}/${Achievements.allBadges.size})",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = RutaInk,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Achievements.allBadges.chunked(3).forEach { rowBadges ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                rowBadges.forEach { badge ->
+                    val isEarned = badge.id in earned
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .alpha(if (isEarned) 1f else 0.45f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Color(badge.tintHex)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = badge.glyph,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = badge.title,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = badge.subtitle,
+                            fontSize = 9.sp,
+                            color = RutaMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                repeat(3 - rowBadges.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Rozetler tamamen cihazında hesaplanır; verin telefonundan çıkmaz.",
+            fontSize = 11.sp,
+            color = RutaMuted,
+        )
+    }
+}
+
+@Composable
+private fun RecordRow(label: String, value: String, last: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+    ) {
+        Text(label, fontSize = 14.sp, color = RutaMuted, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+    }
+    if (!last) HorizontalDivider(color = RutaHairline)
+}
+
+@Composable
+private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val chevron = Path().apply {
+            moveTo(o(14f, 5f).x, o(14f, 5f).y)
+            lineTo(o(7f, 12f).x, o(7f, 12f).y)
+            lineTo(o(14f, 19f).x, o(14f, 19f).y)
+        }
+        drawPath(
+            chevron,
+            color = color,
+            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StatsContentPreview() {
+    RutaTheme {
+        val today = LocalDate.now()
+        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+        StatsContent(
+            snapshot = StatsSnapshot(
+                totalSteps = 182_400L,
+                totalWorkoutsDistanceKm = 42.5,
+                workoutCount = 9,
+                bestDaySteps = 14_200L,
+                longestWorkoutMeters = 8_400.0,
+                longestWorkoutSeconds = 5_400L,
+                streakDays = 6,
+                totalBreaks = 4,
+                photoMarkers = 1,
+                earnedBadgeIds = setOf("first_steps", "first_walk", "day_10k"),
+                latestWorkout = null,
+            ),
+            monthSteps = mapOf(today.toEpochDay() to 8_412L),
+            weekSteps = mapOf(today.toEpochDay() to 8_412L),
+            mondayEpochDay = monday.toEpochDay(),
+            goalSteps = 10_000,
+            strideMeters = 0.74f,
+            shareEnabled = true,
+            onShareClick = {},
+            onBackClick = {},
+        )
+    }
+}

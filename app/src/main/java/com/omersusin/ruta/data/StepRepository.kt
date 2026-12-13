@@ -24,7 +24,10 @@ class StepRepository(private val database: RutaDatabase) {
      * home sheet). Missing days are simply absent from the map.
      */
     fun observeWeekSteps(fromEpochDay: Long): Flow<Map<Long, Long>> =
-        dao.observeRange(fromEpochDay, fromEpochDay + 6)
+        observeStepsBetween(fromEpochDay, fromEpochDay + 6)
+
+    fun observeStepsBetween(fromEpochDay: Long, toEpochDay: Long): Flow<Map<Long, Long>> =
+        dao.observeRange(fromEpochDay, toEpochDay)
             .map { rows -> rows.associate { it.epochDay to it.steps } }
 
     /**

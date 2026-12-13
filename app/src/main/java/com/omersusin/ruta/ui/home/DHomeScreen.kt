@@ -79,6 +79,7 @@ fun DHomeContent(
     showCalibrationBanner: Boolean = false,
     onCalibrateClick: () -> Unit = {},
     onCalibrateDismiss: () -> Unit = {},
+    onStatsClick: () -> Unit = {},
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
 ) {
@@ -332,7 +333,7 @@ fun DHomeContent(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 HorizontalDivider(color = RutaHairline)
-                BottomNav()
+                BottomNav(onStatsClick = onStatsClick)
             }
         }
     }
@@ -392,7 +393,7 @@ private fun WeekDots(
 private enum class NavIconKind { HOME, HISTORY, MAP, STATS }
 
 @Composable
-private fun BottomNav() {
+private fun BottomNav(onStatsClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -404,7 +405,7 @@ private fun BottomNav() {
         NavItem(NavIconKind.MAP, "Harita", active = false, onClick = {})
         // Settings lives ONLY on the top-right sliders button (above);
         // this slot is Stats, so there is exactly one way into Settings.
-        NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = {})
+        NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = onStatsClick)
     }
 }
 

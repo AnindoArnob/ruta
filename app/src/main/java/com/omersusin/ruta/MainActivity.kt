@@ -33,16 +33,25 @@ import androidx.core.content.ContextCompat
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.RutaSettings
 import com.omersusin.ruta.data.SettingsRepository
+import com.omersusin.ruta.data.StatsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.ui.home.DHomeContent
 import com.omersusin.ruta.ui.settings.SettingsContent
+import com.omersusin.ruta.ui.share.ShareCardGenerator
+import com.omersusin.ruta.ui.stats.StatsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
-import java.time.LocalDate
 import java.io.File
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -70,6 +79,7 @@ class MainActivity : ComponentActivity() {
                     container.stepRepository,
                     container.workoutRepository,
                     container.settingsRepository,
+                    container.statsRepository,
                 )
             }
         }
@@ -84,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class RutaScreen { HOME, LIVE, SETTINGS }
+private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS }
 
 /**
  * Wiring layer: runtime permissions, step service start, Room flows,
@@ -101,6 +111,7 @@ private fun RutaRoot(
     stepRepository: StepRepository,
     workoutRepository: WorkoutRepository,
     settingsRepository: SettingsRepository,
+    statsRepository: StatsRepository,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -175,6 +186,17 @@ private fun RutaRoot(
     }.collectAsState(initial = 0L)
     val weekSteps by remember(stepRepository, monday) {
         stepRepository.observeWeekSteps(monday.toEpochDay())
+    }.collectAsState(initial = emptyMap())
+
+    val stats by remember(statsRepository, settings.goalSteps) {
+        statsRepository.observeStats(settings.goalSteps)
+    }.collectAsState(initial = null)
+    val yearMonth = remember { YearMonth.now() }
+    val monthSteps by remember(stepRepository, yearMonth) {
+        stepRepository.observeStepsBetween(
+            yearMonth.atDay(1).toEpochDay(),
+            yearMonth.atEndOfMonth().toEpochDay(),
+        )
     }.collectAsState(initial = emptyMap())
 
     val latestRouteEntities by remember(workoutRepository) {
@@ -299,6 +321,47 @@ private fun RutaRoot(
         }
     }
 
+    fun shareCard() {
+        val workout = stats?.latestWorkout
+        val points = latestRoutePoints
+        if (workout == null || points.size < 2) {
+            Toast.makeText(context, "Önce bir yürüyüş kaydet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("tr", "TR"))
+                .format(
+                    Instant.ofEpochMilli(workout.startedAtMillis)
+                        .atZone(ZoneId.systemDefault()).toLocalDate(),
+                )
+            val file = withContext(Dispatchers.IO) {
+                ShareCardGenerator.generate(
+                    context = context,
+                    points = points,
+                    dateText = dateText,
+                    distanceText = String.format(
+                        Locale("tr", "TR"),
+                        "%.1f km",
+                        workout.distanceMeters / 1000.0,
+                    ),
+                    durationText = "${workout.durationSeconds / 60} dk",
+                    stepsText = "${NumberFormat.getInstance(Locale("tr", "TR")).format(workout.steps)} adım",
+                )
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Paylaş"))
+        }
+    }
+
     fun startWorkout() {
         scope.launch {
             val startedAt = System.currentTimeMillis()
@@ -396,6 +459,7 @@ private fun RutaRoot(
             useKm = settings.useKm,
             strideMeters = settings.strideMeters,
             onSettingsClick = { screen = RutaScreen.SETTINGS },
+            onStatsClick = { screen = RutaScreen.STATS },
             onStartWalkClick = {
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
@@ -429,6 +493,18 @@ private fun RutaRoot(
             onMusicClick = { openMusicApp(context) },
         )
 
+        RutaScreen.STATS -> StatsContent(
+            snapshot = stats,
+            monthSteps = monthSteps,
+            weekSteps = weekSteps,
+            mondayEpochDay = monday.toEpochDay(),
+            goalSteps = settings.goalSteps,
+            strideMeters = settings.strideMeters,
+            shareEnabled = latestRoutePoints.size >= 2,
+            onShareClick = { shareCard() },
+            onBackClick = { screen = RutaScreen.HOME },
+        )
+
         RutaScreen.SETTINGS -> SettingsContent(
             settings = settings,
             onBackClick = { screen = RutaScreen.HOME },
@@ -458,6 +534,22 @@ private fun RutaRoot(
             },
             onHeightChange = { cm -> scope.launch { settingsRepository.setHeightCm(cm) } },
             onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },
+            onAutoPauseChange = { enabled ->
+                scope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
+            },
+            onVoiceCuesChange = { enabled ->
+                scope.launch { settingsRepository.setVoiceCuesEnabled(enabled) }
+            },
+            onSmartDetectChange = { enabled ->
+                scope.launch { settingsRepository.setSmartWalkDetectEnabled(enabled) }
+            },
+            onShowMarkerControlsChange = { shown ->
+                scope.launch { settingsRepository.setShowMarkerControls(shown) }
+            },
+            onCalibrateClick = {
+                calibrating = true
+                startWorkout()
+            },
             locationGranted = hasLocationPermission,
             onRequestLocationClick = {
                 locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)

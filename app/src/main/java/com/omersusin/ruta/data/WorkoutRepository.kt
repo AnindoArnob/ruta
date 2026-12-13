@@ -99,6 +99,9 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
     fun observeLatestFinishedManualMarkers(): Flow<List<BreakMarkerEntity>> =
         workoutDao.observeLatestFinishedManualMarkers()
 
+    fun observeLatestFinishedWorkout(): Flow<WorkoutEntity?> =
+        workoutDao.observeLatestFinishedWorkout()
+
     suspend fun addBreakMarker(
         workoutId: Long,
         latitude: Double,
