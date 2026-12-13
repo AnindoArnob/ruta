@@ -56,6 +56,8 @@ private const val ROUTE_CASING_LAYER = "ruta-today-route-casing"
 private const val ROUTE_LAYER = "ruta-today-route-line"
 private const val BREAK_SOURCE = "ruta-breaks"
 private const val BREAK_LAYER = "ruta-breaks-layer"
+private const val MARKER_SOURCE = "ruta-markers"
+private const val MARKER_LAYER = "ruta-markers-layer"
 
 // Fallback camera until the first GPS fix (roughly Türkiye center, zoomed out).
 private val FALLBACK_CENTER = LatLng(39.0, 35.0)
@@ -74,6 +76,7 @@ fun RutaMap(
     nowPoint: LatLng?,
     routePoints: List<LatLng> = emptyList(),
     breakPoints: List<LatLng> = emptyList(),
+    markerPoints: List<LatLng> = emptyList(),
     followLocation: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -107,6 +110,8 @@ fun RutaMap(
     var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var breakSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var lastBreakCount by remember(mapView) { mutableIntStateOf(-1) }
+    var markerSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var lastMarkerCount by remember(mapView) { mutableIntStateOf(-1) }
     var centeredOnce by remember(mapView) { mutableStateOf(false) }
     var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
@@ -178,6 +183,20 @@ fun RutaMap(
                         PropertyFactory.circleStrokeWidth(2.5f),
                     ),
                 )
+                val markers = GeoJsonSource(
+                    MARKER_SOURCE,
+                    FeatureCollection.fromFeatures(emptyList<Feature>()),
+                )
+                style.addSource(markers)
+                markerSource = markers
+                style.addLayer(
+                    CircleLayer(MARKER_LAYER, MARKER_SOURCE).withProperties(
+                        PropertyFactory.circleRadius(9f),
+                        PropertyFactory.circleColor("#7C3AED"),
+                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleStrokeWidth(2.5f),
+                    ),
+                )
                 map.cameraPosition = CameraPosition.Builder()
                     .target(FALLBACK_CENTER)
                     .zoom(10.0)
@@ -199,6 +218,16 @@ fun RutaMap(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
         update = {
+            if (markerPoints.size != lastMarkerCount) {
+                lastMarkerCount = markerPoints.size
+                markerSource?.setGeoJson(
+                    FeatureCollection.fromFeatures(
+                        markerPoints.map {
+                            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
+                        },
+                    ),
+                )
+            }
             if (breakPoints.size != lastBreakCount) {
                 lastBreakCount = breakPoints.size
                 breakSource?.setGeoJson(

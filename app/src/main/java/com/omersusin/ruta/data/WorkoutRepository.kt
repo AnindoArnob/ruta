@@ -45,6 +45,7 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         endedAtMillis: Long,
         distanceMeters: Double,
         durationSeconds: Long,
+        totalDurationSeconds: Long,
         steps: Long,
     ) {
         // Finishing closes any still-open break at the finish time.
@@ -54,9 +55,49 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
             endedAtMillis = endedAtMillis,
             distanceMeters = distanceMeters,
             durationSeconds = durationSeconds,
+            totalDurationSeconds = totalDurationSeconds,
             steps = steps,
         )
     }
+
+    suspend fun setWorkoutWeather(
+        workoutId: Long,
+        temperatureC: Float?,
+        humidityPercent: Int?,
+        windKph: Float?,
+    ) {
+        workoutDao.setWorkoutWeather(workoutId, temperatureC, humidityPercent, windKph)
+    }
+
+    /** Deletes a workout with its points/markers (stride calibration walk). */
+    suspend fun deleteWorkout(workoutId: Long) {
+        workoutDao.deleteWorkout(workoutId)
+    }
+
+    /** Manual pin (kind="marker"), optionally with an attached photo path. */
+    suspend fun addManualMarker(
+        workoutId: Long,
+        latitude: Double,
+        longitude: Double,
+        atMillis: Long,
+        photoPath: String? = null,
+    ): Long = workoutDao.insertBreakMarker(
+        BreakMarkerEntity(
+            workoutId = workoutId,
+            latitude = latitude,
+            longitude = longitude,
+            startedAtMillis = atMillis,
+            endedAtMillis = atMillis,
+            kind = "marker",
+            photoPath = photoPath,
+        ),
+    )
+
+    fun observeManualMarkers(workoutId: Long): Flow<List<BreakMarkerEntity>> =
+        workoutDao.observeManualMarkers(workoutId)
+
+    fun observeLatestFinishedManualMarkers(): Flow<List<BreakMarkerEntity>> =
+        workoutDao.observeLatestFinishedManualMarkers()
 
     suspend fun addBreakMarker(
         workoutId: Long,

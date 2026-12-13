@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
 import android.location.Location
@@ -41,13 +42,27 @@ import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.time.LocalDate
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
+
+/** Notification tap from smart walk detection asks the app to start recording. */
+const val EXTRA_AUTO_START_WORKOUT = "ruta.auto_start_workout"
+
+private object PendingAutoStart {
+    val value = MutableStateFlow(false)
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START_WORKOUT, false) == true) {
+            PendingAutoStart.value.value = true
+        }
         val container = (application as RutaApp).container
         setContent {
             RutaTheme {
@@ -57,6 +72,14 @@ class MainActivity : ComponentActivity() {
                     container.settingsRepository,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_AUTO_START_WORKOUT, false)) {
+            PendingAutoStart.value.value = true
         }
     }
 }
@@ -82,6 +105,8 @@ private fun RutaRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
+    var calibrating by remember { mutableStateOf(false) }
+    var calibrationDismissed by remember { mutableStateOf(false) }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -164,6 +189,12 @@ private fun RutaRoot(
     val latestBreakPoints = remember(latestBreakEntities) {
         latestBreakEntities.map { LatLng(it.latitude, it.longitude) }
     }
+    val latestMarkerEntities by remember(workoutRepository) {
+        workoutRepository.observeLatestFinishedManualMarkers()
+    }.collectAsState(initial = emptyList())
+    val latestMarkerPoints = remember(latestMarkerEntities) {
+        latestMarkerEntities.map { LatLng(it.latitude, it.longitude) }
+    }
 
     val liveState by StepService.liveState.collectAsState()
     val liveRouteEntities by remember(liveState.workoutId, workoutRepository) {
@@ -181,6 +212,14 @@ private fun RutaRoot(
     }.collectAsState(initial = emptyList())
     val liveBreakPoints = remember(liveBreakEntities) {
         liveBreakEntities.map { LatLng(it.latitude, it.longitude) }
+    }
+    val liveMarkerEntities by remember(liveState.workoutId, workoutRepository) {
+        val id = liveState.workoutId
+        if (id == null) flowOf(emptyList())
+        else workoutRepository.observeManualMarkers(id)
+    }.collectAsState(initial = emptyList())
+    val liveMarkerPoints = remember(liveMarkerEntities) {
+        liveMarkerEntities.map { LatLng(it.latitude, it.longitude) }
     }
     val splitsSeconds = remember(liveRouteEntities) {
         GeoMath.kmSplitsSeconds(liveRouteEntities)
@@ -226,6 +265,40 @@ private fun RutaRoot(
         }
     }
 
+    fun dropManualMarker(photoPath: String?) {
+        val workoutId = liveState.workoutId
+        val point = nowPoint
+        if (workoutId == null || point == null) {
+            Toast.makeText(context, "Konum bekleniyor", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            workoutRepository.addManualMarker(
+                workoutId = workoutId,
+                latitude = point.latitude,
+                longitude = point.longitude,
+                atMillis = System.currentTimeMillis(),
+                photoPath = photoPath,
+            )
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview(),
+    ) { bitmap: Bitmap? ->
+        if (bitmap != null) {
+            scope.launch {
+                val photoPath = withContext(Dispatchers.IO) {
+                    val dir = File(context.filesDir, "photos").apply { mkdirs() }
+                    val file = File(dir, "marker_${System.currentTimeMillis()}.jpg")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    file.absolutePath
+                }
+                dropManualMarker(photoPath)
+            }
+        }
+    }
+
     fun startWorkout() {
         scope.launch {
             val startedAt = System.currentTimeMillis()
@@ -240,16 +313,59 @@ private fun RutaRoot(
             val snapshot = StepService.liveState.value
             val workoutId = snapshot.workoutId
             if (workoutId != null) {
+                // First real GPS walk calibrates stride when never set.
+                if (!settings.strideCalibrated &&
+                    snapshot.distanceMeters >= 200.0 &&
+                    snapshot.steps >= 200L
+                ) {
+                    val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
+                    settingsRepository.setStrideMeters(stride)
+                }
                 workoutRepository.finishWorkout(
                     workoutId = workoutId,
                     endedAtMillis = System.currentTimeMillis(),
                     distanceMeters = snapshot.distanceMeters,
-                    durationSeconds = snapshot.elapsedSeconds,
+                    durationSeconds = snapshot.movingSeconds,
+                    totalDurationSeconds = snapshot.totalSeconds,
                     steps = snapshot.steps,
                 )
                 StepService.stopWorkout(context)
             }
             screen = RutaScreen.HOME
+        }
+    }
+
+    /** Ends a calibration walk: save measured stride, discard the workout. */
+    fun finishCalibration() {
+        scope.launch {
+            val snapshot = StepService.liveState.value
+            val workoutId = snapshot.workoutId
+            if (snapshot.steps >= 50L && snapshot.distanceMeters > 0.0) {
+                val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
+                settingsRepository.setStrideMeters(stride)
+            }
+            if (workoutId != null) {
+                workoutRepository.deleteWorkout(workoutId)
+                StepService.stopWorkout(context)
+            }
+            calibrating = false
+            screen = RutaScreen.HOME
+        }
+    }
+
+    // Smart-detection notification tap: start recording right away.
+    val pendingAutoStart by PendingAutoStart.value.collectAsState()
+    LaunchedEffect(pendingAutoStart, liveState.isRecording) {
+        if (pendingAutoStart && !liveState.isRecording) {
+            PendingAutoStart.value.value = false
+            startWorkout()
+        }
+    }
+
+    // Calibration walk auto-finishes at 100 m.
+    LaunchedEffect(liveState.distanceMeters, calibrating) {
+        if (calibrating && liveState.distanceMeters >= 100.0) {
+            finishCalibration()
         }
     }
 
@@ -268,7 +384,14 @@ private fun RutaRoot(
             nowPoint = nowPoint,
             routePoints = latestRoutePoints,
             breakPoints = latestBreakPoints,
+            markerPoints = latestMarkerPoints,
             startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
+            showCalibrationBanner = !settings.strideCalibrated && !calibrationDismissed,
+            onCalibrateClick = {
+                calibrating = true
+                startWorkout()
+            },
+            onCalibrateDismiss = { calibrationDismissed = true },
             goalSteps = settings.goalSteps,
             useKm = settings.useKm,
             strideMeters = settings.strideMeters,
@@ -298,6 +421,11 @@ private fun RutaRoot(
             onBackClick = { screen = RutaScreen.HOME },
             weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
             breakPoints = liveBreakPoints,
+            markerPoints = liveMarkerPoints,
+            showMarkerControls = settings.showMarkerControls,
+            calibrating = calibrating,
+            onMarkerClick = { dropManualMarker(null) },
+            onCameraClick = { cameraLauncher.launch(Unit) },
             onMusicClick = { openMusicApp(context) },
         )
 
@@ -311,6 +439,22 @@ private fun RutaRoot(
             },
             onTrackingChange = { enabled ->
                 scope.launch { settingsRepository.setTrackingEnabled(enabled) }
+            },
+            onAutoPauseChange = { enabled ->
+                scope.launch { settingsRepository.setAutoPauseEnabled(enabled) }
+            },
+            onVoiceCuesChange = { enabled ->
+                scope.launch { settingsRepository.setVoiceCuesEnabled(enabled) }
+            },
+            onSmartDetectChange = { enabled ->
+                scope.launch { settingsRepository.setSmartWalkDetectEnabled(enabled) }
+            },
+            onShowMarkerControlsChange = { shown ->
+                scope.launch { settingsRepository.setShowMarkerControls(shown) }
+            },
+            onCalibrateClick = {
+                calibrating = true
+                startWorkout()
             },
             onHeightChange = { cm -> scope.launch { settingsRepository.setHeightCm(cm) } },
             onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },

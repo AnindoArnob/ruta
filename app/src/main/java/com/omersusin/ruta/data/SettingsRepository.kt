@@ -31,6 +31,16 @@ data class RutaSettings(
     val trackingEnabled: Boolean = true,
     val heightCm: Int = 0,
     val weightKg: Float = 0f,
+    /** Break time excluded from the workout clock (moving time shown). */
+    val autoPauseEnabled: Boolean = true,
+    /** Spoken pace/distance/break cues during workouts. */
+    val voiceCuesEnabled: Boolean = false,
+    /** Suggest recording when ambient steps look like a walk. */
+    val smartWalkDetectEnabled: Boolean = false,
+    /** Show manual marker + camera buttons on the live screen. */
+    val showMarkerControls: Boolean = true,
+    /** True once stride was entered, hand-set, or GPS-calibrated. */
+    val strideCalibrated: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -50,6 +60,11 @@ class SettingsRepository(context: Context) {
                 trackingEnabled = prefs[Keys.TRACKING_ENABLED] ?: true,
                 heightCm = prefs[Keys.HEIGHT_CM] ?: 0,
                 weightKg = prefs[Keys.WEIGHT_KG] ?: 0f,
+                autoPauseEnabled = prefs[Keys.AUTO_PAUSE] ?: true,
+                voiceCuesEnabled = prefs[Keys.VOICE_CUES] ?: false,
+                smartWalkDetectEnabled = prefs[Keys.SMART_DETECT] ?: false,
+                showMarkerControls = prefs[Keys.SHOW_MARKERS] ?: true,
+                strideCalibrated = prefs[Keys.STRIDE_CALIBRATED] ?: false,
             )
         }
 
@@ -61,8 +76,28 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.USE_KM] = useKm }
     }
 
+    /** Any explicit stride (slider, height suggestion, GPS calibration) counts as entered. */
     suspend fun setStrideMeters(strideMeters: Float) {
-        dataStore.edit { it[Keys.STRIDE_METERS] = strideMeters.coerceIn(0.50f, 1.10f) }
+        dataStore.edit {
+            it[Keys.STRIDE_METERS] = strideMeters.coerceIn(0.50f, 1.10f)
+            it[Keys.STRIDE_CALIBRATED] = true
+        }
+    }
+
+    suspend fun setAutoPauseEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_PAUSE] = enabled }
+    }
+
+    suspend fun setVoiceCuesEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.VOICE_CUES] = enabled }
+    }
+
+    suspend fun setSmartWalkDetectEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.SMART_DETECT] = enabled }
+    }
+
+    suspend fun setShowMarkerControls(shown: Boolean) {
+        dataStore.edit { it[Keys.SHOW_MARKERS] = shown }
     }
 
     suspend fun setTrackingEnabled(enabled: Boolean) {
@@ -84,5 +119,10 @@ class SettingsRepository(context: Context) {
         val TRACKING_ENABLED = booleanPreferencesKey("tracking_enabled")
         val HEIGHT_CM = intPreferencesKey("height_cm")
         val WEIGHT_KG = floatPreferencesKey("weight_kg")
+        val AUTO_PAUSE = booleanPreferencesKey("auto_pause_enabled")
+        val VOICE_CUES = booleanPreferencesKey("voice_cues_enabled")
+        val SMART_DETECT = booleanPreferencesKey("smart_walk_detect_enabled")
+        val SHOW_MARKERS = booleanPreferencesKey("show_marker_controls")
+        val STRIDE_CALIBRATED = booleanPreferencesKey("stride_calibrated")
     }
 }

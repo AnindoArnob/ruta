@@ -74,7 +74,11 @@ fun DHomeContent(
     goalSteps: Int = 10_000,
     routePoints: List<LatLng> = emptyList(),
     breakPoints: List<LatLng> = emptyList(),
+    markerPoints: List<LatLng> = emptyList(),
     startPillText: String = "Yürüyüşe başla",
+    showCalibrationBanner: Boolean = false,
+    onCalibrateClick: () -> Unit = {},
+    onCalibrateDismiss: () -> Unit = {},
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
 ) {
@@ -95,6 +99,7 @@ fun DHomeContent(
             nowPoint = nowPoint,
             routePoints = routePoints,
             breakPoints = breakPoints,
+            markerPoints = markerPoints,
             followLocation = false,
             modifier = Modifier.fillMaxSize(),
         )
@@ -135,6 +140,58 @@ fun DHomeContent(
             shadowElevation = 2.dp,
         ) {
             SlidersIcon(modifier = Modifier.padding(9.dp).size(18.dp), color = RutaInk)
+        }
+
+        // Stride calibration prompt (first run, until stride is measured).
+        if (showCalibrationBanner) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(start = 20.dp, end = 20.dp, top = 84.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 3.dp,
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Adım boyunu kalibre edelim",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = RutaInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "Geç",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaCoral,
+                            modifier = Modifier.clickable(onClick = onCalibrateDismiss),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "100 metre yürü; adım sayınla GPS mesafesi karşılaştırılıp adım boyun otomatik saklansın.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        modifier = Modifier.clickable(onClick = onCalibrateClick),
+                        shape = RoundedCornerShape(50.dp),
+                        color = RutaInk,
+                    ) {
+                        Text(
+                            text = "Kalibrasyonu başlat",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
         }
 
         // Start-walk pill floats on the map, above the sheet (bottom-right).

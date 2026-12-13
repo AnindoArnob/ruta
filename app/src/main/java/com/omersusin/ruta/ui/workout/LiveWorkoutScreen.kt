@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omersusin.ruta.data.CalorieEstimator
 import com.omersusin.ruta.service.LiveWorkoutState
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.theme.RutaCoral
@@ -65,24 +66,42 @@ fun LiveWorkoutContent(
     onBackClick: () -> Unit,
     weightKg: Float = 70f,
     breakPoints: List<LatLng> = emptyList(),
+    markerPoints: List<LatLng> = emptyList(),
+    showMarkerControls: Boolean = true,
+    calibrating: Boolean = false,
+    onMarkerClick: () -> Unit = {},
+    onCameraClick: () -> Unit = {},
     onMusicClick: () -> Unit = {},
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val distanceKm = state.distanceMeters / 1000.0
-    val paceText = if (state.distanceMeters >= 100.0 && state.elapsedSeconds > 0L) {
-        val paceSeconds = state.elapsedSeconds / (state.distanceMeters / 1000.0)
-        formatPace(paceSeconds)
+    val effectiveSeconds = state.movingSeconds
+    val paceSecondsPerKm = if (state.distanceMeters >= 100.0 && effectiveSeconds > 0L) {
+        effectiveSeconds / (state.distanceMeters / 1000.0)
     } else {
-        "—"
+        null
     }
-    // Gross walking estimate ≈ 1 kcal per kg per km; refine with device data.
-    val kcal = (distanceKm * weightKg.toDouble()).toInt()
+    val paceText = paceSecondsPerKm?.let { formatPace(it) } ?: "—"
+    val kcal = CalorieEstimator.estimateWalkKcal(
+        distanceMeters = state.distanceMeters,
+        weightKg = weightKg,
+        paceSecondsPerKm = paceSecondsPerKm,
+        temperatureC = state.temperatureC,
+        humidityPercent = state.humidityPercent,
+    )
+    val statsText = buildString {
+        append("tempo $paceText · adım ${numberFormat.format(state.steps)} · $kcal kcal (tahmin)")
+        if (state.totalSeconds > state.movingSeconds) {
+            append(" · toplam ${formatElapsed(state.totalSeconds)}")
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RutaMap(
             nowPoint = nowPoint,
             routePoints = routePoints,
             breakPoints = breakPoints,
+            markerPoints = markerPoints,
             followLocation = true,
             modifier = Modifier.fillMaxSize(),
         )
@@ -146,7 +165,7 @@ fun LiveWorkoutContent(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = formatElapsed(state.elapsedSeconds),
+                    text = formatElapsed(state.movingSeconds),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -191,7 +210,7 @@ fun LiveWorkoutContent(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = formatElapsed(state.elapsedSeconds),
+                        text = formatElapsed(state.movingSeconds),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
@@ -201,7 +220,7 @@ fun LiveWorkoutContent(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "tempo $paceText · adım ${numberFormat.format(state.steps)} · $kcal kcal",
+                    text = statsText,
                     fontSize = 12.sp,
                     color = Color(0xFF3A4149),
                 )
@@ -225,6 +244,15 @@ fun LiveWorkoutContent(
                         color = RutaCoral,
                     )
                 }
+                if (calibrating) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Kalibrasyon: 100 m yürü (${state.distanceMeters.toInt()} m)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaCoral,
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = RutaHairline)
                 Spacer(modifier = Modifier.height(14.dp))
@@ -232,6 +260,16 @@ fun LiveWorkoutContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showMarkerControls) {
+                        CircleOutlineGlyphButton(onClick = onMarkerClick) { color ->
+                            PinGlyph(color = color)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        CircleOutlineGlyphButton(onClick = onCameraClick) { color ->
+                            CameraGlyph(color = color)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
                     // Pause/resume: coral circle (mockup signature).
                     Surface(
                         modifier = Modifier
@@ -387,6 +425,80 @@ private fun PlayGlyph(color: Color, modifier: Modifier = Modifier) {
             close()
         }
         drawPath(triangle, color = color)
+    }
+}
+
+@Composable
+private fun CircleOutlineGlyphButton(
+    onClick: () -> Unit,
+    glyph: @Composable (Color) -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .size(52.dp)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = Color.White,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.dp, RutaHairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            glyph(RutaInk)
+        }
+    }
+}
+
+@Composable
+private fun PinGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(22.dp)) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val pin = Path().apply {
+            moveTo(o(12f, 3f).x, o(12f, 3f).y)
+            cubicTo(o(7.2f, 3f).x, o(7.2f, 3f).y, o(5f, 6.6f).x, o(5f, 6.6f).y, o(5f, 10.2f).x, o(5f, 10.2f).y)
+            cubicTo(o(5f, 15.5f).x, o(5f, 15.5f).y, o(12f, 21f).x, o(12f, 21f).y, o(12f, 21f).x, o(12f, 21f).y)
+            cubicTo(o(12f, 21f).x, o(12f, 21f).y, o(19f, 15.5f).x, o(19f, 15.5f).y, o(19f, 10.2f).x, o(19f, 10.2f).y)
+            cubicTo(o(19f, 6.6f).x, o(19f, 6.6f).y, o(16.8f, 3f).x, o(16.8f, 3f).y, o(12f, 3f).x, o(12f, 3f).y)
+            close()
+        }
+        drawPath(
+            pin,
+            color = color,
+            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawCircle(color = color, radius = 2.2f * s, center = o(12f, 10f), style = Stroke(width = 1.8f * s))
+    }
+}
+
+@Composable
+private fun CameraGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(22.dp)) {
+        val s = size.width / 24f
+        val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(3f * s, 7.5f * s),
+            size = androidx.compose.ui.geometry.Size(18f * s, 12f * s),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * s, 2.5f * s),
+            style = stroke,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(8f * s, 4.8f * s),
+            size = androidx.compose.ui.geometry.Size(8f * s, 3f * s),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2f * s, 1.2f * s),
+            style = stroke,
+        )
+        drawCircle(
+            color = color,
+            radius = 3.2f * s,
+            center = Offset(12f * s, 13.5f * s),
+            style = stroke,
+        )
+        drawCircle(color = color, radius = 1f * s, center = Offset(18.4f * s, 9.8f * s))
     }
 }
 

@@ -62,6 +62,11 @@ fun SettingsContent(
     onTrackingChange: (Boolean) -> Unit,
     onHeightChange: (Int) -> Unit,
     onWeightChange: (Float) -> Unit,
+    onAutoPauseChange: (Boolean) -> Unit,
+    onVoiceCuesChange: (Boolean) -> Unit,
+    onSmartDetectChange: (Boolean) -> Unit,
+    onShowMarkerControlsChange: (Boolean) -> Unit,
+    onCalibrateClick: () -> Unit = {},
     locationGranted: Boolean,
     onRequestLocationClick: () -> Unit,
     onOpenSystemSettingsClick: () -> Unit,
@@ -198,6 +203,20 @@ fun SettingsContent(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier.clickable(onClick = onCalibrateClick),
+                shape = RoundedCornerShape(50.dp),
+                color = RutaInk,
+            ) {
+                Text(
+                    text = "100 m kalibrasyon yürüyüşü başlat",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -318,6 +337,52 @@ fun SettingsContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Walk features (each independently toggleable).
+        SettingsCard {
+            Text(
+                "Yürüyüş özellikleri",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = RutaInk,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Hepsi isteğe bağlı; kapattıkların devre dışı kalır.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Otomatik süre duraklatma",
+                description = "Mola süreleri hareket süresinden düşülür.",
+                checked = settings.autoPauseEnabled,
+                onCheckedChange = onAutoPauseChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Sesli yönlendirme",
+                description = "Her kilometrede ve molalarda sesli bilgi verir.",
+                checked = settings.voiceCuesEnabled,
+                onCheckedChange = onVoiceCuesChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Akıllı yürüyüş algılama",
+                description = "Adım ritminden yürüyüşü fark edip kaydetmeyi önerir.",
+                checked = settings.smartWalkDetectEnabled,
+                onCheckedChange = onSmartDetectChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Marker butonları",
+                description = "Canlı ekranda işaret ve fotoğraf butonlarını gösterir.",
+                checked = settings.showMarkerControls,
+                onCheckedChange = onShowMarkerControlsChange,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         // Tracking pause.
         SettingsCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,6 +413,34 @@ fun SettingsContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FeatureSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(description, fontSize = 12.sp, color = RutaMuted)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = RutaCoral,
+                checkedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFFE7E7E0),
+                uncheckedThumbColor = Color.White,
+                uncheckedBorderColor = RutaHairline,
+            ),
+        )
     }
 }
 
@@ -462,6 +555,10 @@ private fun SettingsContentPreview() {
             onTrackingChange = {},
             onHeightChange = {},
             onWeightChange = {},
+            onAutoPauseChange = {},
+            onVoiceCuesChange = {},
+            onSmartDetectChange = {},
+            onShowMarkerControlsChange = {},
             locationGranted = true,
             onRequestLocationClick = {},
             onOpenSystemSettingsClick = {},

@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutePointEntity::class,
         BreakMarkerEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class RutaDatabase : RoomDatabase() {
@@ -58,6 +58,19 @@ abstract class RutaDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_break_markers_workoutId` ON `break_markers` (`workoutId`)",
                 )
+            }
+        }
+
+        /** v3 -> v4: total duration + weather snapshot on workouts; kind/photo/note on markers. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `totalDurationSeconds` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `temperatureC` REAL")
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `humidityPercent` INTEGER")
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `windKph` REAL")
+                db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'break'")
+                db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `photoPath` TEXT")
+                db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `note` TEXT")
             }
         }
     }

@@ -16,8 +16,15 @@ data class WorkoutEntity(
     val startedAtMillis: Long,
     val endedAtMillis: Long?,
     val distanceMeters: Double,
+    /** Moving time when auto-pause is on, otherwise wall time minus manual pauses. */
     val durationSeconds: Long,
+    /** Wall time minus manual pauses, breaks included. */
+    val totalDurationSeconds: Long = 0,
     val steps: Long,
+    /** Weather snapshot at workout start (nulls when unavailable). */
+    val temperatureC: Float? = null,
+    val humidityPercent: Int? = null,
+    val windKph: Float? = null,
 )
 
 /**
@@ -44,6 +51,12 @@ data class BreakMarkerEntity(
     val longitude: Double,
     val startedAtMillis: Long,
     val endedAtMillis: Long?,
+    /** "break" (stopped spot, has duration) or "marker" (manual pin, optional photo). */
+    val kind: String = "break",
+    /** Absolute path of an attached photo (manual markers), null when none. */
+    val photoPath: String? = null,
+    /** Free-form journal note, edited later in History detail. */
+    val note: String? = null,
 )
 
 /** One accepted GPS fix during a workout, in recording order ([seq]). */

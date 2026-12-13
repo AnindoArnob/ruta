@@ -17,6 +17,7 @@ interface WorkoutDao {
         SET endedAtMillis = :endedAtMillis,
             distanceMeters = :distanceMeters,
             durationSeconds = :durationSeconds,
+            totalDurationSeconds = :totalDurationSeconds,
             steps = :steps
         WHERE id = :workoutId
         """,
@@ -26,8 +27,28 @@ interface WorkoutDao {
         endedAtMillis: Long,
         distanceMeters: Double,
         durationSeconds: Long,
+        totalDurationSeconds: Long,
         steps: Long,
     )
+
+    @Query(
+        """
+        UPDATE workouts
+        SET temperatureC = :temperatureC,
+            humidityPercent = :humidityPercent,
+            windKph = :windKph
+        WHERE id = :workoutId
+        """,
+    )
+    suspend fun setWorkoutWeather(
+        workoutId: Long,
+        temperatureC: Float?,
+        humidityPercent: Int?,
+        windKph: Float?,
+    )
+
+    @Query("DELETE FROM workouts WHERE id = :workoutId")
+    suspend fun deleteWorkout(workoutId: Long)
 
     @Query("SELECT * FROM workouts WHERE id = :workoutId")
     fun observeWorkout(workoutId: Long): Flow<WorkoutEntity?>
@@ -70,7 +91,13 @@ interface WorkoutDao {
     )
     suspend fun closeOpenBreakMarkers(workoutId: Long, endedAtMillis: Long)
 
-    @Query("SELECT * FROM break_markers WHERE workoutId = :workoutId ORDER BY startedAtMillis ASC")
+    @Query(
+        """
+        SELECT * FROM break_markers
+        WHERE workoutId = :workoutId AND kind = 'break'
+        ORDER BY startedAtMillis ASC
+        """,
+    )
     fun observeBreakMarkers(workoutId: Long): Flow<List<BreakMarkerEntity>>
 
     @Query(
@@ -81,9 +108,32 @@ interface WorkoutDao {
             WHERE endedAtMillis IS NOT NULL
             ORDER BY startedAtMillis DESC
             LIMIT 1
-        )
+        ) AND kind = 'break'
         ORDER BY startedAtMillis ASC
         """,
     )
     fun observeLatestFinishedBreakMarkers(): Flow<List<BreakMarkerEntity>>
+
+    @Query(
+        """
+        SELECT * FROM break_markers
+        WHERE workoutId = :workoutId AND kind = 'marker'
+        ORDER BY startedAtMillis ASC
+        """,
+    )
+    fun observeManualMarkers(workoutId: Long): Flow<List<BreakMarkerEntity>>
+
+    @Query(
+        """
+        SELECT * FROM break_markers
+        WHERE workoutId = (
+            SELECT id FROM workouts
+            WHERE endedAtMillis IS NOT NULL
+            ORDER BY startedAtMillis DESC
+            LIMIT 1
+        ) AND kind = 'marker'
+        ORDER BY startedAtMillis ASC
+        """,
+    )
+    fun observeLatestFinishedManualMarkers(): Flow<List<BreakMarkerEntity>>
 }
