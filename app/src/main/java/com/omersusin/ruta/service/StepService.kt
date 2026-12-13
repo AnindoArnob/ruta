@@ -644,6 +644,14 @@ class StepService : Service(), SensorEventListener {
     }
 
     private fun startLocationUpdates() {
+        // Lint + runtime correctness: never request updates without the grant.
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         val manager = locationManager
             ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager).also {
                 locationManager = it
