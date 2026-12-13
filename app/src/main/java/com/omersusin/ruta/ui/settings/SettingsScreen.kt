@@ -47,10 +47,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.data.RutaSettings
+import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaPaper
+import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
 import java.text.NumberFormat
 import java.util.Locale
@@ -89,7 +92,7 @@ fun SettingsContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(RutaPaper)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -97,20 +100,13 @@ fun SettingsContent(
             .padding(top = 12.dp, bottom = 36.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(onClick = onBackClick),
-                shape = CircleShape,
-                color = Color.White,
-                shadowElevation = 2.dp,
-            ) {
-                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            RutaCircleButton(onClick = onBackClick) {
+                BackChevronIcon(modifier = Modifier.size(22.dp), color = RutaInk)
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = "Ayarlar",
-                fontSize = 20.sp,
+                fontSize = 27.sp,
                 fontWeight = FontWeight.Bold,
                 color = RutaInk,
             )
@@ -529,10 +525,10 @@ private fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = Color.White,
-        shadowElevation = 1.dp,
+        color = RutaSheet,
+        shadowElevation = 2.dp,
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             content()
         }
     }

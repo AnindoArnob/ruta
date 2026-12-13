@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
@@ -62,10 +66,16 @@ import com.omersusin.ruta.service.LiveWorkoutState
 import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.NowPlayingUiState
 import com.omersusin.ruta.ui.home.RutaMap
+import androidx.compose.material3.MaterialTheme
+import com.omersusin.ruta.ui.components.Eyebrow
+import com.omersusin.ruta.ui.components.RutaCircleButton
+import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaCoral
+import com.omersusin.ruta.ui.theme.RutaFrost
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
 import java.text.NumberFormat
 import java.util.Locale
@@ -121,12 +131,6 @@ fun LiveWorkoutContent(
         humidityPercent = state.humidityPercent,
     )
     var musicExpanded by remember { mutableStateOf(false) }
-    val statsText = buildString {
-        append("tempo $paceText${if (useKm) "" else "/mi"} · adım ${numberFormat.format(state.steps)} · $kcal kcal (tahmin)")
-        if (state.totalSeconds > state.movingSeconds) {
-            append(" · toplam ${formatElapsed(state.totalSeconds)}")
-        }
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RutaMap(
@@ -155,26 +159,20 @@ fun LiveWorkoutContent(
                 .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 380f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(onClick = onBackClick),
-                shape = CircleShape,
-                color = Color.White,
-                shadowElevation = 2.dp,
-            ) {
-                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            RutaCircleButton(onClick = onBackClick, size = 44.dp) {
+                BackChevronIcon(modifier = Modifier.size(20.dp), color = RutaInk)
             }
             Spacer(modifier = Modifier.weight(1f))
 
             // Recording chip: slides left as the music pill expands.
             Surface(
                 shape = RoundedCornerShape(50.dp),
-                color = Color.White,
-                shadowElevation = 2.dp,
+                color = RutaFrost,
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, RutaHairline),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -194,9 +192,9 @@ fun LiveWorkoutContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = formatElapsed(state.movingSeconds),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Medium,
                         color = RutaInk,
                     )
                 }
@@ -208,8 +206,9 @@ fun LiveWorkoutContent(
             if (musicExpanded && hasMusicSession) {
                 Surface(
                     shape = RoundedCornerShape(50.dp),
-                    color = Color.White,
-                    shadowElevation = 3.dp,
+                    color = RutaSheet,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, RutaHairline),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -284,13 +283,14 @@ fun LiveWorkoutContent(
             } else {
                 Surface(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(44.dp)
                         .clickable {
                             if (hasMusicSession) musicExpanded = true else onMusicClick()
                         },
                     shape = CircleShape,
-                    color = if (hasMusicSession && nowPlaying.artwork == null) RutaCoral else Color.White,
-                    shadowElevation = 2.dp,
+                    color = if (hasMusicSession && nowPlaying.artwork == null) RutaCoral else RutaFrost,
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, RutaHairline),
                 ) {
                     val artwork = if (hasMusicSession) nowPlaying.artwork else null
                     if (artwork != null) {
@@ -302,7 +302,7 @@ fun LiveWorkoutContent(
                         )
                     } else {
                         MusicNoteIcon(
-                            modifier = Modifier.padding(9.dp),
+                            modifier = Modifier.padding(11.dp),
                             color = if (hasMusicSession) Color.White else RutaInk,
                         )
                     }
@@ -310,67 +310,144 @@ fun LiveWorkoutContent(
             }
         }
 
-        // Floating stats panel.
+        // Floating stats panel: hero distance, quiet supporting stats.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.White)
-                .border(1.dp, RutaHairline, RoundedCornerShape(24.dp))
-                .padding(20.dp),
+                .shadow(16.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(RutaSheet)
+                .padding(horizontal = 22.dp, vertical = 20.dp),
         ) {
             Column {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text("MESAFE", fontSize = 8.sp, letterSpacing = 1.2.sp, color = RutaMuted)
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text("SÜRE", fontSize = 8.sp, letterSpacing = 1.2.sp, color = RutaMuted)
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(
-                        text = String.format(Locale.forLanguageTag("tr-TR"), "%.2f", displayDistance),
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = RutaInk,
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (useKm) "km" else "mi",
-                        fontSize = 13.sp,
-                        color = RutaMuted,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
+                    Column {
+                        Eyebrow("Mesafe")
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = String.format(
+                                    Locale.forLanguageTag("tr-TR"),
+                                    "%.2f",
+                                    displayDistance,
+                                ),
+                                style = MaterialTheme.typography.displayMedium,
+                                color = RutaInk,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (useKm) "km" else "mi",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = RutaMuted,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Eyebrow("Süre")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = formatElapsed(state.movingSeconds),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = JetBrainsMono,
+                            color = RutaInk,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = RutaHairline)
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Eyebrow("Tempo")
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "${paceText}${if (useKm) "/km" else "/mi"}",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMono,
+                            color = RutaInk,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(36.dp)
+                            .background(RutaHairline),
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Eyebrow("Adım")
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = numberFormat.format(state.steps),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMono,
+                            color = RutaInk,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(36.dp)
+                            .background(RutaHairline),
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Eyebrow("Kalori")
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "$kcal kcal",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMono,
+                            color = RutaInk,
+                        )
+                    }
+                }
+                if (state.totalSeconds > state.movingSeconds) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = formatElapsed(state.movingSeconds),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        color = RutaInk,
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        text = "toplam ${formatElapsed(state.totalSeconds)} (molalar dahil)",
+                        fontSize = 11.sp,
+                        color = RutaMuted,
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = statsText,
-                    fontSize = 12.sp,
-                    color = Color(0xFF3A4149),
-                )
                 if (splitsSeconds.isNotEmpty() && useKm) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = splitsSeconds.mapIndexed { index, seconds ->
-                            "${index + 1} km ${formatPace(seconds.toDouble())}"
-                        }.joinToString("  ·  "),
-                        fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = Color(0xFF6A7076),
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        splitsSeconds.forEachIndexed { index, seconds ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Text(
+                                    text = "${index + 1}. km · ${formatPace(seconds.toDouble())}",
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMono,
+                                    color = RutaInk,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
                 }
                 if (state.isPaused) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -410,13 +487,14 @@ fun LiveWorkoutContent(
                     // Pause/resume: coral circle (mockup signature).
                     Surface(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(64.dp)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onPauseResumeClick()
                             },
                         shape = CircleShape,
                         color = RutaCoral,
+                        shadowElevation = 8.dp,
                     ) {
                         AnimatedContent(
                             targetState = state.isPaused,
@@ -425,12 +503,12 @@ fun LiveWorkoutContent(
                         ) { paused ->
                             if (paused) {
                                 PlayGlyph(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(22.dp),
                                     color = Color.White,
                                 )
                             } else {
                                 PauseGlyph(
-                                    modifier = Modifier.padding(17.dp),
+                                    modifier = Modifier.padding(22.dp),
                                     color = Color.White,
                                 )
                             }
@@ -439,7 +517,7 @@ fun LiveWorkoutContent(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = if (state.isPaused) "Devam et" else "Duraklat",
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = RutaInk,
                     )
@@ -447,7 +525,7 @@ fun LiveWorkoutContent(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(56.dp)
                             .clickable(onClick = onFinishClick),
                         shape = RoundedCornerShape(50.dp),
                         color = Color.Transparent,
@@ -455,12 +533,12 @@ fun LiveWorkoutContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .border(1.2.dp, RutaInk, RoundedCornerShape(50.dp)),
+                                .border(1.5.dp, RutaInk, RoundedCornerShape(50.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "Bitir",
-                                fontSize = 13.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RutaInk,
                             )
@@ -637,7 +715,7 @@ private fun CircleOutlineGlyphButton(
                 onClick()
             },
         shape = CircleShape,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Box(
             modifier = Modifier

@@ -52,10 +52,13 @@ import com.omersusin.ruta.data.CalorieEstimator
 import com.omersusin.ruta.data.db.BreakMarkerEntity
 import com.omersusin.ruta.data.db.WorkoutEntity
 import com.omersusin.ruta.ui.home.RutaMap
+import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaPaper
+import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
 import java.text.NumberFormat
 import java.time.Instant
@@ -117,7 +120,7 @@ fun HistoryContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(RutaPaper)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -175,7 +178,7 @@ fun HistoryContent(
         Spacer(modifier = Modifier.height(20.dp))
         Text("Günler (son 30 gün)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 days.forEachIndexed { index, day ->
                     Row(
@@ -242,7 +245,7 @@ fun WorkoutDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(RutaPaper)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -278,7 +281,7 @@ fun WorkoutDetailContent(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 DetailRow("Mesafe", fmtDistance(workout.distanceMeters, useKm))
                 DetailRow("Hareket süresi", fmtDurationClock(workout.durationSeconds))
@@ -303,7 +306,7 @@ fun WorkoutDetailContent(
             Spacer(modifier = Modifier.height(20.dp))
             Text("Molalar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
             Spacer(modifier = Modifier.height(10.dp))
-            Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+            Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     breakMarkers.forEachIndexed { index, marker ->
                         val minutes = marker.endedAtMillis?.let {
@@ -480,18 +483,11 @@ private fun DetailRow(label: String, value: String, last: Boolean = false) {
 @Composable
 private fun HistoryHeader(title: String, onBackClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            modifier = Modifier
-                .size(36.dp)
-                .clickable(onClick = onBackClick),
-            shape = CircleShape,
-            color = Color.White,
-            shadowElevation = 2.dp,
-        ) {
-            BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+        RutaCircleButton(onClick = onBackClick) {
+            BackChevronIcon(modifier = Modifier.size(22.dp), color = RutaInk)
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(title, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = RutaInk)
     }
 }
 

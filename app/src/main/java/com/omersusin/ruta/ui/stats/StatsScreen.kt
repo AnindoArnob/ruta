@@ -48,10 +48,13 @@ import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.StepProgress
 import com.omersusin.ruta.data.Achievements
 import com.omersusin.ruta.data.StatsSnapshot
+import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaPaper
+import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,7 +98,7 @@ fun StatsContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF7F6F2))
+            .background(RutaPaper)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -103,18 +106,11 @@ fun StatsContent(
             .padding(top = 12.dp, bottom = 36.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(onClick = onBackClick),
-                shape = CircleShape,
-                color = Color.White,
-                shadowElevation = 2.dp,
-            ) {
-                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            RutaCircleButton(onClick = onBackClick) {
+                BackChevronIcon(modifier = Modifier.size(22.dp), color = RutaInk)
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text("İstatistik", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+            Spacer(modifier = Modifier.width(14.dp))
+            Text("İstatistik", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = RutaInk)
             Spacer(modifier = Modifier.weight(1f))
             Surface(
                 modifier = Modifier
@@ -215,7 +211,7 @@ fun StatsContent(
         Spacer(modifier = Modifier.height(12.dp))
         val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
         val selectedSteps = monthSteps[selectedEpochDay] ?: weekSteps[selectedEpochDay] ?: 0L
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
@@ -248,7 +244,7 @@ fun StatsContent(
         // Last 7 days chart.
         Text("Son 7 gün", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -297,7 +293,7 @@ fun StatsContent(
         // Records.
         Text("Rekorlar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 RecordRow("Toplam adım", numberFormat.format(snapshot?.totalSteps ?: 0L))
                 RecordRow(

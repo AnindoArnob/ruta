@@ -11,6 +11,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,10 +35,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
@@ -52,12 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.StepProgress
 import com.omersusin.ruta.data.DistanceUnits
+import com.omersusin.ruta.ui.components.AnimatedCountText
+import com.omersusin.ruta.ui.components.Eyebrow
+import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.RutaCoral
+import com.omersusin.ruta.ui.theme.RutaCoralDeep
+import com.omersusin.ruta.ui.theme.RutaFrost
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
 import com.omersusin.ruta.ui.theme.RutaPaceSlow
+import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import kotlin.math.roundToInt
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -66,16 +84,26 @@ import kotlin.math.cos
 import kotlin.math.sin
 import org.maplibre.android.geometry.LatLng
 
-private val StartPillAccent = Color(0xFFC8F04A)
-private val ProgressTrack = Color(0xFFE7E7E0)
+private val ProgressTrack = Color(0xFFEFE9DB)
+
+/** One-shot Open-Meteo temperature for the date pill; null = show date only. */
+private suspend fun fetchTemperatureC(latitude: Double, longitude: Double): Int? =
+    runCatching {
+        withContext(Dispatchers.IO) {
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$latitude" +
+                "&longitude=$longitude&current=temperature_2m"
+            val text = URL(url).openStream().bufferedReader().use { it.readText() }
+            JSONObject(text).getJSONObject("current").getDouble("temperature_2m").roundToInt()
+        }
+    }.getOrNull()
 
 /**
  * Locked design D home ("Map Today"): full-bleed map, floating
  * date+weather and settings controls, floating start pill, bottom sheet
  * with today's real steps and the week dots. See DESIGN.md in repo root.
  *
- * TODO(weather): the temperature in the pill is sample data (9°) until a
- * weather source lands; it must disappear silently when unavailable.
+ * Weather comes from Open-Meteo for the map center and disappears silently
+ * when unavailable — never sample data.
  * TODO(streak): the sheet's streak label arrives with streak rules.
  */
 @Composable
@@ -120,6 +148,11 @@ fun DHomeContent(
     }
     val dateText = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
         .format(LocalDate.now())
+    var weatherC by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(nowPoint?.latitude, nowPoint?.longitude) {
+        val point = nowPoint ?: return@LaunchedEffect
+        weatherC = fetchTemperatureC(point.latitude, point.longitude) ?: weatherC
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RutaMap(
@@ -131,6 +164,19 @@ fun DHomeContent(
             modifier = Modifier.fillMaxSize(),
         )
 
+        // Soft scrim where the map meets the sheet: depth without a hard cut.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(150.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, RutaInk.copy(alpha = 0.16f)),
+                    ),
+                ),
+        )
+
         // Date + weather pill (top-left, floats on the map).
         Surface(
             modifier = Modifier
@@ -138,18 +184,21 @@ fun DHomeContent(
                 .statusBarsPadding()
                 .padding(start = 20.dp, top = 12.dp),
             shape = RoundedCornerShape(50.dp),
-            color = Color.White,
-            shadowElevation = 2.dp,
+            color = RutaFrost,
+            shadowElevation = 4.dp,
+            border = BorderStroke(1.dp, RutaHairline),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WeatherSunIcon()
-                Spacer(modifier = Modifier.width(8.dp))
+                if (weatherC != null) {
+                    WeatherSunIcon()
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Text(
-                    text = "$dateText · 9°",
-                    fontSize = 11.sp,
+                    text = if (weatherC != null) "$dateText · $weatherC°" else dateText,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = RutaInk,
                 )
@@ -157,21 +206,15 @@ fun DHomeContent(
         }
 
         // Settings button (top-right, sliders/"Tune" glyph like the mockup).
-        Surface(
+        RutaCircleButton(
+            onClick = onSettingsClick,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(end = 20.dp, top = 12.dp)
-                .size(36.dp)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSettingsClick()
-                },
-            shape = CircleShape,
-            color = Color.White,
-            shadowElevation = 2.dp,
+                .padding(end = 20.dp, top = 8.dp),
+            size = 44.dp,
         ) {
-            SlidersIcon(modifier = Modifier.padding(9.dp).size(18.dp), color = RutaInk)
+            SlidersIcon(modifier = Modifier.size(20.dp), color = RutaInk)
         }
 
         // One banner slot at a time: missing activity permission first
@@ -189,8 +232,8 @@ fun DHomeContent(
                 modifier = Modifier
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 3.dp,
+                color = RutaSheet,
+                shadowElevation = 6.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -242,8 +285,8 @@ fun DHomeContent(
                 modifier = Modifier
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 3.dp,
+                color = RutaSheet,
+                shadowElevation = 6.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -303,10 +346,10 @@ fun DHomeContent(
                 },
             shape = RoundedCornerShape(50.dp),
             color = RutaInk,
-            shadowElevation = 4.dp,
+            shadowElevation = 8.dp,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isRecording) {
@@ -325,12 +368,12 @@ fun DHomeContent(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                PlayIcon(modifier = Modifier.size(18.dp), color = StartPillAccent)
-                Spacer(modifier = Modifier.width(8.dp))
+                PlayIcon(modifier = Modifier.size(20.dp), color = RutaCoral)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = startPillText,
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -343,8 +386,9 @@ fun DHomeContent(
                 .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(340.dp)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Color.White),
+                .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                .background(RutaSheet),
         ) {
             Column(
                 modifier = Modifier
@@ -359,56 +403,47 @@ fun DHomeContent(
                         .clip(RoundedCornerShape(50.dp))
                         .background(Color(0xFFDDDDD6)),
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "BUGÜNKÜ ADIM",
-                        fontSize = 8.sp,
-                        letterSpacing = 1.2.sp,
-                        color = RutaMuted,
-                    )
+                    Eyebrow("Bugünkü adım")
                     Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "HEDEF ${numberFormat.format(goalSteps.toLong())}",
-                        fontSize = 8.sp,
-                        letterSpacing = 1.2.sp,
-                        color = RutaMuted,
-                    )
+                    Eyebrow("Hedef ${numberFormat.format(goalSteps.toLong())}")
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Text(
-                        text = numberFormat.format(stepsToday),
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
+                    AnimatedCountText(
+                        value = stepsToday,
+                        format = { numberFormat.format(it) },
+                        style = MaterialTheme.typography.displayLarge,
                         color = RutaInk,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "adım",
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
                         color = RutaMuted,
-                        modifier = Modifier.padding(bottom = 6.dp),
+                        modifier = Modifier.padding(bottom = 12.dp),
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "${numberFormat.format(remaining)} kaldı",
-                            fontSize = 15.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = RutaInk,
                         )
                         Text(
                             text = "hedefin %${(fraction * 100).toInt()}'ü",
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             color = RutaMuted,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -421,26 +456,28 @@ fun DHomeContent(
                             .fillMaxWidth(animatedFraction)
                             .height(6.dp)
                             .clip(RoundedCornerShape(50.dp))
-                            .background(RutaCoral),
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(RutaCoral, RutaCoralDeep),
+                                ),
+                            ),
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    // TODO(stats): duration and kcal join this line once the
-                    // service stores active time; distance stays an estimate.
-                    text = "≈ $distanceText tahminî mesafe",
-                    fontSize = 12.sp,
-                    color = Color(0xFF3A4149),
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "≈ ", fontSize = 13.sp, color = RutaMuted)
+                    Text(
+                        text = distanceText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                    )
+                    Text(text = " tahminî mesafe", fontSize = 13.sp, color = RutaMuted)
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = RutaHairline)
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "BU HAFTA",
-                    fontSize = 8.sp,
-                    letterSpacing = 1.2.sp,
-                    color = RutaMuted,
-                )
+                Eyebrow("Bu hafta")
                 Spacer(modifier = Modifier.height(8.dp))
                 WeekDots(
                     weekSteps = weekSteps,
@@ -478,18 +515,18 @@ private fun WeekDots(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(if (isToday) 38.dp else 32.dp)
                         .clip(CircleShape)
                         .background(
                             if (isToday) RutaCoral
-                            else RutaInk.copy(alpha = 0.16f + 0.5f * dayFraction),
+                            else RutaInk.copy(alpha = 0.14f + 0.52f * dayFraction),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isToday) {
                         Text(
                             text = "${(dayFraction * 100).toInt()}",
-                            fontSize = 8.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
@@ -514,8 +551,10 @@ private fun BottomNav(onStatsClick: () -> Unit, onHistoryClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .height(68.dp)
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
         NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = onHistoryClick)
@@ -536,20 +575,23 @@ private fun NavItem(
     val tint = if (active) RutaCoral else RutaMuted
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        if (active) {
-            Box(
-                modifier = Modifier
-                    .size(width = 5.dp, height = 5.dp)
-                    .clip(CircleShape)
-                    .background(RutaCoral),
-            )
-            Spacer(modifier = Modifier.height(3.dp))
+        // Fixed-size indicator pill (transparent when inactive) so the
+        // active item never shifts the row height.
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 30.dp)
+                .clip(RoundedCornerShape(50.dp))
+                .background(if (active) RutaCoral.copy(alpha = 0.14f) else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            NavGlyph(kind = kind, color = tint, modifier = Modifier.size(21.dp))
         }
-        NavGlyph(kind = kind, color = tint, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
             fontSize = 10.sp,
