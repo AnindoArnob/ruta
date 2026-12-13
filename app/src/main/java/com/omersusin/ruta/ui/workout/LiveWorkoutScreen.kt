@@ -65,6 +65,7 @@ fun LiveWorkoutContent(
     onBackClick: () -> Unit,
     weightKg: Float = 70f,
     breakPoints: List<LatLng> = emptyList(),
+    onMusicClick: () -> Unit = {},
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val distanceKm = state.distanceMeters / 1000.0
@@ -98,6 +99,22 @@ fun LiveWorkoutContent(
             shadowElevation = 2.dp,
         ) {
             BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+        }
+
+        // Music button (top-right): opens the user's default music app.
+        // Ruta cannot control playback inside other apps (no random/resume
+        // API); recording keeps running in the service meanwhile.
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 20.dp, top = 36.dp)
+                .size(36.dp)
+                .clickable(onClick = onMusicClick),
+            shape = CircleShape,
+            color = Color.White,
+            shadowElevation = 2.dp,
+        ) {
+            MusicNoteIcon(modifier = Modifier.padding(9.dp), color = RutaInk)
         }
 
         // Recording chip (top-center): dot + elapsed timer, mono tabular.
@@ -286,6 +303,37 @@ private fun formatPace(secondsPerKm: Double): String {
     val minutes = secondsPerKm.toInt() / 60
     val seconds = (secondsPerKm.toInt() % 60).toString().padStart(2, '0')
     return "$minutes'$seconds\""
+}
+
+@Composable
+private fun MusicNoteIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        // Beam joining the two stems.
+        val beam = Path().apply {
+            moveTo(o(9f, 5f).x, o(9f, 5f).y)
+            lineTo(o(17f, 3.2f).x, o(17f, 3.2f).y)
+            lineTo(o(17f, 5.4f).x, o(17f, 5.4f).y)
+            lineTo(o(9f, 7.2f).x, o(9f, 7.2f).y)
+            close()
+        }
+        drawPath(beam, color = color)
+        // Stems.
+        drawLine(color, o(9f, 6f), o(9f, 17f), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
+        drawLine(color, o(17f, 4.2f), o(17f, 15f), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
+        // Note heads.
+        drawOval(
+            color = color,
+            topLeft = Offset((4.8f) * s, (16.2f) * s),
+            size = androidx.compose.ui.geometry.Size(4.6f * s, 3.6f * s),
+        )
+        drawOval(
+            color = color,
+            topLeft = Offset((12.8f) * s, (14.2f) * s),
+            size = androidx.compose.ui.geometry.Size(4.6f * s, 3.6f * s),
+        )
+    }
 }
 
 @Composable
