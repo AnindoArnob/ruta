@@ -454,6 +454,14 @@ class StepService : Service(), SensorEventListener {
             .setAutoCancel(true)
             .setSilent(true)
             .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         runCatching { manager.notify(WALK_DETECT_NOTIFICATION_ID, notification) }
     }
 
