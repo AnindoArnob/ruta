@@ -1,0 +1,356 @@
+package com.omersusin.ruta.ui.workout
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.omersusin.ruta.service.LiveWorkoutState
+import com.omersusin.ruta.ui.home.RutaMap
+import com.omersusin.ruta.ui.theme.RutaCoral
+import com.omersusin.ruta.ui.theme.RutaHairline
+import com.omersusin.ruta.ui.theme.RutaInk
+import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaTheme
+import java.text.NumberFormat
+import java.util.Locale
+import org.maplibre.android.geometry.LatLng
+
+/**
+ * Live workout screen (design D, right mockup): full-screen map following
+ * the user, floating stats panel, circular pause/resume, outlined finish.
+ *
+ * TODO(live-polish): pace-colored route segments (mockup legend) need
+ * per-segment speed from stored point timestamps — the data is recorded,
+ * the coloring is a later pass.
+ */
+@Composable
+fun LiveWorkoutContent(
+    routePoints: List<LatLng>,
+    nowPoint: LatLng?,
+    state: LiveWorkoutState,
+    splitsSeconds: List<Long>,
+    onPauseResumeClick: () -> Unit,
+    onFinishClick: () -> Unit,
+    onBackClick: () -> Unit,
+) {
+    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val distanceKm = state.distanceMeters / 1000.0
+    val paceText = if (state.distanceMeters >= 100.0 && state.elapsedSeconds > 0L) {
+        val paceSeconds = state.elapsedSeconds / (state.distanceMeters / 1000.0)
+        formatPace(paceSeconds)
+    } else {
+        "—"
+    }
+    val kcal = (distanceKm * 50).toInt()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        RutaMap(
+            nowPoint = nowPoint,
+            routePoints = routePoints,
+            followLocation = true,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Back chevron (top-left).
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 20.dp, top = 36.dp)
+                .size(36.dp)
+                .clickable(onClick = onBackClick),
+            shape = CircleShape,
+            color = Color.White,
+            shadowElevation = 2.dp,
+        ) {
+            BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+        }
+
+        // Recording chip (top-center): dot + elapsed timer, mono tabular.
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 36.dp),
+            shape = RoundedCornerShape(50.dp),
+            color = Color.White,
+            shadowElevation = 2.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (state.isPaused) RutaMuted else RutaCoral),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RutaInk,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = formatElapsed(state.elapsedSeconds),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RutaInk,
+                )
+            }
+        }
+
+        // Floating stats panel.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White)
+                .border(1.dp, RutaHairline, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+        ) {
+            Column {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text("MESAFE", fontSize = 8.sp, letterSpacing = 1.2.sp, color = RutaMuted)
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text("SÜRE", fontSize = 8.sp, letterSpacing = 1.2.sp, color = RutaMuted)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        text = String.format(Locale("tr", "TR"), "%.2f", distanceKm),
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RutaInk,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "km",
+                        fontSize = 13.sp,
+                        color = RutaMuted,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = formatElapsed(state.elapsedSeconds),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = RutaInk,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "tempo $paceText · adım ${numberFormat.format(state.steps)} · $kcal kcal",
+                    fontSize = 12.sp,
+                    color = Color(0xFF3A4149),
+                )
+                if (splitsSeconds.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = splitsSeconds.mapIndexed { index, seconds ->
+                            "${index + 1} km ${formatPace(seconds.toDouble())}"
+                        }.joinToString("  ·  "),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color(0xFF6A7076),
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = RutaHairline)
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Pause/resume: coral circle (mockup signature).
+                    Surface(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clickable(onClick = onPauseResumeClick),
+                        shape = CircleShape,
+                        color = RutaCoral,
+                    ) {
+                        if (state.isPaused) {
+                            PlayGlyph(
+                                modifier = Modifier.padding(16.dp),
+                                color = Color.White,
+                            )
+                        } else {
+                            PauseGlyph(
+                                modifier = Modifier.padding(17.dp),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = if (state.isPaused) "Devam et" else "Duraklat",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Surface(
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(52.dp)
+                            .clickable(onClick = onFinishClick),
+                        shape = RoundedCornerShape(50.dp),
+                        color = Color.Transparent,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .border(1.2.dp, RutaInk, RoundedCornerShape(50.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Bitir",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaInk,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatElapsed(totalSeconds: Long): String {
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%02d:%02d".format(minutes, seconds)
+    }
+}
+
+private fun formatPace(secondsPerKm: Double): String {
+    val minutes = secondsPerKm.toInt() / 60
+    val seconds = (secondsPerKm.toInt() % 60).toString().padStart(2, '0')
+    return "$minutes'$seconds\""
+}
+
+@Composable
+private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val chevron = Path().apply {
+            moveTo(o(14f, 5f).x, o(14f, 5f).y)
+            lineTo(o(7f, 12f).x, o(7f, 12f).y)
+            lineTo(o(14f, 19f).x, o(14f, 19f).y)
+        }
+        drawPath(
+            chevron,
+            color = color,
+            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+private fun PauseGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val bar = Path().apply {
+            moveTo(o(7f, 5f).x, o(7f, 5f).y)
+            lineTo(o(10.5f, 5f).x, o(10.5f, 5f).y)
+            lineTo(o(10.5f, 19f).x, o(10.5f, 19f).y)
+            lineTo(o(7f, 19f).x, o(7f, 19f).y)
+            close()
+            moveTo(o(13.5f, 5f).x, o(13.5f, 5f).y)
+            lineTo(o(17f, 5f).x, o(17f, 5f).y)
+            lineTo(o(17f, 19f).x, o(17f, 19f).y)
+            lineTo(o(13.5f, 19f).x, o(13.5f, 19f).y)
+            close()
+        }
+        drawPath(bar, color = color)
+    }
+}
+
+@Composable
+private fun PlayGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val triangle = Path().apply {
+            moveTo(o(8f, 5f).x, o(8f, 5f).y)
+            lineTo(o(19f, 12f).x, o(19f, 12f).y)
+            lineTo(o(8f, 19f).x, o(8f, 19f).y)
+            close()
+        }
+        drawPath(triangle, color = color)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LiveWorkoutContentPreview() {
+    RutaTheme {
+        LiveWorkoutContent(
+            routePoints = listOf(
+                LatLng(41.0082, 28.9784),
+                LatLng(41.0120, 28.9850),
+                LatLng(41.0180, 28.9900),
+            ),
+            nowPoint = LatLng(41.0180, 28.9900),
+            state = LiveWorkoutState(
+                workoutId = 1L,
+                isRecording = true,
+                distanceMeters = 4200.0,
+                elapsedSeconds = 2892L,
+                steps = 5680L,
+            ),
+            splitsSeconds = listOf(648L, 675L, 702L, 725L),
+            onPauseResumeClick = {},
+            onFinishClick = {},
+            onBackClick = {},
+        )
+    }
+}

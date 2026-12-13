@@ -3,6 +3,7 @@ package com.omersusin.ruta.di
 import android.content.Context
 import androidx.room.Room
 import com.omersusin.ruta.data.StepRepository
+import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RutaDatabase
 
 /** Manual dependency container; created once in [com.omersusin.ruta.RutaApp]. */
@@ -15,10 +16,16 @@ class AppContainer(context: Context) {
             appContext,
             RutaDatabase::class.java,
             "ruta.db",
-        ).build()
+        )
+            .addMigrations(RutaDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val stepRepository: StepRepository by lazy {
         StepRepository(database)
+    }
+
+    val workoutRepository: WorkoutRepository by lazy {
+        WorkoutRepository(database.workoutDao())
     }
 }

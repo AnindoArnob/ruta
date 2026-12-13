@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
@@ -42,14 +44,19 @@ private val FALLBACK_CENTER = LatLng(39.0, 35.0)
 /**
  * Full-bleed MapLibre map (OpenFreeMap liberty style, no API key).
  *
- * Shows a coral "now" dot (with halo) at [nowPoint] and centers on the
- * first fix only — later fixes move the dot, never yank the camera.
- * The today-route layers exist but stay empty until workout recording
- * feeds real GPS points into them (TODO(workout-route)).
- * Attribution is shown by the SDK itself, as OpenFreeMap/OSM require.
+ * Shows a coral "now" dot (with halo) at [nowPoint] and draws [routePoints]
+ * as a coral line with a white casing. With [followLocation] the camera
+ * follows every fix (live workout); otherwise it centers on the first fix
+ * only and then leaves the camera alone. Attribution is shown by the SDK
+ * itself, as OpenFreeMap/OSM require.
  */
 @Composable
-fun RutaMap(nowPoint: LatLng?, modifier: Modifier = Modifier) {
+fun RutaMap(
+    nowPoint: LatLng?,
+    routePoints: List<LatLng> = emptyList(),
+    followLocation: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
@@ -76,7 +83,9 @@ fun RutaMap(nowPoint: LatLng?, modifier: Modifier = Modifier) {
 
     var libreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var nowSource by remember { mutableStateOf<GeoJsonSource?>(null) }
+    var routeSource by remember { mutableStateOf<GeoJsonSource?>(null) }
     var centeredOnce by remember { mutableStateOf(false) }
+    var lastRoutePointCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
@@ -108,12 +117,12 @@ fun RutaMap(nowPoint: LatLng?, modifier: Modifier = Modifier) {
                         PropertyFactory.circleStrokeWidth(3f),
                     ),
                 )
-                style.addSource(
-                    GeoJsonSource(
-                        ROUTE_SOURCE,
-                        FeatureCollection.fromFeatures(emptyList<Feature>()),
-                    ),
+                val route = GeoJsonSource(
+                    ROUTE_SOURCE,
+                    FeatureCollection.fromFeatures(emptyList<Feature>()),
                 )
+                style.addSource(route)
+                routeSource = route
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor("#FFFFFF"),
@@ -142,6 +151,15 @@ fun RutaMap(nowPoint: LatLng?, modifier: Modifier = Modifier) {
         factory = { mapView },
         modifier = modifier,
         update = {
+            if (routePoints.size >= 2 && routePoints.size != lastRoutePointCount) {
+                lastRoutePointCount = routePoints.size
+                val line = LineString.fromLngLats(
+                    routePoints.map { Point.fromLngLat(it.longitude, it.latitude) },
+                )
+                routeSource?.setGeoJson(
+                    FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(line))),
+                )
+            }
             val point = nowPoint
             if (point != null) {
                 nowSource?.setGeoJson(
@@ -154,7 +172,7 @@ fun RutaMap(nowPoint: LatLng?, modifier: Modifier = Modifier) {
                     ),
                 )
                 val map = libreMap
-                if (map != null && !centeredOnce) {
+                if (map != null && (followLocation || !centeredOnce)) {
                     centeredOnce = true
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
                 }

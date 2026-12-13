@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,40 +21,52 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.StepRepository
+import com.omersusin.ruta.data.WorkoutRepository
+import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.ui.home.DHomeContent
 import com.omersusin.ruta.ui.theme.RutaTheme
+import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.time.LocalDate
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = (application as RutaApp).container.stepRepository
+        val container = (application as RutaApp).container
         setContent {
             RutaTheme {
-                RutaRoot(repository)
+                RutaRoot(container.stepRepository, container.workoutRepository)
             }
         }
     }
 }
 
+private enum class RutaScreen { HOME, LIVE }
+
 /**
- * Wiring layer: runtime permissions, step service start, Room flows and
- * lightweight location updates for the home map dot. All screens hang off
- * this; the D home itself lives in ui/home/DHomeScreen.kt.
+ * Wiring layer: runtime permissions, step service start, Room flows,
+ * lightweight location updates for the map dot, and home <-> live screen
+ * switching (state-based for now; Navigation Compose arrives with the
+ * history/settings screens).
  *
- * Location here only centers the map and moves the now-dot while the home
- * is visible (1 s / 1 m). Route recording during workouts is a later phase
- * with its own stricter filtering.
+ * Location here only centers the home map and moves its dot while visible
+ * (1 s / 1 m). Workout route recording runs inside StepService with its
+ * own stricter filtering.
  */
 @Composable
-private fun RutaRoot(repository: StepRepository) {
+private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutRepository) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -101,12 +114,32 @@ private fun RutaRoot(repository: StepRepository) {
 
     val today = remember { LocalDate.now() }
     val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
-    val todaySteps by remember(repository, today) {
-        repository.observeTodaySteps(today.toEpochDay())
+    val todaySteps by remember(stepRepository, today) {
+        stepRepository.observeTodaySteps(today.toEpochDay())
     }.collectAsState(initial = 0L)
-    val weekSteps by remember(repository, monday) {
-        repository.observeWeekSteps(monday.toEpochDay())
+    val weekSteps by remember(stepRepository, monday) {
+        stepRepository.observeWeekSteps(monday.toEpochDay())
     }.collectAsState(initial = emptyMap())
+
+    val latestRouteEntities by remember(workoutRepository) {
+        workoutRepository.observeLatestFinishedRoutePoints()
+    }.collectAsState(initial = emptyList())
+    val latestRoutePoints = remember(latestRouteEntities) {
+        latestRouteEntities.map { LatLng(it.latitude, it.longitude) }
+    }
+
+    val liveState by StepService.liveState.collectAsState()
+    val liveRouteEntities by remember(liveState.workoutId, workoutRepository) {
+        val id = liveState.workoutId
+        if (id == null) flowOf(emptyList<RoutePointEntity>())
+        else workoutRepository.observeRoutePoints(id)
+    }.collectAsState(initial = emptyList())
+    val liveRoutePoints = remember(liveRouteEntities) {
+        liveRouteEntities.map { LatLng(it.latitude, it.longitude) }
+    }
+    val splitsSeconds = remember(liveRouteEntities) {
+        GeoMath.kmSplitsSeconds(liveRouteEntities)
+    }
 
     var nowPoint by remember { mutableStateOf<LatLng?>(null) }
     DisposableEffect(hasLocationPermission) {
@@ -118,7 +151,7 @@ private fun RutaRoot(repository: StepRepository) {
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
                     // Ignore very coarse fixes for the map dot (workout
-                    // recording will filter much stricter later).
+                    // recording filters much stricter inside the service).
                     if (location.accuracy <= 100f) {
                         nowPoint = LatLng(location.latitude, location.longitude)
                     }
@@ -148,18 +181,75 @@ private fun RutaRoot(repository: StepRepository) {
         }
     }
 
-    DHomeContent(
-        stepsToday = todaySteps,
-        weekSteps = weekSteps,
-        mondayEpochDay = monday.toEpochDay(),
-        todayEpochDay = today.toEpochDay(),
-        nowPoint = nowPoint,
-        // TODO(nav): real destinations replace these toasts as screens land.
-        onSettingsClick = {
-            Toast.makeText(context, "Ayarlar yakında", Toast.LENGTH_SHORT).show()
-        },
-        onStartWalkClick = {
-            Toast.makeText(context, "Yürüyüş takibi yakında", Toast.LENGTH_SHORT).show()
-        },
-    )
+    fun startWorkout() {
+        scope.launch {
+            val startedAt = System.currentTimeMillis()
+            val workoutId = workoutRepository.startWorkout(startedAt)
+            StepService.startWorkout(context, workoutId, startedAt)
+            screen = RutaScreen.LIVE
+        }
+    }
+
+    fun finishWorkout() {
+        scope.launch {
+            val snapshot = StepService.liveState.value
+            val workoutId = snapshot.workoutId
+            if (workoutId != null) {
+                workoutRepository.finishWorkout(
+                    workoutId = workoutId,
+                    endedAtMillis = System.currentTimeMillis(),
+                    distanceMeters = snapshot.distanceMeters,
+                    durationSeconds = snapshot.elapsedSeconds,
+                    steps = snapshot.steps,
+                )
+                StepService.stopWorkout(context)
+            }
+            screen = RutaScreen.HOME
+        }
+    }
+
+    BackHandler(enabled = screen == RutaScreen.LIVE) {
+        // Leaving the live screen does not stop recording; the service
+        // keeps the workout alive and the home pill offers to return.
+        screen = RutaScreen.HOME
+    }
+
+    when (screen) {
+        RutaScreen.HOME -> DHomeContent(
+            stepsToday = todaySteps,
+            weekSteps = weekSteps,
+            mondayEpochDay = monday.toEpochDay(),
+            todayEpochDay = today.toEpochDay(),
+            nowPoint = nowPoint,
+            routePoints = latestRoutePoints,
+            startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
+            // TODO(nav): real destinations replace these toasts as screens land.
+            onSettingsClick = {
+                Toast.makeText(context, "Ayarlar yakında", Toast.LENGTH_SHORT).show()
+            },
+            onStartWalkClick = {
+                if (liveState.isRecording) {
+                    screen = RutaScreen.LIVE
+                } else {
+                    startWorkout()
+                }
+            },
+        )
+
+        RutaScreen.LIVE -> LiveWorkoutContent(
+            routePoints = liveRoutePoints,
+            nowPoint = nowPoint,
+            state = liveState,
+            splitsSeconds = splitsSeconds,
+            onPauseResumeClick = {
+                if (liveState.isPaused) {
+                    StepService.resumeWorkout(context)
+                } else {
+                    StepService.pauseWorkout(context)
+                }
+            },
+            onFinishClick = { finishWorkout() },
+            onBackClick = { screen = RutaScreen.HOME },
+        )
+    }
 }

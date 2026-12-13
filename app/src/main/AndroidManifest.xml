@@ -12,6 +12,7 @@
     <!-- One foreground service for step counting; health type alone, health+location during workouts. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!-- Restart counting after reboot (health FGS may start from BOOT_COMPLETED). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -38,7 +39,7 @@
         <service
             android:name=".service.StepService"
             android:exported="false"
-            android:foregroundServiceType="health" />
+            android:foregroundServiceType="health|location" />
 
         <receiver
             android:name=".receiver.BootReceiver"

@@ -71,6 +71,8 @@ fun DHomeContent(
     onSettingsClick: () -> Unit,
     onStartWalkClick: () -> Unit,
     goalSteps: Int = 10_000,
+    routePoints: List<LatLng> = emptyList(),
+    startPillText: String = "Yürüyüşe başla",
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val fraction = StepProgress.fraction(stepsToday.toInt(), goalSteps)
@@ -82,7 +84,12 @@ fun DHomeContent(
         .format(LocalDate.now())
 
     Box(modifier = Modifier.fillMaxSize()) {
-        RutaMap(nowPoint = nowPoint, modifier = Modifier.fillMaxSize())
+        RutaMap(
+            nowPoint = nowPoint,
+            routePoints = routePoints,
+            followLocation = false,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Date + weather pill (top-left, floats on the map).
         Surface(
@@ -139,7 +146,7 @@ fun DHomeContent(
                 PlayIcon(modifier = Modifier.size(18.dp), color = StartPillAccent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Yürüyüşe başla",
+                    text = startPillText,
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,

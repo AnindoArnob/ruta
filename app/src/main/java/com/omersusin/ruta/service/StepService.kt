@@ -11,37 +11,122 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.RutaApp
+import com.omersusin.ruta.data.GeoMath
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+
+/** Live workout snapshot shared with the UI (same process). */
+data class LiveWorkoutState(
+    val workoutId: Long? = null,
+    val isRecording: Boolean = false,
+    val isPaused: Boolean = false,
+    val distanceMeters: Double = 0.0,
+    val elapsedSeconds: Long = 0L,
+    val steps: Long = 0L,
+)
 
 /**
  * Always-on step counting from the hardware TYPE_STEP_COUNTER sensor.
  *
- * One service, two jobs (project decision): in daily mode it runs with the
- * `health` foreground-service type only and counts steps without GPS;
- * during an active workout the same service will additionally switch to
- * `health|location` (TODO(workout)) — one silent notification either way.
- *
- * Battery: the step-counter sensor is low-power and batching-friendly;
- * GPS is never touched here.
+ * One service, two modes (project decision): daily mode runs the `health`
+ * foreground-service type and never touches GPS; workout mode promotes the
+ * same service to `health|location`, records GPS points above a 25 m
+ * accuracy bar, and demotes back on finish. One silent notification either
+ * way. Pause freezes the workout clock and location recording — daily
+ * step counting keeps running underneath.
  */
 class StepService : Service(), SensorEventListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val handler = Handler(Looper.getMainLooper())
+
     private lateinit var sensorManager: SensorManager
+    private var locationManager: LocationManager? = null
+
+    // Workout recording state (service-process only; UI reads liveState).
+    private var recordingWorkoutId: Long? = null
+    private var workoutStartedAtMillis: Long = 0L
+    private var accumulatedPausedMillis: Long = 0L
+    private var pausedAtMillis: Long = 0L
+    private var workoutDistanceMeters: Double = 0.0
+    private var workoutSteps: Long = 0L
+    private var routeSeq: Int = 0
+    private var lastLatitude: Double? = null
+    private var lastLongitude: Double? = null
+
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            val workoutId = recordingWorkoutId ?: return
+            if (liveState.value.isPaused) return
+            // Research rule: discard fixes worse than 25 m accuracy.
+            if (location.accuracy > MAX_ACCURACY_METERS) return
+            val previousLat = lastLatitude
+            val previousLon = lastLongitude
+            var segmentMeters = 0.0
+            if (previousLat != null && previousLon != null) {
+                segmentMeters = GeoMath.distanceMeters(
+                    previousLat,
+                    previousLon,
+                    location.latitude,
+                    location.longitude,
+                )
+                // Skip sub-metre jitter so the route doesn't fuzz.
+                if (segmentMeters < 1.0) return
+            }
+            lastLatitude = location.latitude
+            lastLongitude = location.longitude
+            workoutDistanceMeters += segmentMeters
+            routeSeq += 1
+            val repository = (application as RutaApp).container.workoutRepository
+            scope.launch {
+                repository.addRoutePoint(
+                    workoutId = workoutId,
+                    seq = routeSeq,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    recordedAtMillis = location.time,
+                    accuracyMeters = location.accuracy,
+                )
+            }
+            publishLiveState()
+        }
+
+        override fun onProviderEnabled(provider: String) = Unit
+
+        override fun onProviderDisabled(provider: String) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
+
+    private val elapsedTicker = object : Runnable {
+        override fun run() {
+            if (recordingWorkoutId != null) {
+                publishLiveState()
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundCompat()
+        startForegroundCompat(workoutActive = false)
         sensorManager = getSystemService(SensorManager::class.java)
         val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         if (stepSensor == null) {
@@ -54,12 +139,20 @@ class StepService : Service(), SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START_WORKOUT -> startWorkoutRecording(intent)
+            ACTION_PAUSE_WORKOUT -> pauseWorkoutRecording()
+            ACTION_RESUME_WORKOUT -> resumeWorkoutRecording()
+            ACTION_STOP_WORKOUT -> stopWorkoutRecording()
+        }
         // START_STICKY: OEM battery savers may kill us; come back if recreated.
         return START_STICKY
     }
 
     override fun onDestroy() {
         sensorManager.unregisterListener(this)
+        stopLocationUpdates()
+        handler.removeCallbacks(elapsedTicker)
         scope.cancel()
         super.onDestroy()
     }
@@ -72,37 +165,139 @@ class StepService : Service(), SensorEventListener {
         val repository = (application as RutaApp).container.stepRepository
         val now = LocalDateTime.now()
         scope.launch {
-            repository.recordSensorReading(
+            val delta = repository.recordSensorReading(
                 rawValue = rawValue,
                 epochDay = now.toLocalDate().toEpochDay(),
                 hourOfDay = now.hour,
                 nowMillis = System.currentTimeMillis(),
             )
+            if (recordingWorkoutId != null && !liveState.value.isPaused && delta > 0L) {
+                workoutSteps += delta
+                publishLiveState()
+            }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
-    private fun startForegroundCompat() {
+    private fun startWorkoutRecording(intent: Intent) {
+        val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, -1L)
+        if (workoutId < 0L) return
+        recordingWorkoutId = workoutId
+        workoutStartedAtMillis = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+        accumulatedPausedMillis = 0L
+        pausedAtMillis = 0L
+        workoutDistanceMeters = 0.0
+        workoutSteps = 0L
+        routeSeq = 0
+        lastLatitude = null
+        lastLongitude = null
+        startForegroundCompat(workoutActive = true)
+        startLocationUpdates()
+        handler.removeCallbacks(elapsedTicker)
+        handler.post(elapsedTicker)
+        publishLiveState()
+    }
+
+    private fun pauseWorkoutRecording() {
+        if (recordingWorkoutId == null || liveState.value.isPaused) return
+        pausedAtMillis = System.currentTimeMillis()
+        stopLocationUpdates()
+        publishLiveState(isPaused = true)
+    }
+
+    private fun resumeWorkoutRecording() {
+        if (recordingWorkoutId == null || !liveState.value.isPaused) return
+        val now = System.currentTimeMillis()
+        if (pausedAtMillis > 0L) accumulatedPausedMillis += now - pausedAtMillis
+        pausedAtMillis = 0L
+        startLocationUpdates()
+        publishLiveState(isPaused = false)
+    }
+
+    private fun stopWorkoutRecording() {
+        recordingWorkoutId = null
+        workoutDistanceMeters = 0.0
+        workoutSteps = 0L
+        accumulatedPausedMillis = 0L
+        pausedAtMillis = 0L
+        lastLatitude = null
+        lastLongitude = null
+        stopLocationUpdates()
+        handler.removeCallbacks(elapsedTicker)
+        startForegroundCompat(workoutActive = false)
+        liveState.value = LiveWorkoutState()
+    }
+
+    private fun elapsedSecondsNow(nowMillis: Long): Long {
+        if (recordingWorkoutId == null) return 0L
+        val pausedNow = if (pausedAtMillis > 0L) nowMillis - pausedAtMillis else 0L
+        val elapsed = nowMillis - workoutStartedAtMillis - accumulatedPausedMillis - pausedNow
+        return (elapsed / 1000L).coerceAtLeast(0L)
+    }
+
+    private fun publishLiveState(isPaused: Boolean = liveState.value.isPaused) {
+        liveState.value = LiveWorkoutState(
+            workoutId = recordingWorkoutId,
+            isRecording = recordingWorkoutId != null,
+            isPaused = isPaused,
+            distanceMeters = workoutDistanceMeters,
+            elapsedSeconds = elapsedSecondsNow(System.currentTimeMillis()),
+            steps = workoutSteps,
+        )
+    }
+
+    private fun startLocationUpdates() {
+        val manager = locationManager
+            ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager).also {
+                locationManager = it
+            }
+        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .firstOrNull { provider ->
+                runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+            }
+            ?: LocationManager.GPS_PROVIDER
+        runCatching {
+            @Suppress("DEPRECATION")
+            manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
+        }
+    }
+
+    private fun stopLocationUpdates() {
+        locationManager?.removeUpdates(locationListener)
+    }
+
+    private fun buildNotification(workoutActive: Boolean): Notification {
         val channelId = CHANNEL_ID
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(channelId, "Adım sayımı", NotificationManager.IMPORTANCE_LOW),
         )
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
+        return NotificationCompat.Builder(this, channelId)
             // TODO(icon): replace the placeholder icon with the Ruta app icon.
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Ruta adım sayıyor")
-            .setContentText("Bugünkü adımlar arka planda sayılıyor")
+            .setContentTitle(if (workoutActive) "Ruta yürüyüşü kaydediyor" else "Ruta adım sayıyor")
+            .setContentText(
+                if (workoutActive) {
+                    "Yürüyüş kaydediliyor · GPS açık"
+                } else {
+                    "Bugünkü adımlar arka planda sayılıyor"
+                },
+            )
             .setOngoing(true)
             .setSilent(true)
             .build()
+    }
+
+    private fun startForegroundCompat(workoutActive: Boolean) {
+        val notification = buildNotification(workoutActive)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
-            )
+            val type = if (workoutActive) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            }
+            startForeground(NOTIFICATION_ID, notification, type)
         } else {
             @Suppress("DEPRECATION")
             startForeground(NOTIFICATION_ID, notification)
@@ -112,11 +307,51 @@ class StepService : Service(), SensorEventListener {
     companion object {
         private const val CHANNEL_ID = "step-tracking"
         private const val NOTIFICATION_ID = 1001
+        private const val MAX_ACCURACY_METERS = 25f
+
+        const val ACTION_START_WORKOUT = "com.omersusin.ruta.action.START_WORKOUT"
+        const val ACTION_PAUSE_WORKOUT = "com.omersusin.ruta.action.PAUSE_WORKOUT"
+        const val ACTION_RESUME_WORKOUT = "com.omersusin.ruta.action.RESUME_WORKOUT"
+        const val ACTION_STOP_WORKOUT = "com.omersusin.ruta.action.STOP_WORKOUT"
+        private const val EXTRA_WORKOUT_ID = "workoutId"
+        private const val EXTRA_STARTED_AT = "startedAtMillis"
+
+        /** Shared with the UI (same process by design). */
+        val liveState = MutableStateFlow(LiveWorkoutState())
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, StepService::class.java),
+            )
+        }
+
+        fun startWorkout(context: Context, workoutId: Long, startedAtMillis: Long) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, StepService::class.java).apply {
+                    action = ACTION_START_WORKOUT
+                    putExtra(EXTRA_WORKOUT_ID, workoutId)
+                    putExtra(EXTRA_STARTED_AT, startedAtMillis)
+                },
+            )
+        }
+
+        fun pauseWorkout(context: Context) {
+            context.startService(
+                Intent(context, StepService::class.java).setAction(ACTION_PAUSE_WORKOUT),
+            )
+        }
+
+        fun resumeWorkout(context: Context) {
+            context.startService(
+                Intent(context, StepService::class.java).setAction(ACTION_RESUME_WORKOUT),
+            )
+        }
+
+        fun stopWorkout(context: Context) {
+            context.startService(
+                Intent(context, StepService::class.java).setAction(ACTION_STOP_WORKOUT),
             )
         }
     }

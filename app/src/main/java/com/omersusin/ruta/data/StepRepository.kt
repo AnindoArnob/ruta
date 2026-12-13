@@ -32,13 +32,14 @@ class StepRepository(private val database: RutaDatabase) {
      * bucket and sensor baseline happens in a single transaction, so a
      * process death can never leave counters half-updated.
      */
+    /** @return steps added by this reading (0 for a baseline reading). */
     suspend fun recordSensorReading(
         rawValue: Long,
         epochDay: Long,
         hourOfDay: Int,
         nowMillis: Long,
-    ) {
-        database.withTransaction {
+    ): Long {
+        return database.withTransaction {
             val previous = dao.getSensorState()
             val delta = StepDeltaCalculator.delta(previous?.lastRawValue, rawValue)
             dao.upsertSensorState(SensorStateEntity(lastRawValue = rawValue))
@@ -60,6 +61,7 @@ class StepRepository(private val database: RutaDatabase) {
                     ),
                 )
             }
+            delta
         }
     }
 }
