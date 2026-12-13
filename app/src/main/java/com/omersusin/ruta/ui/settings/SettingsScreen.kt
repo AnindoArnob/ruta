@@ -60,6 +60,11 @@ fun SettingsContent(
     onUseKmChange: (Boolean) -> Unit,
     onStrideChange: (Float) -> Unit,
     onTrackingChange: (Boolean) -> Unit,
+    onHeightChange: (Int) -> Unit,
+    onWeightChange: (Float) -> Unit,
+    locationGranted: Boolean,
+    onRequestLocationClick: () -> Unit,
+    onOpenSystemSettingsClick: () -> Unit,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
 
@@ -162,6 +167,25 @@ fun SettingsContent(
                 fontSize = 12.sp,
                 color = RutaMuted,
             )
+            if (settings.heightCm > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val suggestedStride = settings.heightCm * 0.00415f
+                Surface(
+                    modifier = Modifier.clickable {
+                        onStrideChange(suggestedStride)
+                    },
+                    shape = RoundedCornerShape(50.dp),
+                    color = RutaCoral,
+                ) {
+                    Text(
+                        text = "Boydan hesapla: ${String.format(Locale("tr", "TR"), "%.2f", suggestedStride)} m",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Slider(
                 value = settings.strideMeters,
@@ -174,6 +198,122 @@ fun SettingsContent(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Profile: height + weight (stride suggestion + kcal estimate).
+        SettingsCard {
+            Text("Profil", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Boy, adım boyu önerisini; kilo, kalori tahminini besler. İkisi de cihazda kalır.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Boy", fontSize = 14.sp, color = RutaInk)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StepperButton(sign = -1) {
+                        onHeightChange(if (settings.heightCm <= 100) 0 else settings.heightCm - 1)
+                    }
+                    Text(
+                        text = if (settings.heightCm > 0) "${settings.heightCm} cm" else "— cm",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RutaInk,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    StepperButton(sign = 1) {
+                        onHeightChange(
+                            if (settings.heightCm == 0) 170
+                            else (settings.heightCm + 1).coerceAtMost(220),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Kilo", fontSize = 14.sp, color = RutaInk)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StepperButton(sign = -1) {
+                        onWeightChange(if (settings.weightKg <= 31f) 0f else settings.weightKg - 1f)
+                    }
+                    Text(
+                        text = if (settings.weightKg > 0f) {
+                            "${numberFormat.format(settings.weightKg.toDouble())} kg"
+                        } else {
+                            "— kg"
+                        },
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RutaInk,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    StepperButton(sign = 1) {
+                        onWeightChange(
+                            if (settings.weightKg == 0f) 70f
+                            else (settings.weightKg + 1f).coerceAtMost(200f),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Location permission status + actions.
+        SettingsCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Konum", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        if (locationGranted) {
+                            "İzin açık — harita seni ortalar, yürüyüşler rotayı kaydeder."
+                        } else {
+                            "Haritanın seni ortalaması ve rota kaydı için konum izni gerekli."
+                        },
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clickable(
+                            onClick = if (locationGranted) onOpenSystemSettingsClick
+                            else onRequestLocationClick,
+                        ),
+                    shape = RoundedCornerShape(50.dp),
+                    color = if (locationGranted) Color.White else RutaInk,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (locationGranted) "Sistem ayarları" else "İzin ver",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (locationGranted) RutaInk else Color.White,
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -314,12 +454,17 @@ private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
 private fun SettingsContentPreview() {
     RutaTheme {
         SettingsContent(
-            settings = RutaSettings(),
+            settings = RutaSettings(heightCm = 178, weightKg = 76f),
             onBackClick = {},
             onGoalChange = {},
             onUseKmChange = {},
             onStrideChange = {},
             onTrackingChange = {},
+            onHeightChange = {},
+            onWeightChange = {},
+            locationGranted = true,
+            onRequestLocationClick = {},
+            onOpenSystemSettingsClick = {},
         )
     }
 }

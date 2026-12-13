@@ -19,12 +19,18 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
     name = "ruta_settings",
 )
 
-/** User settings with product defaults (goal 10.000, metric, 0,74 m stride). */
+/**
+ * User settings with product defaults (goal 10.000, metric, 0,74 m stride).
+ * Height/weight start unset (0) until the user enters them in Settings;
+ * weight drives the kcal estimate, height drives the suggested stride.
+ */
 data class RutaSettings(
     val goalSteps: Int = 10_000,
     val useKm: Boolean = true,
     val strideMeters: Float = 0.74f,
     val trackingEnabled: Boolean = true,
+    val heightCm: Int = 0,
+    val weightKg: Float = 0f,
 )
 
 class SettingsRepository(context: Context) {
@@ -42,6 +48,8 @@ class SettingsRepository(context: Context) {
                 useKm = prefs[Keys.USE_KM] ?: true,
                 strideMeters = prefs[Keys.STRIDE_METERS] ?: RutaSettings().strideMeters,
                 trackingEnabled = prefs[Keys.TRACKING_ENABLED] ?: true,
+                heightCm = prefs[Keys.HEIGHT_CM] ?: 0,
+                weightKg = prefs[Keys.WEIGHT_KG] ?: 0f,
             )
         }
 
@@ -61,10 +69,20 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.TRACKING_ENABLED] = enabled }
     }
 
+    suspend fun setHeightCm(heightCm: Int) {
+        dataStore.edit { it[Keys.HEIGHT_CM] = heightCm.coerceIn(0, 230) }
+    }
+
+    suspend fun setWeightKg(weightKg: Float) {
+        dataStore.edit { it[Keys.WEIGHT_KG] = weightKg.coerceIn(0f, 300f) }
+    }
+
     private object Keys {
         val GOAL_STEPS = intPreferencesKey("goal_steps")
         val USE_KM = booleanPreferencesKey("use_km")
         val STRIDE_METERS = floatPreferencesKey("stride_meters")
         val TRACKING_ENABLED = booleanPreferencesKey("tracking_enabled")
+        val HEIGHT_CM = intPreferencesKey("height_cm")
+        val WEIGHT_KG = floatPreferencesKey("weight_kg")
     }
 }

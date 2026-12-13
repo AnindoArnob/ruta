@@ -2,7 +2,10 @@ package com.omersusin.ruta
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -276,6 +279,7 @@ private fun RutaRoot(
             },
             onFinishClick = { finishWorkout() },
             onBackClick = { screen = RutaScreen.HOME },
+            weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
         )
 
         RutaScreen.SETTINGS -> SettingsContent(
@@ -288,6 +292,19 @@ private fun RutaRoot(
             },
             onTrackingChange = { enabled ->
                 scope.launch { settingsRepository.setTrackingEnabled(enabled) }
+            },
+            onHeightChange = { cm -> scope.launch { settingsRepository.setHeightCm(cm) } },
+            onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },
+            locationGranted = hasLocationPermission,
+            onRequestLocationClick = {
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            },
+            onOpenSystemSettingsClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    },
+                )
             },
         )
     }

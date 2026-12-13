@@ -1,5 +1,14 @@
 package com.omersusin.ruta.ui.home
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -8,9 +17,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.omersusin.ruta.ui.theme.RutaInk
+import com.omersusin.ruta.ui.theme.RutaMuted
+import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,7 +75,8 @@ fun RutaMap(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val mapView = remember {
+    var retryKey by remember { mutableIntStateOf(0) }
+    val mapView = remember(retryKey) {
         MapLibre.getInstance(context.applicationContext)
         MapView(context).also { it.onCreate(null) }
     }
@@ -81,11 +99,13 @@ fun RutaMap(
         }
     }
 
-    var libreMap by remember { mutableStateOf<MapLibreMap?>(null) }
-    var nowSource by remember { mutableStateOf<GeoJsonSource?>(null) }
-    var routeSource by remember { mutableStateOf<GeoJsonSource?>(null) }
-    var centeredOnce by remember { mutableStateOf(false) }
-    var lastRoutePointCount by remember { mutableIntStateOf(0) }
+    var libreMap by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
+    var nowSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var centeredOnce by remember(mapView) { mutableStateOf(false) }
+    var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
+    var styleLoaded by remember(mapView) { mutableStateOf(false) }
+    var showLoadError by remember(mapView) { mutableStateOf(false) }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
@@ -143,13 +163,22 @@ fun RutaMap(
                     .target(FALLBACK_CENTER)
                     .zoom(10.0)
                     .build()
+                styleLoaded = true
             }
         }
     }
 
+    // If the style never loads (offline, tile server unreachable), say so
+    // instead of showing a silent blank map; retry recreates the MapView.
+    LaunchedEffect(mapView) {
+        delay(12_000L)
+        if (!styleLoaded) showLoadError = true
+    }
+
+    Box(modifier = modifier) {
     AndroidView(
         factory = { mapView },
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         update = {
             if (routePoints.size >= 2 && routePoints.size != lastRoutePointCount) {
                 lastRoutePointCount = routePoints.size
@@ -179,4 +208,38 @@ fun RutaMap(
             }
         },
     )
+
+        if (showLoadError && !styleLoaded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                color = Color.White,
+                shadowElevation = 4.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Harita yüklenemedi",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RutaInk,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Bağlantını kontrol edip tekrar dene.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = { retryKey++ }) {
+                        Text(text = "Tekrar dene")
+                    }
+                }
+            }
+        }
+    }
 }

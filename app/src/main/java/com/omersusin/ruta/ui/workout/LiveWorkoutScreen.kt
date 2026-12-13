@@ -63,6 +63,7 @@ fun LiveWorkoutContent(
     onPauseResumeClick: () -> Unit,
     onFinishClick: () -> Unit,
     onBackClick: () -> Unit,
+    weightKg: Float = 70f,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val distanceKm = state.distanceMeters / 1000.0
@@ -72,7 +73,8 @@ fun LiveWorkoutContent(
     } else {
         "—"
     }
-    val kcal = (distanceKm * 50).toInt()
+    // Gross walking estimate ≈ 1 kcal per kg per km; refine with device data.
+    val kcal = (distanceKm * weightKg.toDouble()).toInt()
 
     Box(modifier = Modifier.fillMaxSize()) {
         RutaMap(

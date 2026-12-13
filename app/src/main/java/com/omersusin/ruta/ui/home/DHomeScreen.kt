@@ -139,7 +139,7 @@ fun DHomeContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 336.dp)
+                .padding(end = 20.dp, bottom = 356.dp)
                 .clickable(onClick = onStartWalkClick),
             shape = RoundedCornerShape(50.dp),
             color = RutaInk,
@@ -165,7 +165,7 @@ fun DHomeContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(320.dp)
+                .height(340.dp)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(Color.White),
         ) {
