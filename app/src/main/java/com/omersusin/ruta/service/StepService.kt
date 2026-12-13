@@ -22,6 +22,7 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.RutaApp
+import com.omersusin.ruta.data.AutoResumeDetector
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.StationaryTracker
 import java.time.LocalDateTime
@@ -81,13 +82,22 @@ class StepService : Service(), SensorEventListener {
     private var openBreakId: Long? = null
     private var breakDropInFlight: Boolean = false
 
+    // Auto-resume after manual pause: while paused we keep listening and
+    // resume recording once the user is clearly moving away again.
+    private val autoResumeDetector = AutoResumeDetector()
+    private var pauseAnchorLatitude: Double? = null
+    private var pauseAnchorLongitude: Double? = null
+
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val workoutId = recordingWorkoutId ?: return
-            if (liveState.value.isPaused) return
             // Research rule: discard fixes worse than 25 m accuracy.
             if (location.accuracy > MAX_ACCURACY_METERS) return
             val atMillis = location.time
+            if (liveState.value.isPaused) {
+                handlePausedFix(location, atMillis)
+                return
+            }
             // Break detection runs on every usable fix, before the
             // sub-metre segment filter below.
             when (stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)) {
@@ -221,6 +231,31 @@ class StepService : Service(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+    /**
+     * While manually paused we still watch fixes: once the user is clearly
+     * moving away from the pause anchor, recording resumes by itself
+     * (they may forget to press resume).
+     */
+    private fun handlePausedFix(location: Location, atMillis: Long) {
+        val anchorLat = pauseAnchorLatitude
+            ?: location.latitude.also { pauseAnchorLatitude = it }
+        val anchorLon = pauseAnchorLongitude
+            ?: location.longitude.also { pauseAnchorLongitude = it }
+        val speed = computeSpeedMps(location, atMillis)
+        lastFixLatitude = location.latitude
+        lastFixLongitude = location.longitude
+        lastFixTimeMillis = atMillis
+        val displacement = GeoMath.distanceMeters(
+            anchorLat,
+            anchorLon,
+            location.latitude,
+            location.longitude,
+        )
+        if (autoResumeDetector.onSample(speed, displacement, atMillis)) {
+            resumeWorkoutRecording()
+        }
+    }
+
     private fun computeSpeedMps(location: Location, atMillis: Long): Double {
         if (location.hasSpeed()) return location.speed.toDouble()
         val prevLat = lastFixLatitude
@@ -276,8 +311,11 @@ class StepService : Service(), SensorEventListener {
         lastLatitude = null
         lastLongitude = null
         stationaryTracker.reset()
+        autoResumeDetector.reset()
         openBreakId = null
         breakDropInFlight = false
+        pauseAnchorLatitude = null
+        pauseAnchorLongitude = null
         lastFixLatitude = null
         lastFixLongitude = null
         lastFixTimeMillis = 0L
@@ -291,7 +329,12 @@ class StepService : Service(), SensorEventListener {
     private fun pauseWorkoutRecording() {
         if (recordingWorkoutId == null || liveState.value.isPaused) return
         pausedAtMillis = System.currentTimeMillis()
-        stopLocationUpdates()
+        // Keep listening while paused so movement can auto-resume the
+        // workout; route points are simply not recorded until resume.
+        pauseAnchorLatitude = lastLatitude
+        pauseAnchorLongitude = lastLongitude
+        autoResumeDetector.reset()
+        startForegroundCompat(workoutActive = true, paused = true)
         // Manual pause is a break too: drop the marker where we stand.
         val lat = lastLatitude
         val lon = lastLongitude
@@ -308,14 +351,21 @@ class StepService : Service(), SensorEventListener {
         if (pausedAtMillis > 0L) accumulatedPausedMillis += now - pausedAtMillis
         pausedAtMillis = 0L
         stationaryTracker.reset()
+        autoResumeDetector.reset()
+        pauseAnchorLatitude = null
+        pauseAnchorLongitude = null
         closeBreakMarker(now)
         startLocationUpdates()
+        startForegroundCompat(workoutActive = true, paused = false)
         publishLiveState(isPaused = false)
     }
 
     private fun stopWorkoutRecording() {
         closeBreakMarker(System.currentTimeMillis())
         stationaryTracker.reset()
+        autoResumeDetector.reset()
+        pauseAnchorLatitude = null
+        pauseAnchorLongitude = null
         breakDropInFlight = false
         lastFixLatitude = null
         lastFixLongitude = null
@@ -362,6 +412,7 @@ class StepService : Service(), SensorEventListener {
             }
             ?: LocationManager.GPS_PROVIDER
         runCatching {
+            manager.removeUpdates(locationListener)
             @Suppress("DEPRECATION")
             manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
         }
@@ -371,7 +422,7 @@ class StepService : Service(), SensorEventListener {
         locationManager?.removeUpdates(locationListener)
     }
 
-    private fun buildNotification(workoutActive: Boolean): Notification {
+    private fun buildNotification(workoutActive: Boolean, paused: Boolean = false): Notification {
         val channelId = CHANNEL_ID
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(channelId, "Adım sayımı", NotificationManager.IMPORTANCE_LOW),
@@ -379,12 +430,18 @@ class StepService : Service(), SensorEventListener {
         return NotificationCompat.Builder(this, channelId)
             // TODO(icon): replace the placeholder icon with the Ruta app icon.
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(if (workoutActive) "Ruta yürüyüşü kaydediyor" else "Ruta adım sayıyor")
+            .setContentTitle(
+                when {
+                    paused -> "Ruta yürüyüşü duraklatıldı"
+                    workoutActive -> "Ruta yürüyüşü kaydediyor"
+                    else -> "Ruta adım sayıyor"
+                },
+            )
             .setContentText(
-                if (workoutActive) {
-                    "Yürüyüş kaydediliyor · GPS açık"
-                } else {
-                    "Bugünkü adımlar arka planda sayılıyor"
+                when {
+                    paused -> "Hareket edince otomatik devam eder"
+                    workoutActive -> "Yürüyüş kaydediliyor · GPS açık"
+                    else -> "Bugünkü adımlar arka planda sayılıyor"
                 },
             )
             .setOngoing(true)
@@ -392,8 +449,8 @@ class StepService : Service(), SensorEventListener {
             .build()
     }
 
-    private fun startForegroundCompat(workoutActive: Boolean) {
-        val notification = buildNotification(workoutActive)
+    private fun startForegroundCompat(workoutActive: Boolean, paused: Boolean = false) {
+        val notification = buildNotification(workoutActive, paused)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val type = if (workoutActive) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or

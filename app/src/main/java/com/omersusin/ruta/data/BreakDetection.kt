@@ -62,3 +62,48 @@ class StationaryTracker(
         isBreakOpen = false
     }
 }
+
+/**
+ * Decides when a manually paused workout should resume on its own because
+ * the user started moving again (they may forget to press resume).
+ *
+ * Both conditions must hold continuously for [sustainedMillis]:
+ * speed at/above [resumeSpeedMps] AND displacement from the pause anchor
+ * at/above [minDisplacementMeters]. The displacement rule stops GPS jitter
+ * while standing (speed spikes from position wander) from resuming a
+ * workout the user is still paused on. Thresholds are v1 guesses to be
+ * tuned with device data.
+ */
+class AutoResumeDetector(
+    private val resumeSpeedMps: Double = 0.5,
+    private val minDisplacementMeters: Double = 12.0,
+    private val sustainedMillis: Long = 3_000L,
+) {
+
+    private var candidateSinceMillis: Long? = null
+
+    /** @return true exactly once when the sustained conditions are met. */
+    fun onSample(
+        speedMps: Double,
+        displacementFromAnchorMeters: Double,
+        atMillis: Long,
+    ): Boolean {
+        val movingAway = speedMps >= resumeSpeedMps &&
+            displacementFromAnchorMeters >= minDisplacementMeters
+        if (!movingAway) {
+            candidateSinceMillis = null
+            return false
+        }
+        val since = candidateSinceMillis ?: atMillis.also { candidateSinceMillis = it }
+        return if (atMillis - since >= sustainedMillis) {
+            candidateSinceMillis = null
+            true
+        } else {
+            false
+        }
+    }
+
+    fun reset() {
+        candidateSinceMillis = null
+    }
+}

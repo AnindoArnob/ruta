@@ -199,6 +199,15 @@ fun LiveWorkoutContent(
                         color = Color(0xFF6A7076),
                     )
                 }
+                if (state.isPaused) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Hareket edince kayıt otomatik devam eder",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaCoral,
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = RutaHairline)
                 Spacer(modifier = Modifier.height(14.dp))
