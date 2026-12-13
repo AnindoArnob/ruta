@@ -74,11 +74,11 @@ fun StatsContent(
     onShareClick: () -> Unit,
     onBackClick: () -> Unit,
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val today = LocalDate.now()
     var selectedEpochDay by remember { mutableLongStateOf(today.toEpochDay()) }
     val month = YearMonth.now()
-    val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale("tr", "TR")).format(month)
+    val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("tr-TR")).format(month)
 
     Column(
         modifier = Modifier
@@ -200,7 +200,7 @@ fun StatsContent(
         Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 1.dp) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale("tr", "TR"))
+                    text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
                         .format(selectedDate)
                         .replaceFirstChar { it.uppercase() },
                     fontSize = 15.sp,
@@ -210,7 +210,7 @@ fun StatsContent(
                 Spacer(modifier = Modifier.height(4.dp))
                 if (selectedSteps > 0L) {
                     val km = String.format(
-                        Locale("tr", "TR"),
+                        Locale.forLanguageTag("tr-TR"),
                         "%.1f",
                         selectedSteps * strideMeters / 1000.0,
                     )
@@ -288,12 +288,12 @@ fun StatsContent(
                 RecordRow("Toplam adım", numberFormat.format(snapshot?.totalSteps ?: 0L))
                 RecordRow(
                     "Yürüyüş toplamı",
-                    String.format(Locale("tr", "TR"), "%.1f km", snapshot?.totalWorkoutsDistanceKm ?: 0.0),
+                    String.format(Locale.forLanguageTag("tr-TR"), "%.1f km", snapshot?.totalWorkoutsDistanceKm ?: 0.0),
                 )
                 RecordRow("En iyi gün", "${numberFormat.format(snapshot?.bestDaySteps ?: 0L)} adım")
                 RecordRow(
                     "En uzun yürüyüş",
-                    String.format(Locale("tr", "TR"), "%.1f km", (snapshot?.longestWorkoutMeters ?: 0.0) / 1000.0),
+                    String.format(Locale.forLanguageTag("tr-TR"), "%.1f km", (snapshot?.longestWorkoutMeters ?: 0.0) / 1000.0),
                 )
                 RecordRow("Antrenman sayısı", numberFormat.format((snapshot?.workoutCount ?: 0).toLong()))
                 RecordRow(

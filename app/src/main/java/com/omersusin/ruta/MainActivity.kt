@@ -271,9 +271,9 @@ private fun RutaRoot(
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
             }
             val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .firstOrNull { runCatching { locationManager.getProvider(it) }.getOrNull() != null }
+                .firstOrNull { it in locationManager.allProviders }
             if (provider != null) {
-                runCatching {
+                try {
                     locationManager.getLastKnownLocation(provider)?.let { last ->
                         if (last.accuracy <= 100f) {
                             nowPoint = LatLng(last.latitude, last.longitude)
@@ -281,6 +281,10 @@ private fun RutaRoot(
                     }
                     @Suppress("DEPRECATION")
                     locationManager.requestLocationUpdates(provider, 1000L, 1f, listener)
+                } catch (e: SecurityException) {
+                    // Permission revoked between check and request; ignore.
+                } catch (e: IllegalArgumentException) {
+                    // Provider vanished; map dot simply stays unset.
                 }
             }
             onDispose { locationManager.removeUpdates(listener) }
@@ -329,7 +333,7 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("tr", "TR"))
+            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("tr-TR"))
                 .format(
                     Instant.ofEpochMilli(workout.startedAtMillis)
                         .atZone(ZoneId.systemDefault()).toLocalDate(),
@@ -340,12 +344,12 @@ private fun RutaRoot(
                     points = points,
                     dateText = dateText,
                     distanceText = String.format(
-                        Locale("tr", "TR"),
+                        Locale.forLanguageTag("tr-TR"),
                         "%.1f km",
                         workout.distanceMeters / 1000.0,
                     ),
                     durationText = "${workout.durationSeconds / 60} dk",
-                    stepsText = "${NumberFormat.getInstance(Locale("tr", "TR")).format(workout.steps)} adım",
+                    stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(workout.steps)} adım",
                 )
             }
             val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -578,7 +582,11 @@ private fun openMusicApp(context: Context) {
     }
     if (fallback != null) {
         fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(fallback) }
+        try {
+            context.startActivity(fallback)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "Müzik uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
+        }
     } else {
         Toast.makeText(context, "Müzik uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
     }

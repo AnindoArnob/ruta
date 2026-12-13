@@ -51,7 +51,7 @@ object CalorieEstimator {
                 temp < 0f -> minOf(1.03, 1.0 + (-temp) * 0.003)
                 else -> 1.0
             }
-            kcal *= tempFactor.toDouble()
+            kcal *= tempFactor
             if (temp >= 25f && (humidityPercent ?: 0) >= 70) {
                 kcal *= 1.03 // humid heat: extra cardiovascular strain
             }

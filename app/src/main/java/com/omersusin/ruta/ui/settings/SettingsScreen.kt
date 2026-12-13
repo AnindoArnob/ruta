@@ -21,11 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,7 +73,7 @@ fun SettingsContent(
     onRequestLocationClick: () -> Unit,
     onOpenSystemSettingsClick: () -> Unit,
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
 
     Column(
         modifier = Modifier
@@ -160,7 +162,7 @@ fun SettingsContent(
                 Text("Adım boyu", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = String.format(Locale("tr", "TR"), "%.2f m", settings.strideMeters),
+                    text = String.format(Locale.forLanguageTag("tr-TR"), "%.2f m", settings.strideMeters),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = RutaInk,
@@ -183,7 +185,7 @@ fun SettingsContent(
                     color = RutaCoral,
                 ) {
                     Text(
-                        text = "Boydan hesapla: ${String.format(Locale("tr", "TR"), "%.2f", suggestedStride)} m",
+                        text = "Boydan hesapla: ${String.format(Locale.forLanguageTag("tr-TR"), "%.2f", suggestedStride)} m",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -192,10 +194,18 @@ fun SettingsContent(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Slider(
+            val sliderState = rememberSliderState(
                 value = settings.strideMeters,
+                trackRange = 0.50f..1.10f,
+            )
+            LaunchedEffect(settings.strideMeters) {
+                if (kotlin.math.abs(sliderState.value - settings.strideMeters) > 0.001f) {
+                    sliderState.value = settings.strideMeters
+                }
+            }
+            Slider(
+                state = sliderState,
                 onValueChange = onStrideChange,
-                valueRange = 0.50f..1.10f,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = RutaCoral,

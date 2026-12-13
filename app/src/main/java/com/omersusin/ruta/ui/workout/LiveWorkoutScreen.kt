@@ -73,7 +73,7 @@ fun LiveWorkoutContent(
     onCameraClick: () -> Unit = {},
     onMusicClick: () -> Unit = {},
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val distanceKm = state.distanceMeters / 1000.0
     val effectiveSeconds = state.movingSeconds
     val paceSecondsPerKm = if (state.distanceMeters >= 100.0 && effectiveSeconds > 0L) {
@@ -196,7 +196,7 @@ fun LiveWorkoutContent(
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
-                        text = String.format(Locale("tr", "TR"), "%.2f", distanceKm),
+                        text = String.format(Locale.forLanguageTag("tr-TR"), "%.2f", distanceKm),
                         fontSize = 36.sp,
                         fontWeight = FontWeight.Bold,
                         color = RutaInk,

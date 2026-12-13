@@ -281,7 +281,11 @@ class StepService : Service(), SensorEventListener {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
-                runCatching { tts?.language = Locale("tr", "TR") }
+                try {
+                    tts?.language = Locale.forLanguageTag("tr-TR")
+                } catch (e: Exception) {
+                    // TTS engine without Turkish still speaks defaults.
+                }
             }
         }
     }
@@ -290,7 +294,11 @@ class StepService : Service(), SensorEventListener {
         if (!voiceCuesEnabled) return
         val engine = tts ?: return
         if (!ttsReady) return
-        runCatching { engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ruta-cue") }
+        try {
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ruta-cue")
+        } catch (e: Exception) {
+            // Voice cues are best-effort; never disturb recording.
+        }
     }
 
     private fun spokenDuration(totalSeconds: Long): String {
@@ -591,7 +599,7 @@ class StepService : Service(), SensorEventListener {
         if (recordingWorkoutId != null) {
             val km = workoutDistanceMeters / 1000.0
             speak(
-                "Yürüyüş kaydedildi. ${String.format(Locale("tr", "TR"), "%.1f", km)} kilometre.",
+                "Yürüyüş kaydedildi. ${String.format(Locale.forLanguageTag("tr-TR"), "%.1f", km)} kilometre.",
             )
         }
         closeBreakMarker(System.currentTimeMillis(), isAuto = wasAutoBreak)
@@ -675,10 +683,14 @@ class StepService : Service(), SensorEventListener {
                 runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
             }
             ?: LocationManager.GPS_PROVIDER
-        runCatching {
+        try {
             manager.removeUpdates(locationListener)
             @Suppress("DEPRECATION")
             manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
+        } catch (e: SecurityException) {
+            // Permission revoked between check and request; ignore.
+        } catch (e: IllegalArgumentException) {
+            // Provider unavailable on this device; ignore.
         }
     }
 

@@ -83,16 +83,16 @@ fun DHomeContent(
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val fraction = StepProgress.fraction(stepsToday.toInt(), goalSteps)
     val remaining = (goalSteps - stepsToday).coerceAtLeast(0L)
     val estimatedMeters = DistanceUnits.estimatedMeters(stepsToday, strideMeters)
     val distanceText = if (useKm) {
-        "${String.format(Locale("tr", "TR"), "%.1f", DistanceUnits.metersToKm(estimatedMeters))} km"
+        "${String.format(Locale.forLanguageTag("tr-TR"), "%.1f", DistanceUnits.metersToKm(estimatedMeters))} km"
     } else {
-        "${String.format(Locale("tr", "TR"), "%.1f", DistanceUnits.metersToMiles(estimatedMeters))} mi"
+        "${String.format(Locale.forLanguageTag("tr-TR"), "%.1f", DistanceUnits.metersToMiles(estimatedMeters))} mi"
     }
-    val dateText = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale("tr", "TR"))
+    val dateText = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
         .format(LocalDate.now())
 
     Box(modifier = Modifier.fillMaxSize()) {
