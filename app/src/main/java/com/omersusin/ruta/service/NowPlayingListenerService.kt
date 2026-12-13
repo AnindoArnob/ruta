@@ -1,7 +1,9 @@
 package com.omersusin.ruta.service
 
+import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -41,7 +43,11 @@ class NowPlayingListenerService : NotificationListenerService() {
 
     private fun refresh() {
         try {
-            val sessions = activeSessions ?: emptyList()
+            val sessionManager =
+                getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val sessions = sessionManager.getActiveSessions(
+                ComponentName(this, NowPlayingListenerService::class.java),
+            ) ?: emptyList()
             val controller = sessions.firstOrNull {
                 it.playbackState?.state == PlaybackState.STATE_PLAYING
             } ?: sessions.firstOrNull()
