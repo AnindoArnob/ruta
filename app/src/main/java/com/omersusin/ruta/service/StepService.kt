@@ -462,7 +462,7 @@ class StepService : Service(), SensorEventListener {
         ) {
             return
         }
-        runCatching { manager.notify(WALK_DETECT_NOTIFICATION_ID, notification) }
+        manager.notify(WALK_DETECT_NOTIFICATION_ID, notification)
     }
 
     /**
