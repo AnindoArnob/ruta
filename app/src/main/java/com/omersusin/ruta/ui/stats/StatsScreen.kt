@@ -52,7 +52,7 @@ import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
 import com.omersusin.ruta.ui.theme.RutaTheme
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalHapticFeedback
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
