@@ -533,7 +533,7 @@ private fun HistoryContentPreview() {
         HistoryContent(
             days = (29 downTo 0).map { offset ->
                 val day = today.minusDays(offset.toLong())
-                HistoryDayRow(day.toEpochDay(), if (offset == 0L) 8412L else 6000L, offset % 3 == 0)
+                HistoryDayRow(day.toEpochDay(), if (offset == 0) 8412L else 6000L, offset % 3 == 0)
             },
             workouts = listOf(
                 WorkoutEntity(
