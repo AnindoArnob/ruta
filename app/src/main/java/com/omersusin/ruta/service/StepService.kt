@@ -1,6 +1,7 @@
 package com.omersusin.ruta.service
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -427,6 +428,9 @@ class StepService : Service(), SensorEventListener {
         postWalkDetectedNotification()
     }
 
+    // Runtime guard below already checks POST_NOTIFICATIONS; lint's
+    // detector cannot trace the combined SDK+permission condition.
+    @SuppressLint("NotificationPermission")
     private fun postWalkDetectedNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
