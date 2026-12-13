@@ -23,6 +23,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.data.CalorieEstimator
 import com.omersusin.ruta.service.LiveWorkoutState
+import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.NowPlayingUiState
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.theme.RutaCoral
@@ -101,6 +106,7 @@ fun LiveWorkoutContent(
         temperatureC = state.temperatureC,
         humidityPercent = state.humidityPercent,
     )
+    var musicExpanded by remember { mutableStateOf(false) }
     val statsText = buildString {
         append("tempo $paceText${if (useKm) "" else "/mi"} · adım ${numberFormat.format(state.steps)} · $kcal kcal (tahmin)")
         if (state.totalSeconds > state.movingSeconds) {
@@ -132,33 +138,20 @@ fun LiveWorkoutContent(
             BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
         }
 
-        // Music button (top-right): opens the user's default music app.
-        // Ruta cannot control playback inside other apps (no random/resume
-        // API); recording keeps running in the service meanwhile.
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 20.dp, top = 36.dp)
-                .size(36.dp)
-                .clickable(onClick = onMusicClick),
-            shape = CircleShape,
-            color = Color.White,
-            shadowElevation = 2.dp,
-        ) {
-            MusicNoteIcon(modifier = Modifier.padding(9.dp), color = RutaInk)
-        }
-
-        // Now-playing pill (top-left, under the back button): album cover
-        // circle + title/artist while music is playing (needs the
-        // notification-access grant from Settings).
-        if (showNowPlaying && nowPlaying.isPlaying) {
+        // Dynamic music pill at the top-right music button spot: while a
+        // song plays it collapses to just the album-cover circle; tapping
+        // expands transport controls (previous / pause / next) that talk to
+        // the live media session. When nothing plays, the same button keeps
+        // its original job: open the user's default music app.
+        val musicPlaying = showNowPlaying && nowPlaying.isPlaying
+        if (musicPlaying && musicExpanded) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 20.dp, top = 84.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(end = 20.dp, top = 36.dp),
                 shape = RoundedCornerShape(50.dp),
                 color = Color.White,
-                shadowElevation = 2.dp,
+                shadowElevation = 3.dp,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -166,9 +159,10 @@ fun LiveWorkoutContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(RutaCoral),
+                            .background(RutaCoral)
+                            .clickable { musicExpanded = false },
                         contentAlignment = Alignment.Center,
                     ) {
                         val artwork = nowPlaying.artwork
@@ -192,7 +186,7 @@ fun LiveWorkoutContent(
                             color = RutaInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 150.dp),
+                            modifier = Modifier.widthIn(max = 110.dp),
                         )
                         if (nowPlaying.artist.isNotBlank()) {
                             Text(
@@ -201,11 +195,48 @@ fun LiveWorkoutContent(
                                 color = RutaMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 150.dp),
+                                modifier = Modifier.widthIn(max = 110.dp),
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    TransportButton(onClick = { NowPlayingListenerService.skipToPrevious() }) {
+                        SkipGlyph(previous = true, color = RutaInk)
+                    }
+                    TransportButton(onClick = { NowPlayingListenerService.pause() }) {
+                        PauseGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
+                    }
+                    TransportButton(onClick = { NowPlayingListenerService.skipToNext() }) {
+                        SkipGlyph(previous = false, color = RutaInk)
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 20.dp, top = 36.dp)
+                    .size(36.dp)
+                    .clickable {
+                        if (musicPlaying) musicExpanded = true else onMusicClick()
+                    },
+                shape = CircleShape,
+                color = if (musicPlaying && nowPlaying.artwork == null) RutaCoral else Color.White,
+                shadowElevation = 2.dp,
+            ) {
+                val artwork = if (musicPlaying) nowPlaying.artwork else null
+                if (artwork != null) {
+                    Image(
+                        bitmap = artwork.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    MusicNoteIcon(
+                        modifier = Modifier.padding(9.dp),
+                        color = if (musicPlaying) Color.White else RutaInk,
+                    )
                 }
             }
         }
@@ -415,6 +446,51 @@ private fun formatPace(secondsPerKm: Double): String {
     val minutes = secondsPerKm.toInt() / 60
     val seconds = (secondsPerKm.toInt() % 60).toString().padStart(2, '0')
     return "$minutes'$seconds\""
+}
+
+@Composable
+private fun TransportButton(
+    onClick: () -> Unit,
+    glyph: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        glyph()
+    }
+}
+
+@Composable
+private fun SkipGlyph(previous: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val triangle = Path().apply {
+            if (previous) {
+                moveTo(o(17f, 6f).x, o(17f, 6f).y)
+                lineTo(o(17f, 18f).x, o(17f, 18f).y)
+                lineTo(o(8f, 12f).x, o(8f, 12f).y)
+            } else {
+                moveTo(o(7f, 6f).x, o(7f, 6f).y)
+                lineTo(o(7f, 18f).x, o(7f, 18f).y)
+                lineTo(o(16f, 12f).x, o(16f, 12f).y)
+            }
+            close()
+        }
+        drawPath(triangle, color = color)
+        val barX = if (previous) 6.5f else 17.5f
+        drawLine(
+            color = color,
+            start = o(barX, 6f),
+            end = o(barX, 18f),
+            strokeWidth = 2f * s,
+            cap = StrokeCap.Round,
+        )
+    }
 }
 
 @Composable

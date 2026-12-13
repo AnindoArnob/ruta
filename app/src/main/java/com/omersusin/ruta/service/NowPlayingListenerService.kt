@@ -3,6 +3,7 @@ package com.omersusin.ruta.service
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
+import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
@@ -38,6 +39,7 @@ class NowPlayingListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        activeController = null
         state.value = NowPlayingUiState()
     }
 
@@ -51,6 +53,7 @@ class NowPlayingListenerService : NotificationListenerService() {
             val controller = sessions.firstOrNull {
                 it.playbackState?.state == PlaybackState.STATE_PLAYING
             } ?: sessions.firstOrNull()
+            activeController = controller
             val metadata = controller?.metadata
             val playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
             state.value = NowPlayingUiState(
@@ -67,5 +70,26 @@ class NowPlayingListenerService : NotificationListenerService() {
 
     companion object {
         val state = MutableStateFlow(NowPlayingUiState())
+
+        // The session the UI's transport buttons talk to. Updated on every
+        // refresh; stale controllers fail silently inside runCatching.
+        @Volatile
+        private var activeController: MediaController? = null
+
+        fun play() {
+            runCatching { activeController?.transportControls?.play() }
+        }
+
+        fun pause() {
+            runCatching { activeController?.transportControls?.pause() }
+        }
+
+        fun skipToNext() {
+            runCatching { activeController?.transportControls?.skipToNext() }
+        }
+
+        fun skipToPrevious() {
+            runCatching { activeController?.transportControls?.skipToPrevious() }
+        }
     }
 }
