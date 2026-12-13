@@ -55,4 +55,35 @@ interface WorkoutDao {
         """,
     )
     fun observeLatestFinishedRoutePoints(): Flow<List<RoutePointEntity>>
+
+    @Insert
+    suspend fun insertBreakMarker(marker: BreakMarkerEntity): Long
+
+    @Query("UPDATE break_markers SET endedAtMillis = :endedAtMillis WHERE id = :markerId")
+    suspend fun closeBreakMarker(markerId: Long, endedAtMillis: Long)
+
+    @Query(
+        """
+        UPDATE break_markers SET endedAtMillis = :endedAtMillis
+        WHERE workoutId = :workoutId AND endedAtMillis IS NULL
+        """,
+    )
+    suspend fun closeOpenBreakMarkers(workoutId: Long, endedAtMillis: Long)
+
+    @Query("SELECT * FROM break_markers WHERE workoutId = :workoutId ORDER BY startedAtMillis ASC")
+    fun observeBreakMarkers(workoutId: Long): Flow<List<BreakMarkerEntity>>
+
+    @Query(
+        """
+        SELECT * FROM break_markers
+        WHERE workoutId = (
+            SELECT id FROM workouts
+            WHERE endedAtMillis IS NOT NULL
+            ORDER BY startedAtMillis DESC
+            LIMIT 1
+        )
+        ORDER BY startedAtMillis ASC
+        """,
+    )
+    fun observeLatestFinishedBreakMarkers(): Flow<List<BreakMarkerEntity>>
 }

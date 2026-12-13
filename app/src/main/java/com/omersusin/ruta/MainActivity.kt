@@ -156,6 +156,12 @@ private fun RutaRoot(
     val latestRoutePoints = remember(latestRouteEntities) {
         latestRouteEntities.map { LatLng(it.latitude, it.longitude) }
     }
+    val latestBreakEntities by remember(workoutRepository) {
+        workoutRepository.observeLatestFinishedBreakMarkers()
+    }.collectAsState(initial = emptyList())
+    val latestBreakPoints = remember(latestBreakEntities) {
+        latestBreakEntities.map { LatLng(it.latitude, it.longitude) }
+    }
 
     val liveState by StepService.liveState.collectAsState()
     val liveRouteEntities by remember(liveState.workoutId, workoutRepository) {
@@ -165,6 +171,14 @@ private fun RutaRoot(
     }.collectAsState(initial = emptyList())
     val liveRoutePoints = remember(liveRouteEntities) {
         liveRouteEntities.map { LatLng(it.latitude, it.longitude) }
+    }
+    val liveBreakEntities by remember(liveState.workoutId, workoutRepository) {
+        val id = liveState.workoutId
+        if (id == null) flowOf(emptyList())
+        else workoutRepository.observeBreakMarkers(id)
+    }.collectAsState(initial = emptyList())
+    val liveBreakPoints = remember(liveBreakEntities) {
+        liveBreakEntities.map { LatLng(it.latitude, it.longitude) }
     }
     val splitsSeconds = remember(liveRouteEntities) {
         GeoMath.kmSplitsSeconds(liveRouteEntities)
@@ -251,6 +265,7 @@ private fun RutaRoot(
             todayEpochDay = today.toEpochDay(),
             nowPoint = nowPoint,
             routePoints = latestRoutePoints,
+            breakPoints = latestBreakPoints,
             startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
             goalSteps = settings.goalSteps,
             useKm = settings.useKm,
@@ -280,6 +295,7 @@ private fun RutaRoot(
             onFinishClick = { finishWorkout() },
             onBackClick = { screen = RutaScreen.HOME },
             weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
+            breakPoints = liveBreakPoints,
         )
 
         RutaScreen.SETTINGS -> SettingsContent(

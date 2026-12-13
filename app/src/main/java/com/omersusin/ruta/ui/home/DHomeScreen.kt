@@ -73,6 +73,7 @@ fun DHomeContent(
     onStartWalkClick: () -> Unit,
     goalSteps: Int = 10_000,
     routePoints: List<LatLng> = emptyList(),
+    breakPoints: List<LatLng> = emptyList(),
     startPillText: String = "Yürüyüşe başla",
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
@@ -93,6 +94,7 @@ fun DHomeContent(
         RutaMap(
             nowPoint = nowPoint,
             routePoints = routePoints,
+            breakPoints = breakPoints,
             followLocation = false,
             modifier = Modifier.fillMaxSize(),
         )

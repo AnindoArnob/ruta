@@ -23,6 +23,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.data.GeoMath
+import com.omersusin.ruta.data.StationaryTracker
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,12 +72,36 @@ class StepService : Service(), SensorEventListener {
     private var lastLatitude: Double? = null
     private var lastLongitude: Double? = null
 
+    // Break detection (Pacer-style): sustained stop opens a marker,
+    // moving again closes it. Manual pause opens/closes it too.
+    private val stationaryTracker = StationaryTracker()
+    private var lastFixLatitude: Double? = null
+    private var lastFixLongitude: Double? = null
+    private var lastFixTimeMillis: Long = 0L
+    private var openBreakId: Long? = null
+    private var breakDropInFlight: Boolean = false
+
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             val workoutId = recordingWorkoutId ?: return
             if (liveState.value.isPaused) return
             // Research rule: discard fixes worse than 25 m accuracy.
             if (location.accuracy > MAX_ACCURACY_METERS) return
+            val atMillis = location.time
+            // Break detection runs on every usable fix, before the
+            // sub-metre segment filter below.
+            when (stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)) {
+                StationaryTracker.Event.BreakStarted -> dropBreakMarker(
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    startedAtMillis = stationaryTracker.stationarySinceMillis ?: atMillis,
+                )
+                StationaryTracker.Event.BreakEnded -> closeBreakMarker(atMillis)
+                StationaryTracker.Event.None -> Unit
+            }
+            lastFixLatitude = location.latitude
+            lastFixLongitude = location.longitude
+            lastFixTimeMillis = atMillis
             val previousLat = lastLatitude
             val previousLon = lastLongitude
             var segmentMeters = 0.0
@@ -196,6 +221,48 @@ class StepService : Service(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+    private fun computeSpeedMps(location: Location, atMillis: Long): Double {
+        if (location.hasSpeed()) return location.speed.toDouble()
+        val prevLat = lastFixLatitude
+        val prevLon = lastFixLongitude
+        if (prevLat == null || prevLon == null || lastFixTimeMillis <= 0L) {
+            return 1.0 // first fix: assume moving, never open a break
+        }
+        val dtSeconds = (atMillis - lastFixTimeMillis) / 1000.0
+        if (dtSeconds <= 0.0) return 0.0
+        return GeoMath.distanceMeters(
+            prevLat,
+            prevLon,
+            location.latitude,
+            location.longitude,
+        ) / dtSeconds
+    }
+
+    private fun dropBreakMarker(latitude: Double, longitude: Double, startedAtMillis: Long) {
+        if (openBreakId != null || breakDropInFlight) return
+        val workoutId = recordingWorkoutId ?: return
+        breakDropInFlight = true
+        scope.launch {
+            val markerId = (application as RutaApp).container.workoutRepository.addBreakMarker(
+                workoutId = workoutId,
+                latitude = latitude,
+                longitude = longitude,
+                startedAtMillis = startedAtMillis,
+            )
+            openBreakId = markerId
+            breakDropInFlight = false
+        }
+    }
+
+    private fun closeBreakMarker(endedAtMillis: Long) {
+        val markerId = openBreakId ?: return
+        openBreakId = null
+        scope.launch {
+            (application as RutaApp).container.workoutRepository
+                .closeBreakMarker(markerId, endedAtMillis)
+        }
+    }
+
     private fun startWorkoutRecording(intent: Intent) {
         val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, -1L)
         if (workoutId < 0L) return
@@ -208,6 +275,12 @@ class StepService : Service(), SensorEventListener {
         routeSeq = 0
         lastLatitude = null
         lastLongitude = null
+        stationaryTracker.reset()
+        openBreakId = null
+        breakDropInFlight = false
+        lastFixLatitude = null
+        lastFixLongitude = null
+        lastFixTimeMillis = 0L
         startForegroundCompat(workoutActive = true)
         startLocationUpdates()
         handler.removeCallbacks(elapsedTicker)
@@ -219,6 +292,13 @@ class StepService : Service(), SensorEventListener {
         if (recordingWorkoutId == null || liveState.value.isPaused) return
         pausedAtMillis = System.currentTimeMillis()
         stopLocationUpdates()
+        // Manual pause is a break too: drop the marker where we stand.
+        val lat = lastLatitude
+        val lon = lastLongitude
+        if (lat != null && lon != null) {
+            dropBreakMarker(lat, lon, pausedAtMillis)
+            stationaryTracker.markBreakOpenManually()
+        }
         publishLiveState(isPaused = true)
     }
 
@@ -227,11 +307,19 @@ class StepService : Service(), SensorEventListener {
         val now = System.currentTimeMillis()
         if (pausedAtMillis > 0L) accumulatedPausedMillis += now - pausedAtMillis
         pausedAtMillis = 0L
+        stationaryTracker.reset()
+        closeBreakMarker(now)
         startLocationUpdates()
         publishLiveState(isPaused = false)
     }
 
     private fun stopWorkoutRecording() {
+        closeBreakMarker(System.currentTimeMillis())
+        stationaryTracker.reset()
+        breakDropInFlight = false
+        lastFixLatitude = null
+        lastFixLongitude = null
+        lastFixTimeMillis = 0L
         recordingWorkoutId = null
         workoutDistanceMeters = 0.0
         workoutSteps = 0L

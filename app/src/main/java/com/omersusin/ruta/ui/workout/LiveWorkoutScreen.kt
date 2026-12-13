@@ -64,6 +64,7 @@ fun LiveWorkoutContent(
     onFinishClick: () -> Unit,
     onBackClick: () -> Unit,
     weightKg: Float = 70f,
+    breakPoints: List<LatLng> = emptyList(),
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val distanceKm = state.distanceMeters / 1000.0
@@ -80,6 +81,7 @@ fun LiveWorkoutContent(
         RutaMap(
             nowPoint = nowPoint,
             routePoints = routePoints,
+            breakPoints = breakPoints,
             followLocation = true,
             modifier = Modifier.fillMaxSize(),
         )

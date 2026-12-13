@@ -18,7 +18,7 @@ class AppContainer(context: Context) {
             RutaDatabase::class.java,
             "ruta.db",
         )
-            .addMigrations(RutaDatabase.MIGRATION_1_2)
+            .addMigrations(RutaDatabase.MIGRATION_1_2, RutaDatabase.MIGRATION_2_3)
             .build()
     }
 

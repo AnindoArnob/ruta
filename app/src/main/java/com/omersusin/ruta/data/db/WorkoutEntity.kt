@@ -20,6 +20,32 @@ data class WorkoutEntity(
     val steps: Long,
 )
 
+/**
+ * A break marker dropped where the walk stopped (auto-detected after
+ * 30 s stationary, or by manual pause). [endedAtMillis] stays null while
+ * the break is open; duration = ended - started.
+ */
+@Entity(
+    tableName = "break_markers",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["workoutId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["workoutId"])],
+)
+data class BreakMarkerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workoutId: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long?,
+)
+
 /** One accepted GPS fix during a workout, in recording order ([seq]). */
 @Entity(
     tableName = "route_points",

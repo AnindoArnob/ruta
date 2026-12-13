@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SensorStateEntity::class,
         WorkoutEntity::class,
         RoutePointEntity::class,
+        BreakMarkerEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class RutaDatabase : RoomDatabase() {
@@ -41,6 +42,21 @@ abstract class RutaDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_route_points_workoutId` ON `route_points` (`workoutId`)",
+                )
+            }
+        }
+
+        /** v2 -> v3: break markers dropped where a walk stopped. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `break_markers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`workoutId` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, " +
+                        "`startedAtMillis` INTEGER NOT NULL, `endedAtMillis` INTEGER, " +
+                        "FOREIGN KEY(`workoutId`) REFERENCES `workouts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_break_markers_workoutId` ON `break_markers` (`workoutId`)",
                 )
             }
         }

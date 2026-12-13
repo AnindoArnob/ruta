@@ -1,5 +1,6 @@
 package com.omersusin.ruta.data
 
+import com.omersusin.ruta.data.db.BreakMarkerEntity
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.data.db.WorkoutDao
 import com.omersusin.ruta.data.db.WorkoutEntity
@@ -46,6 +47,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         durationSeconds: Long,
         steps: Long,
     ) {
+        // Finishing closes any still-open break at the finish time.
+        workoutDao.closeOpenBreakMarkers(workoutId, endedAtMillis)
         workoutDao.finishWorkout(
             workoutId = workoutId,
             endedAtMillis = endedAtMillis,
@@ -54,6 +57,31 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
             steps = steps,
         )
     }
+
+    suspend fun addBreakMarker(
+        workoutId: Long,
+        latitude: Double,
+        longitude: Double,
+        startedAtMillis: Long,
+    ): Long = workoutDao.insertBreakMarker(
+        BreakMarkerEntity(
+            workoutId = workoutId,
+            latitude = latitude,
+            longitude = longitude,
+            startedAtMillis = startedAtMillis,
+            endedAtMillis = null,
+        ),
+    )
+
+    suspend fun closeBreakMarker(markerId: Long, endedAtMillis: Long) {
+        workoutDao.closeBreakMarker(markerId, endedAtMillis)
+    }
+
+    fun observeBreakMarkers(workoutId: Long): Flow<List<BreakMarkerEntity>> =
+        workoutDao.observeBreakMarkers(workoutId)
+
+    fun observeLatestFinishedBreakMarkers(): Flow<List<BreakMarkerEntity>> =
+        workoutDao.observeLatestFinishedBreakMarkers()
 
     fun observeWorkout(workoutId: Long): Flow<WorkoutEntity?> =
         workoutDao.observeWorkout(workoutId)
