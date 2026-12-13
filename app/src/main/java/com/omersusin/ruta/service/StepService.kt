@@ -454,15 +454,17 @@ class StepService : Service(), SensorEventListener {
             .setAutoCancel(true)
             .setSilent(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+        // Lint's permission detector only traces the positive branch, so
+        // structure the check that way (runtime behavior is identical).
+        val canPostNotifications =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+        if (canPostNotifications) {
+            manager.notify(WALK_DETECT_NOTIFICATION_ID, notification)
         }
-        manager.notify(WALK_DETECT_NOTIFICATION_ID, notification)
     }
 
     /**
