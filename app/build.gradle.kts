@@ -7,7 +7,13 @@ plugins {
 
 android {
     namespace = "com.omersusin.ruta"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            // Compose BOM 2026.12 libraries require compileSdk >= 37.1
+            // (checkDebugAarMetadata). targetSdk stays 37 below.
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.omersusin.ruta"
