@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,7 +56,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -155,7 +153,7 @@ fun LiveWorkoutContent(
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 380f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -164,7 +162,10 @@ fun LiveWorkoutContent(
             }
             Spacer(modifier = Modifier.weight(1f))
 
-            // Recording chip: slides left as the music pill expands.
+            // Recording chip: slides left as the music pill expands; while
+            // expanded it sheds its label (dot + timer only) so both fit
+            // one row without the pill running off the right edge.
+            val chipCompact = musicExpanded && hasMusicSession
             Surface(
                 shape = RoundedCornerShape(50.dp),
                 color = RutaFrost,
@@ -172,7 +173,10 @@ fun LiveWorkoutContent(
                 border = BorderStroke(1.dp, RutaHairline),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (chipCompact) 12.dp else 16.dp,
+                        vertical = 12.dp,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -182,14 +186,17 @@ fun LiveWorkoutContent(
                             .background(if (state.isPaused) RutaMuted else RutaCoral),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
-                        fontSize = 9.sp,
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaInk,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    if (!chipCompact) {
+                        Text(
+                            text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
+                            fontSize = 9.sp,
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
                     Text(
                         text = formatElapsed(state.movingSeconds),
                         fontSize = 12.sp,
@@ -216,7 +223,7 @@ fun LiveWorkoutContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(RutaCoral)
                                 .clickable { musicExpanded = false },
@@ -234,29 +241,10 @@ fun LiveWorkoutContent(
                                 MusicNoteIcon(color = Color.White, modifier = Modifier.padding(6.dp))
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = nowPlaying.title.ifBlank { "Çalıyor" },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = RutaInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 110.dp),
-                            )
-                            if (nowPlaying.artist.isNotBlank()) {
-                                Text(
-                                    text = nowPlaying.artist,
-                                    fontSize = 9.sp,
-                                    color = RutaMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 110.dp),
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
+                        // No title column: cover + transports only (the
+                        // original ask). Title text squeezed the row and
+                        // pushed the next button off-screen.
+                        Spacer(modifier = Modifier.width(6.dp))
                         TransportButton(onClick = { NowPlayingListenerService.skipToPrevious() }) {
                             SkipGlyph(previous = true, color = RutaInk)
                         }
