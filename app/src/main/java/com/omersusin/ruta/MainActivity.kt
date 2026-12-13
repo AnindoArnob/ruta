@@ -17,6 +17,12 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -512,8 +518,13 @@ private fun RutaRoot(
         screen = RutaScreen.HOME
     }
 
-    when (screen) {
-        RutaScreen.HOME -> DHomeContent(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = screen == RutaScreen.HOME,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            DHomeContent(
             stepsToday = todaySteps,
             weekSteps = weekSteps,
             mondayEpochDay = monday.toEpochDay(),
@@ -522,6 +533,7 @@ private fun RutaRoot(
             routePoints = latestRoutePoints,
             breakPoints = latestBreakPoints,
             markerPoints = latestMarkerPoints,
+            isRecording = liveState.isRecording,
             startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
             showCalibrationBanner =
                 !settings.strideCalibrated && !settings.calibrationBannerDismissed,
@@ -548,9 +560,15 @@ private fun RutaRoot(
                     startWorkout()
                 }
             },
-        )
+            )
+        }
 
-        RutaScreen.LIVE -> LiveWorkoutContent(
+        AnimatedVisibility(
+            visible = screen == RutaScreen.LIVE,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            LiveWorkoutContent(
             routePoints = liveRoutePoints,
             nowPoint = nowPoint,
             state = liveState,
@@ -575,9 +593,15 @@ private fun RutaRoot(
             onMusicClick = { openMusicApp(context) },
             nowPlaying = nowPlaying,
             showNowPlaying = settings.showNowPlaying && nowPlayingAccessGranted,
-        )
+            )
+        }
 
-        RutaScreen.STATS -> StatsContent(
+        AnimatedVisibility(
+            visible = screen == RutaScreen.STATS,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            StatsContent(
             snapshot = stats,
             monthSteps = monthSteps,
             weekSteps = weekSteps,
@@ -588,9 +612,15 @@ private fun RutaRoot(
             shareEnabled = latestRoutePoints.size >= 2,
             onShareClick = { shareCard() },
             onBackClick = { screen = RutaScreen.HOME },
-        )
+            )
+        }
 
-        RutaScreen.SETTINGS -> SettingsContent(
+        AnimatedVisibility(
+            visible = screen == RutaScreen.SETTINGS,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            SettingsContent(
             settings = settings,
             onBackClick = { screen = RutaScreen.HOME },
             onGoalChange = { goal -> scope.launch { settingsRepository.setGoalSteps(goal) } },
@@ -642,7 +672,8 @@ private fun RutaRoot(
                     },
                 )
             },
-        )
+            )
+        }
     }
 }
 

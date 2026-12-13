@@ -51,6 +51,8 @@ import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
 import com.omersusin.ruta.ui.theme.RutaTheme
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
@@ -75,6 +77,7 @@ fun StatsContent(
     onShareClick: () -> Unit,
     onBackClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     fun fmtDistanceKm(km: Double): String =
         if (useKm) {
@@ -186,7 +189,10 @@ fun StatsContent(
                                     if (isToday) Modifier.border(2.dp, RutaCoral, RoundedCornerShape(10.dp))
                                     else Modifier,
                                 )
-                                .clickable(enabled = !isFuture) { selectedEpochDay = epochDay },
+                                .clickable(enabled = !isFuture) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedEpochDay = epochDay
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

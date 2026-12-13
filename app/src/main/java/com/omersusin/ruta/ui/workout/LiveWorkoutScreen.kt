@@ -1,5 +1,11 @@
 package com.omersusin.ruta.ui.workout
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -87,6 +95,7 @@ fun LiveWorkoutContent(
     nowPlaying: NowPlayingUiState = NowPlayingUiState(),
     showNowPlaying: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val distanceKm = state.distanceMeters / 1000.0
     val displayDistance = if (useKm) distanceKm else state.distanceMeters / 1609.344
@@ -148,7 +157,10 @@ fun LiveWorkoutContent(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 20.dp, top = 36.dp),
+                    .padding(end = 20.dp, top = 36.dp)
+                    .animateContentSize(
+                        spring(dampingRatio = 0.7f, stiffness = 380f),
+                    ),
                 shape = RoundedCornerShape(50.dp),
                 color = Color.White,
                 shadowElevation = 3.dp,
@@ -379,20 +391,29 @@ fun LiveWorkoutContent(
                     Surface(
                         modifier = Modifier
                             .size(54.dp)
-                            .clickable(onClick = onPauseResumeClick),
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onPauseResumeClick()
+                            },
                         shape = CircleShape,
                         color = RutaCoral,
                     ) {
-                        if (state.isPaused) {
-                            PlayGlyph(
-                                modifier = Modifier.padding(16.dp),
-                                color = Color.White,
-                            )
-                        } else {
-                            PauseGlyph(
-                                modifier = Modifier.padding(17.dp),
-                                color = Color.White,
-                            )
+                        AnimatedContent(
+                            targetState = state.isPaused,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "pausePlayIcon",
+                        ) { paused ->
+                            if (paused) {
+                                PlayGlyph(
+                                    modifier = Modifier.padding(16.dp),
+                                    color = Color.White,
+                                )
+                            } else {
+                                PauseGlyph(
+                                    modifier = Modifier.padding(17.dp),
+                                    color = Color.White,
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
@@ -453,11 +474,15 @@ private fun TransportButton(
     onClick: () -> Unit,
     glyph: @Composable () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         glyph()
@@ -583,10 +608,14 @@ private fun CircleOutlineGlyphButton(
     onClick: () -> Unit,
     glyph: @Composable (Color) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
             .size(52.dp)
-            .clickable(onClick = onClick),
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         shape = CircleShape,
         color = Color.White,
     ) {

@@ -1,5 +1,16 @@
 package com.omersusin.ruta.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,9 +32,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -84,9 +98,16 @@ fun DHomeContent(
     onGrantActivityClick: () -> Unit = {},
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
+    isRecording: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     val fraction = StepProgress.fraction(stepsToday.toInt(), goalSteps)
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(600),
+        label = "goalProgress",
+    )
     val remaining = (goalSteps - stepsToday).coerceAtLeast(0L)
     val estimatedMeters = DistanceUnits.estimatedMeters(stepsToday, strideMeters)
     val distanceText = if (useKm) {
@@ -137,7 +158,10 @@ fun DHomeContent(
                 .align(Alignment.TopEnd)
                 .padding(end = 20.dp, top = 36.dp)
                 .size(36.dp)
-                .clickable(onClick = onSettingsClick),
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSettingsClick()
+                },
             shape = CircleShape,
             color = Color.White,
             shadowElevation = 2.dp,
@@ -147,11 +171,16 @@ fun DHomeContent(
 
         // One banner slot at a time: missing activity permission first
         // (steps cannot count without it), then stride calibration.
-        if (showActivityPermissionBanner) {
+        AnimatedVisibility(
+            visible = showActivityPermissionBanner,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(start = 20.dp, end = 20.dp, top = 84.dp),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = 20.dp, end = 20.dp, top = 84.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = Color.White,
@@ -191,12 +220,19 @@ fun DHomeContent(
                     }
                 }
             }
-        } else if (showCalibrationBanner) {
+        }
+
+        AnimatedVisibility(
+            visible = showCalibrationBanner && !showActivityPermissionBanner,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(start = 20.dp, end = 20.dp, top = 84.dp),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             // Stride calibration prompt (first run, until stride is measured).
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = 20.dp, end = 20.dp, top = 84.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = Color.White,
@@ -254,7 +290,10 @@ fun DHomeContent(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 356.dp)
-                .clickable(onClick = onStartWalkClick),
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStartWalkClick()
+                },
             shape = RoundedCornerShape(50.dp),
             color = RutaInk,
             shadowElevation = 4.dp,
@@ -263,6 +302,22 @@ fun DHomeContent(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isRecording) {
+                    val pulseAlpha by rememberInfiniteTransition(label = "recordingPulse")
+                        .animateFloat(
+                            initialValue = 0.35f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                            label = "recordingPulseAlpha",
+                        )
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(RutaCoral.copy(alpha = pulseAlpha)),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 PlayIcon(modifier = Modifier.size(18.dp), color = StartPillAccent)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -355,7 +410,7 @@ fun DHomeContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(fraction)
+                            .fillMaxWidth(animatedFraction)
                             .height(6.dp)
                             .clip(RoundedCornerShape(50.dp))
                             .background(RutaCoral),

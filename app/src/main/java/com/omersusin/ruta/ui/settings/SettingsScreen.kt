@@ -29,6 +29,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -533,12 +535,16 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 
 @Composable
 private fun StepperButton(sign: Int, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
             .size(40.dp)
             .border(1.dp, RutaHairline, CircleShape)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         shape = CircleShape,
         color = Color.White,
     ) {

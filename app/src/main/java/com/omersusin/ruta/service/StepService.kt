@@ -28,12 +28,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.EXTRA_AUTO_START_WORKOUT
 import com.omersusin.ruta.MainActivity
+import com.omersusin.ruta.R
 import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.data.AutoResumeDetector
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.StationaryTracker
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.NumberFormat
 import java.time.LocalDateTime
 import java.util.ArrayDeque
 import java.util.Locale
@@ -42,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -126,6 +129,11 @@ class StepService : Service(), SensorEventListener {
     private var lastAnnouncedKm: Int = 0
     private val stepWindow = ArrayDeque<Pair<Long, Long>>()
     private var lastDetectPromptAtMillis: Long = 0L
+
+    // Notification live counters (throttled re-posts while counting).
+    private var todayStepsForNotification: Long = 0L
+    private var todayNotifEpochDay: Long = 0L
+    private var lastNotifUpdateAtMillis: Long = 0L
 
     // Weather snapshot for the calorie model (fetched once per workout).
     private var weatherRequested: Boolean = false
@@ -224,6 +232,7 @@ class StepService : Service(), SensorEventListener {
                 speak("$kmNow kilometre. Süre ${spokenDuration(secs)}.")
             }
             publishLiveState()
+            maybeUpdateNotification()
         }
 
         override fun onProviderEnabled(provider: String) = Unit
@@ -270,6 +279,12 @@ class StepService : Service(), SensorEventListener {
             }
         }
         initTextToSpeech()
+        scope.launch {
+            val today = LocalDateTime.now().toLocalDate().toEpochDay()
+            todayNotifEpochDay = today
+            todayStepsForNotification = (application as RutaApp).container.stepRepository
+                .observeTodaySteps(today).first()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -277,7 +292,31 @@ class StepService : Service(), SensorEventListener {
             ACTION_START_WORKOUT -> startWorkoutRecording(intent)
             ACTION_PAUSE_WORKOUT -> pauseWorkoutRecording()
             ACTION_RESUME_WORKOUT -> resumeWorkoutRecording()
-            ACTION_STOP_WORKOUT -> stopWorkoutRecording()
+            ACTION_STOP_WORKOUT -> {
+                // Notification "Bitir" lands here too: persist the finish
+                // (unless the UI already finished it) before resetting.
+                val finishingId = recordingWorkoutId
+                if (finishingId != null) {
+                    val snapshot = liveState.value
+                    val endedAt = System.currentTimeMillis()
+                    scope.launch {
+                        val repository =
+                            (application as RutaApp).container.workoutRepository
+                        val existing = repository.observeWorkout(finishingId).first()
+                        if (existing?.endedAtMillis == null) {
+                            repository.finishWorkout(
+                                workoutId = finishingId,
+                                endedAtMillis = endedAt,
+                                distanceMeters = snapshot.distanceMeters,
+                                durationSeconds = snapshot.movingSeconds,
+                                totalDurationSeconds = snapshot.totalSeconds,
+                                steps = snapshot.steps,
+                            )
+                        }
+                    }
+                }
+                stopWorkoutRecording()
+            }
             ACTION_STOP_SERVICE -> {
                 // Never kill an in-progress workout via the tracking toggle.
                 if (recordingWorkoutId == null) {
@@ -347,6 +386,13 @@ class StepService : Service(), SensorEventListener {
                 hourOfDay = now.hour,
                 nowMillis = System.currentTimeMillis(),
             )
+            val epochDay = now.toLocalDate().toEpochDay()
+            if (epochDay != todayNotifEpochDay) {
+                todayNotifEpochDay = epochDay
+                todayStepsForNotification = 0L
+            }
+            todayStepsForNotification += delta
+            if (delta > 0L) maybeUpdateNotification()
             detectWalkIfIdle(delta, System.currentTimeMillis())
             if (recordingWorkoutId != null && !liveState.value.isPaused && delta > 0L) {
                 workoutSteps += delta
@@ -484,7 +530,7 @@ class StepService : Service(), SensorEventListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, WALK_DETECT_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_ruta)
             .setContentTitle("Yürüyüş algılandı")
             .setContentText("Kaydetmek için dokun")
             .setContentIntent(pendingIntent)
@@ -730,31 +776,89 @@ class StepService : Service(), SensorEventListener {
         locationManager?.removeUpdates(locationListener)
     }
 
+    /** Throttled live-counter re-post (at most every 5 s while counting). */
+    private fun maybeUpdateNotification() {
+        val now = System.currentTimeMillis()
+        if (now - lastNotifUpdateAtMillis < 5_000L) return
+        lastNotifUpdateAtMillis = now
+        startForegroundCompat(
+            workoutActive = recordingWorkoutId != null,
+            paused = liveState.value.isPaused,
+        )
+    }
+
+    private fun formatClock(totalSeconds: Long): String {
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(minutes, seconds)
+        }
+    }
+
     private fun buildNotification(workoutActive: Boolean, paused: Boolean = false): Notification {
         val channelId = CHANNEL_ID
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(channelId, "Adım sayımı", NotificationManager.IMPORTANCE_LOW),
         )
-        return NotificationCompat.Builder(this, channelId)
-            // TODO(icon): replace the placeholder icon with the Ruta app icon.
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(
-                when {
-                    paused -> "Ruta yürüyüşü duraklatıldı"
-                    workoutActive -> "Ruta yürüyüşü kaydediyor"
-                    else -> "Ruta adım sayıyor"
-                },
-            )
-            .setContentText(
-                when {
-                    paused -> "Hareket edince otomatik devam eder"
-                    workoutActive -> "Yürüyüş kaydediliyor · GPS açık"
-                    else -> "Bugünkü adımlar arka planda sayılıyor"
-                },
-            )
+        val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+        val title = when {
+            paused -> "Ruta yürüyüşü duraklatıldı"
+            workoutActive -> "Ruta yürüyüşü kaydediyor"
+            else -> "Ruta adım sayıyor"
+        }
+        val text = when {
+            paused -> "Hareket edince otomatik devam eder"
+            workoutActive -> {
+                val km = String.format(
+                    Locale.forLanguageTag("tr-TR"),
+                    "%.2f",
+                    workoutDistanceMeters / 1000.0,
+                )
+                val secs = if (autoPauseEnabled) {
+                    movingSecondsNow(System.currentTimeMillis())
+                } else {
+                    elapsedSecondsNow(System.currentTimeMillis())
+                }
+                "$km km · ${formatClock(secs)} · ${numberFormat.format(workoutSteps)} adım"
+            }
+            else -> "Bugün ${numberFormat.format(todayStepsForNotification)} adım sayıldı"
+        }
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_stat_ruta)
+            .setContentTitle(title)
+            .setContentText(text)
             .setOngoing(true)
             .setSilent(true)
-            .build()
+        if (workoutActive) {
+            val pauseIntent = PendingIntent.getService(
+                this,
+                3002,
+                Intent(this, StepService::class.java).setAction(
+                    if (paused) ACTION_RESUME_WORKOUT else ACTION_PAUSE_WORKOUT,
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (paused) "Devam et" else "Duraklat",
+                pauseIntent,
+            )
+            val finishIntent = PendingIntent.getService(
+                this,
+                3003,
+                Intent(this, StepService::class.java).setAction(ACTION_STOP_WORKOUT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Bitir",
+                finishIntent,
+            )
+        }
+        return builder.build()
     }
 
     private fun startForegroundCompat(workoutActive: Boolean, paused: Boolean = false) {
