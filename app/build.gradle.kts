@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
+    // No kotlin-android plugin: AGP 9.5 has built-in Kotlin support.
+    // KGP version is pinned via buildscript classpath in the root file.
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -39,9 +40,8 @@ android {
     }
 }
 
-kotlin {
-    jvmToolchain(21)
-}
+// TODO(build): express the Kotlin JVM target through AGP 9 built-in Kotlin
+// DSL once confirmed in this project; compileOptions above already target 21.
 
 dependencies {
     implementation(libs.androidx.core.ktx)
