@@ -8,7 +8,8 @@ class DistanceUnitsTest {
 
     @Test
     fun estimatedMeters_usesStride() {
-        assertEquals(6224.4, DistanceUnits.estimatedMeters(8412L, 0.74f), 0.001)
+        // 8412 steps * 0.74 m = 6224.88 m (float stride is inexact; delta covers it).
+        assertEquals(6224.88, DistanceUnits.estimatedMeters(8412L, 0.74f), 0.001)
     }
 
     @Test
