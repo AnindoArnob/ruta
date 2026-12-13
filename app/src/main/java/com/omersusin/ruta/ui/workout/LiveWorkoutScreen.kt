@@ -310,6 +310,25 @@ fun LiveWorkoutContent(
             }
         }
 
+        // Marker tools float on the map under the top row (secondary
+        // controls off the panel, so pause/finish own the panel row).
+        if (showMarkerControls) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 20.dp, top = 66.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                RutaCircleButton(onClick = onMarkerClick, size = 52.dp) {
+                    PinGlyph(color = RutaInk)
+                }
+                RutaCircleButton(onClick = onCameraClick, size = 52.dp) {
+                    CameraGlyph(color = RutaInk)
+                }
+            }
+        }
+
         // Floating stats panel: hero distance, quiet supporting stats.
         Box(
             modifier = Modifier
@@ -474,58 +493,52 @@ fun LiveWorkoutContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (showMarkerControls) {
-                        CircleOutlineGlyphButton(onClick = onMarkerClick) { color ->
-                            PinGlyph(color = color)
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        CircleOutlineGlyphButton(onClick = onCameraClick) { color ->
-                            CameraGlyph(color = color)
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
-                    // Pause/resume: coral circle (mockup signature).
+                    // Pause/resume: one coral pill (glyph + label together).
+                    // The old circle + free-floating label squeezed Bitir
+                    // into wrapping (two weight() spacers competing).
                     Surface(
                         modifier = Modifier
-                            .size(64.dp)
+                            .height(64.dp)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onPauseResumeClick()
                             },
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(50.dp),
                         color = RutaCoral,
                         shadowElevation = 8.dp,
                     ) {
-                        AnimatedContent(
-                            targetState = state.isPaused,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "pausePlayIcon",
-                        ) { paused ->
-                            if (paused) {
-                                PlayGlyph(
-                                    modifier = Modifier.padding(22.dp),
-                                    color = Color.White,
-                                )
-                            } else {
-                                PauseGlyph(
-                                    modifier = Modifier.padding(22.dp),
-                                    color = Color.White,
-                                )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                AnimatedContent(
+                                    targetState = state.isPaused,
+                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                    label = "pausePlayIcon",
+                                ) { paused ->
+                                    if (paused) {
+                                        PlayGlyph(color = Color.White, iconSize = 28.dp)
+                                    } else {
+                                        PauseGlyph(color = Color.White, iconSize = 28.dp)
+                                    }
+                                }
                             }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (state.isPaused) "Devam et" else "Duraklat",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = if (state.isPaused) "Devam et" else "Duraklat",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaInk,
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
+                            .height(64.dp)
                             .clickable(onClick = onFinishClick),
                         shape = RoundedCornerShape(50.dp),
                         color = Color.Transparent,
@@ -538,9 +551,10 @@ fun LiveWorkoutContent(
                         ) {
                             Text(
                                 text = "Bitir",
-                                fontSize = 15.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RutaInk,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -666,8 +680,12 @@ private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PauseGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(20.dp)) {
+private fun PauseGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
+) {
+    Canvas(modifier = modifier.size(iconSize)) {
         val s = size.width / 24f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         val bar = Path().apply {
@@ -687,8 +705,12 @@ private fun PauseGlyph(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PlayGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(20.dp)) {
+private fun PlayGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
+) {
+    Canvas(modifier = modifier.size(iconSize)) {
         val s = size.width / 24f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         val triangle = Path().apply {
@@ -698,33 +720,6 @@ private fun PlayGlyph(color: Color, modifier: Modifier = Modifier) {
             close()
         }
         drawPath(triangle, color = color)
-    }
-}
-
-@Composable
-private fun CircleOutlineGlyphButton(
-    onClick: () -> Unit,
-    glyph: @Composable (Color) -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    Surface(
-        modifier = Modifier
-            .size(52.dp)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .border(1.dp, RutaHairline, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            glyph(RutaInk)
-        }
     }
 }
 

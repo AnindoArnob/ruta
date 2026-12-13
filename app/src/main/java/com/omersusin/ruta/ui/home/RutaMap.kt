@@ -49,7 +49,9 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-private const val LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+// Positron (muted Carto light) instead of Liberty: pale roads, quiet labels,
+// so the coral route is the only saturated thing on screen (design D rule).
+private const val LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val NOW_SOURCE = "ruta-now"
 private const val NOW_HALO_LAYER = "ruta-now-halo"
 private const val NOW_LAYER = "ruta-now-dot"
