@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Ruta backs up manually via the user's own Telegram bot (see DESIGN.md);
+         Android cloud backup stays off so nothing copies to cloud results by accident. -->
+    <cloud-backup>
+    </cloud-backup>
+    <device-transfer>
+        <!-- Device-to-device transfer copies app data by default. -->
+    </device-transfer>
+</data-extraction-rules>

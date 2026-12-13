@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,11 +43,38 @@ jobs:
           /tmp/gradle-9.9.4/bin/gradle wrapper --gradle-version 9.9.4 --distribution-type bin
           echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
 
+      - name: Decode release keystore (only when secrets are configured)
+        if: env.RELEASE_KEYSTORE_B64 != ''
+        env:
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/ruta-release.p12"
+          {
+            echo "storeFile=$GITHUB_WORKSPACE/ruta-release.p12"
+            echo "storePassword=$RELEASE_STORE_PASSWORD"
+            echo "keyAlias=$RELEASE_KEY_ALIAS"
+            echo "keyPassword=$RELEASE_KEY_PASSWORD"
+          } > keystore.properties
+
       - name: Build and test
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ruta-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruta-release-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruta-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
