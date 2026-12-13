@@ -104,8 +104,9 @@ object StreakCalculator {
                 }
                 streak > 0 && frozenWeeks.count { it == Math.floorDiv(day, 7L) } < freezesPerWeek &&
                     Math.floorDiv(day, 7L) !in frozenWeeks -> {
+                    // Freeze bridges the gap: streak continues but the
+                    // frozen day itself does not increment the count.
                     frozenWeeks += Math.floorDiv(day, 7L)
-                    streak++
                     day -= 1
                 }
                 else -> break

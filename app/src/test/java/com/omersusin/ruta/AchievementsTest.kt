@@ -77,15 +77,16 @@ class AchievementsTest {
 
     @Test
     fun freezeDayKeepsStreakAliveOncePerWeek() {
-        // Today 21,20,19 goal; 18 missed (freeze, week block 2); 17 goal;
-        // 16 missed (same block, no freeze left) -> streak stops at 5.
+        // Today 21,20,19 goal; 18 missed (freeze bridges it, no count);
+        // 17 goal; 16 missed (same week block, no freeze left) -> stops.
+        // Streak = goal days only: 21,20,19,17 = 4.
         val steps = mapOf(
             21L to 12_000L,
             20L to 11_000L,
             19L to 10_500L,
             17L to 12_000L,
         )
-        assertEquals(5, StreakCalculator.currentStreak(steps, todayEpochDay = 21L, goalSteps = 10_000))
+        assertEquals(4, StreakCalculator.currentStreak(steps, todayEpochDay = 21L, goalSteps = 10_000))
     }
 
     @Test
