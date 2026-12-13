@@ -1,0 +1,325 @@
+package com.omersusin.ruta.ui.settings
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.omersusin.ruta.data.RutaSettings
+import com.omersusin.ruta.ui.theme.RutaCoral
+import com.omersusin.ruta.ui.theme.RutaHairline
+import com.omersusin.ruta.ui.theme.RutaInk
+import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.ui.theme.RutaTheme
+import java.text.NumberFormat
+import java.util.Locale
+
+/**
+ * Settings (v1): daily goal, distance unit, stride length, tracking pause.
+ * Every change writes straight to DataStore via the callbacks.
+ */
+@Composable
+fun SettingsContent(
+    settings: RutaSettings,
+    onBackClick: () -> Unit,
+    onGoalChange: (Int) -> Unit,
+    onUseKmChange: (Boolean) -> Unit,
+    onStrideChange: (Float) -> Unit,
+    onTrackingChange: (Boolean) -> Unit,
+) {
+    val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF7F6F2))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 36.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clickable(onClick = onBackClick),
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 2.dp,
+            ) {
+                BackChevronIcon(modifier = Modifier.padding(11.dp), color = RutaInk)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Ayarlar",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = RutaInk,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Daily goal stepper.
+        SettingsCard {
+            Text("Günlük hedef", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Ana ekrandaki ilerleme halkası ve kalan adım bu hedefe göredir.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                StepperButton(sign = -1) {
+                    onGoalChange((settings.goalSteps - 1000).coerceAtLeast(1000))
+                }
+                Text(
+                    text = "${numberFormat.format(settings.goalSteps.toLong())} adım",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = RutaInk,
+                )
+                StepperButton(sign = 1) {
+                    onGoalChange((settings.goalSteps + 1000).coerceAtMost(30000))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Distance unit.
+        SettingsCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Birim", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Mesafe tahminleri bu birimle gösterilir.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                }
+                UnitChip(label = "km", selected = settings.useKm) { onUseKmChange(true) }
+                Spacer(modifier = Modifier.width(8.dp))
+                UnitChip(label = "mi", selected = !settings.useKm) { onUseKmChange(false) }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Stride length.
+        SettingsCard {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text("Adım boyu", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = String.format(Locale("tr", "TR"), "%.2f m", settings.strideMeters),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RutaInk,
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Mesafe = adım × adım boyu. Ortalama yetişkin adımı ≈ 0,74 m.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Slider(
+                value = settings.strideMeters,
+                onValueChange = onStrideChange,
+                valueRange = 0.50f..1.10f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = RutaCoral,
+                    inactiveTrackColor = Color(0xFFE7E7E0),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Tracking pause.
+        SettingsCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Adım takibi",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Kapalıyken arka planda adım sayılmaz ve telefon açılışında takip başlamaz.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                }
+                Switch(
+                    checked = settings.trackingEnabled,
+                    onCheckedChange = onTrackingChange,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = RutaCoral,
+                        checkedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(0xFFE7E7E0),
+                        uncheckedThumbColor = Color.White,
+                        uncheckedBorderColor = RutaHairline,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White,
+        shadowElevation = 1.dp,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(sign: Int, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .size(40.dp)
+            .border(1.dp, RutaHairline, CircleShape)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = Color.White,
+    ) {
+        Canvas(modifier = Modifier.padding(12.dp)) {
+            val w = size.width
+            val h = size.height
+            drawLine(
+                color = RutaInk,
+                start = Offset(w * 0.15f, h / 2f),
+                end = Offset(w * 0.85f, h / 2f),
+                strokeWidth = 2.2f,
+                cap = StrokeCap.Round,
+            )
+            if (sign > 0) {
+                drawLine(
+                    color = RutaInk,
+                    start = Offset(w / 2f, h * 0.15f),
+                    end = Offset(w / 2f, h * 0.85f),
+                    strokeWidth = 2.2f,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnitChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .width(52.dp)
+            .height(36.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(50.dp),
+        color = if (selected) RutaInk else Color.White,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(50.dp))
+                    .border(
+                        1.dp,
+                        if (selected) RutaInk else RutaHairline,
+                        RoundedCornerShape(50.dp),
+                    ),
+            )
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) Color.White else RutaInk,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        fun o(x: Float, y: Float) = Offset(x * s, y * s)
+        val chevron = Path().apply {
+            moveTo(o(14f, 5f).x, o(14f, 5f).y)
+            lineTo(o(7f, 12f).x, o(7f, 12f).y)
+            lineTo(o(14f, 19f).x, o(14f, 19f).y)
+        }
+        drawPath(
+            chevron,
+            color = color,
+            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsContentPreview() {
+    RutaTheme {
+        SettingsContent(
+            settings = RutaSettings(),
+            onBackClick = {},
+            onGoalChange = {},
+            onUseKmChange = {},
+            onStrideChange = {},
+            onTrackingChange = {},
+        )
+    }
+}

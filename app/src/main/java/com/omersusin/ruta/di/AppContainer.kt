@@ -2,6 +2,7 @@ package com.omersusin.ruta.di
 
 import android.content.Context
 import androidx.room.Room
+import com.omersusin.ruta.data.SettingsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RutaDatabase
@@ -27,5 +28,9 @@ class AppContainer(context: Context) {
 
     val workoutRepository: WorkoutRepository by lazy {
         WorkoutRepository(database.workoutDao())
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepository(appContext)
     }
 }

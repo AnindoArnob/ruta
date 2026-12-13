@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Live workout snapshot shared with the UI (same process). */
@@ -136,6 +137,17 @@ class StepService : Service(), SensorEventListener {
             return
         }
         sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
+        // Tracking pause (Settings): if the user turned counting off, this
+        // service (e.g. started from BOOT_COMPLETED) stops itself. A workout
+        // in progress is never interrupted by the gate.
+        scope.launch {
+            val enabled = (application as RutaApp).container.settingsRepository
+                .settings.first().trackingEnabled
+            if (!enabled && recordingWorkoutId == null) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -144,6 +156,10 @@ class StepService : Service(), SensorEventListener {
             ACTION_PAUSE_WORKOUT -> pauseWorkoutRecording()
             ACTION_RESUME_WORKOUT -> resumeWorkoutRecording()
             ACTION_STOP_WORKOUT -> stopWorkoutRecording()
+            ACTION_STOP_SERVICE -> {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
         // START_STICKY: OEM battery savers may kill us; come back if recreated.
         return START_STICKY
@@ -313,6 +329,7 @@ class StepService : Service(), SensorEventListener {
         const val ACTION_PAUSE_WORKOUT = "com.omersusin.ruta.action.PAUSE_WORKOUT"
         const val ACTION_RESUME_WORKOUT = "com.omersusin.ruta.action.RESUME_WORKOUT"
         const val ACTION_STOP_WORKOUT = "com.omersusin.ruta.action.STOP_WORKOUT"
+        const val ACTION_STOP_SERVICE = "com.omersusin.ruta.action.STOP_SERVICE"
         private const val EXTRA_WORKOUT_ID = "workoutId"
         private const val EXTRA_STARTED_AT = "startedAtMillis"
 
@@ -352,6 +369,13 @@ class StepService : Service(), SensorEventListener {
         fun stopWorkout(context: Context) {
             context.startService(
                 Intent(context, StepService::class.java).setAction(ACTION_STOP_WORKOUT),
+            )
+        }
+
+        /** Stops daily counting entirely (Settings tracking pause). */
+        fun stopCounting(context: Context) {
+            context.startService(
+                Intent(context, StepService::class.java).setAction(ACTION_STOP_SERVICE),
             )
         }
     }

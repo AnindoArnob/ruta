@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.maplibre.android)
+    implementation(libs.androidx.datastore.preferences)
     // Nav/settings icons are hand-drawn Canvas glyphs in DHomeScreen.kt
     // (material-icons-core lacks History/Map/Tune); no icons-library dep.
 

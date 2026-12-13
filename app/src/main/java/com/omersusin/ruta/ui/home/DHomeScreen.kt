@@ -35,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.StepProgress
+import com.omersusin.ruta.data.DistanceUnits
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
@@ -73,13 +74,18 @@ fun DHomeContent(
     goalSteps: Int = 10_000,
     routePoints: List<LatLng> = emptyList(),
     startPillText: String = "Yürüyüşe başla",
+    useKm: Boolean = true,
+    strideMeters: Float = 0.74f,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale("tr", "TR"))
     val fraction = StepProgress.fraction(stepsToday.toInt(), goalSteps)
     val remaining = (goalSteps - stepsToday).coerceAtLeast(0L)
-    // TODO(distance): replace the 0,74 m stride estimate with profile-based
-    // stride once height/stride settings exist.
-    val estimatedKm = stepsToday * 0.74 / 1000.0
+    val estimatedMeters = DistanceUnits.estimatedMeters(stepsToday, strideMeters)
+    val distanceText = if (useKm) {
+        "${String.format(Locale("tr", "TR"), "%.1f", DistanceUnits.metersToKm(estimatedMeters))} km"
+    } else {
+        "${String.format(Locale("tr", "TR"), "%.1f", DistanceUnits.metersToMiles(estimatedMeters))} mi"
+    }
     val dateText = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale("tr", "TR"))
         .format(LocalDate.now())
 
@@ -245,7 +251,7 @@ fun DHomeContent(
                 Text(
                     // TODO(stats): duration and kcal join this line once the
                     // service stores active time; distance stays an estimate.
-                    text = "≈ ${String.format(Locale("tr", "TR"), "%.1f", estimatedKm)} km tahminî mesafe",
+                    text = "≈ $distanceText tahminî mesafe",
                     fontSize = 12.sp,
                     color = Color(0xFF3A4149),
                 )

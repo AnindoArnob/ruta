@@ -8,7 +8,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,11 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.data.GeoMath
+import com.omersusin.ruta.data.RutaSettings
+import com.omersusin.ruta.data.SettingsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.ui.home.DHomeContent
+import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.time.LocalDate
@@ -44,13 +46,17 @@ class MainActivity : ComponentActivity() {
         val container = (application as RutaApp).container
         setContent {
             RutaTheme {
-                RutaRoot(container.stepRepository, container.workoutRepository)
+                RutaRoot(
+                    container.stepRepository,
+                    container.workoutRepository,
+                    container.settingsRepository,
+                )
             }
         }
     }
 }
 
-private enum class RutaScreen { HOME, LIVE }
+private enum class RutaScreen { HOME, LIVE, SETTINGS }
 
 /**
  * Wiring layer: runtime permissions, step service start, Room flows,
@@ -63,7 +69,11 @@ private enum class RutaScreen { HOME, LIVE }
  * own stricter filtering.
  */
 @Composable
-private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutRepository) {
+private fun RutaRoot(
+    stepRepository: StepRepository,
+    workoutRepository: WorkoutRepository,
+    settingsRepository: SettingsRepository,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
@@ -76,10 +86,14 @@ private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutR
         )
     }
 
+    val settings by remember(settingsRepository) {
+        settingsRepository.settings
+    }.collectAsState(initial = RutaSettings())
+
     val activityPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) StepService.start(context)
+        if (granted && settings.trackingEnabled) StepService.start(context)
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -88,14 +102,26 @@ private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutR
         ActivityResultContracts.RequestPermission(),
     ) { granted -> hasLocationPermission = granted }
 
+    // Tracking pause: service follows the setting (also enforced inside the
+    // service itself for boot starts). Permission prompts happen once below.
+    LaunchedEffect(settings.trackingEnabled) {
+        val activityGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACTIVITY_RECOGNITION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (settings.trackingEnabled) {
+            if (activityGranted) StepService.start(context)
+        } else {
+            StepService.stopCounting(context)
+        }
+    }
+
     LaunchedEffect(Unit) {
         val activityGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACTIVITY_RECOGNITION,
         ) == PackageManager.PERMISSION_GRANTED
-        if (activityGranted) {
-            StepService.start(context)
-        } else {
+        if (!activityGranted) {
             activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -208,7 +234,7 @@ private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutR
         }
     }
 
-    BackHandler(enabled = screen == RutaScreen.LIVE) {
+    BackHandler(enabled = screen != RutaScreen.HOME) {
         // Leaving the live screen does not stop recording; the service
         // keeps the workout alive and the home pill offers to return.
         screen = RutaScreen.HOME
@@ -223,10 +249,10 @@ private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutR
             nowPoint = nowPoint,
             routePoints = latestRoutePoints,
             startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
-            // TODO(nav): real destinations replace these toasts as screens land.
-            onSettingsClick = {
-                Toast.makeText(context, "Ayarlar yakında", Toast.LENGTH_SHORT).show()
-            },
+            goalSteps = settings.goalSteps,
+            useKm = settings.useKm,
+            strideMeters = settings.strideMeters,
+            onSettingsClick = { screen = RutaScreen.SETTINGS },
             onStartWalkClick = {
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
@@ -250,6 +276,19 @@ private fun RutaRoot(stepRepository: StepRepository, workoutRepository: WorkoutR
             },
             onFinishClick = { finishWorkout() },
             onBackClick = { screen = RutaScreen.HOME },
+        )
+
+        RutaScreen.SETTINGS -> SettingsContent(
+            settings = settings,
+            onBackClick = { screen = RutaScreen.HOME },
+            onGoalChange = { goal -> scope.launch { settingsRepository.setGoalSteps(goal) } },
+            onUseKmChange = { useKm -> scope.launch { settingsRepository.setUseKm(useKm) } },
+            onStrideChange = { stride ->
+                scope.launch { settingsRepository.setStrideMeters(stride) }
+            },
+            onTrackingChange = { enabled ->
+                scope.launch { settingsRepository.setTrackingEnabled(enabled) }
+            },
         )
     }
 }
