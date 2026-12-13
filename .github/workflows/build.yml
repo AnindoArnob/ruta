@@ -17,11 +17,22 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Manual SDK install: setup-android@v3 tries the removed legacy
+      # "tools" package against cmdline-tools 16 and fails (CI attempt 1).
+      - name: Download Android cmdline tools
+        run: |
+          mkdir -p "$HOME/android-sdk/cmdline-tools/latest"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+          mv /tmp/cmdline-extract/cmdline-tools/* "$HOME/android-sdk/cmdline-tools/latest/"
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$HOME/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> "$GITHUB_ENV"
 
       - name: Install SDK 37 packages
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
 
       - name: Generate Gradle wrapper (pinned 9.9.4)
         run: |
