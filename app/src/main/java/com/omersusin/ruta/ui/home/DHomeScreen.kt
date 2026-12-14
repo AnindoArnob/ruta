@@ -16,19 +16,25 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -170,7 +176,7 @@ fun DHomeContent(
         weatherC = fetchTemperatureC(lat, lon) ?: weatherC
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         RutaMap(
             nowPoint = nowPoint,
             routePoints = routePoints,
@@ -351,228 +357,253 @@ fun DHomeContent(
             }
         }
 
-        // Intent-mode chips above the start pill (P4b): walk / dog /
-        // indoor / wheelchair relabel metrics instead of guilting steps.
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 558.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                "walk" to "Yürüyüş",
-                "dog" to "Köpek",
-                "indoor" to "İç mekân",
-                "wheelchair" to "Tekerlekli",
-            ).forEach { (mode, label) ->
-                val selected = mode == selectedWalkMode
-                Surface(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onWalkModeSelected(mode)
-                        },
-                    shape = RoundedCornerShape(50.dp),
-                    color = if (selected) RutaInk else RutaFrost,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(1.dp, RutaHairline),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color.White else RutaInk,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 13.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Start-walk pill floats on the map, above the sheet (bottom-right).
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 486.dp)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onStartWalkClick()
-                },
-            shape = RoundedCornerShape(50.dp),
-            color = RutaInk,
-            shadowElevation = 8.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isRecording) {
-                    val pulseAlpha by rememberInfiniteTransition(label = "recordingPulse")
-                        .animateFloat(
-                            initialValue = 0.35f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-                            label = "recordingPulseAlpha",
-                        )
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(RutaCoral.copy(alpha = pulseAlpha)),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                PlayIcon(modifier = Modifier.size(20.dp), color = RutaCoral)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = startPillText,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-
-        // Bottom sheet.
-        Box(
+        // Bottom stack (Pass 2): one bottom-anchored column whose height is
+        // a fraction of the real window. Mode chips, start pill, sheet, and
+        // the pinned nav all live in this flow, so no fixed dp offset from
+        // the screen bottom can desync them at any font scale, navigation
+        // mode, or window height (device findings DT-01, DT-02, DT-03).
+        val bottomStackFraction = if (maxHeight < 500.dp) 0.88f else 0.64f
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(470.dp)
-                .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
-                .background(RutaSheet),
+                .fillMaxHeight(bottomStackFraction),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 10.dp)
-                        .size(width = 40.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(Color(0xFFDDDDD6)),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Eyebrow("Bugünkü adım")
-                    Spacer(modifier = Modifier.weight(1f))
-                    Eyebrow("Hedef ${numberFormat.format(goalSteps.toLong())}")
-                }
-                Spacer(modifier = Modifier.height(2.dp))
+            // Intent-mode chips (P4b): walk / dog / indoor / wheelchair.
+            // Scrollable row so large font scales overflow inside the row
+            // instead of pushing chips off screen. Minimum 48dp targets.
+            Box(modifier = Modifier.fillMaxWidth().padding(end = 20.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    AnimatedCountText(
-                        value = stepsToday,
-                        format = { numberFormat.format(it) },
-                        style = MaterialTheme.typography.displayLarge,
-                        color = RutaInk,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "adım",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = RutaMuted,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${numberFormat.format(remaining)} kaldı",
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = RutaInk,
-                        )
-                        Text(
-                            text = "hedefin %${(fraction * 100).toInt()}'ü",
-                            fontSize = 12.sp,
-                            color = RutaMuted,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(ProgressTrack),
+                        .align(Alignment.CenterEnd)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedFraction)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(RutaCoral, RutaCoralDeep),
-                                ),
-                            ),
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "≈ ", fontSize = 13.sp, color = RutaMuted)
-                    Text(
-                        text = distanceText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaInk,
-                    )
-                    Text(text = " tahminî mesafe", fontSize = 13.sp, color = RutaMuted)
-                }
-                if (sundayLetter != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.Top) {
-                        Box(
+                    listOf(
+                        "walk" to "Yürüyüş",
+                        "dog" to "Köpek",
+                        "indoor" to "İç mekân",
+                        "wheelchair" to "Tekerlekli",
+                    ).forEach { (mode, label) ->
+                        val selected = mode == selectedWalkMode
+                        Surface(
                             modifier = Modifier
-                                .width(3.dp)
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(50.dp))
-                                .background(RutaCoral),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Eyebrow("Pazar mektubu")
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = sundayLetter,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = Color(0xFF3A4149),
-                                maxLines = 2,
-                            )
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onWalkModeSelected(mode)
+                                },
+                            shape = RoundedCornerShape(50.dp),
+                            color = if (selected) RutaInk else RutaFrost,
+                            shadowElevation = 3.dp,
+                            border = BorderStroke(1.dp, RutaHairline),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else RutaInk,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = RutaHairline)
-                Spacer(modifier = Modifier.height(10.dp))
-                Eyebrow("Bu hafta")
-                Spacer(modifier = Modifier.height(8.dp))
-                WeekDots(
-                    weekSteps = weekSteps,
-                    mondayEpochDay = mondayEpochDay,
-                    todayEpochDay = todayEpochDay,
-                    goalSteps = goalSteps,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                HorizontalDivider(color = RutaHairline)
-                BottomNav(
-                    onStatsClick = onStatsClick,
-                    onHistoryClick = onHistoryClick,
-                    onMapClick = onMapClick,
-                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Start-walk pill, end aligned in the flow above the sheet.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 20.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onStartWalkClick()
+                        },
+                    shape = RoundedCornerShape(50.dp),
+                    color = RutaInk,
+                    shadowElevation = 8.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isRecording) {
+                            val pulseAlpha by rememberInfiniteTransition(label = "recordingPulse")
+                                .animateFloat(
+                                    initialValue = 0.35f,
+                                    targetValue = 1f,
+                                    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                                    label = "recordingPulseAlpha",
+                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(RutaCoral.copy(alpha = pulseAlpha)),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        PlayIcon(modifier = Modifier.size(20.dp), color = RutaCoral)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = startPillText,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Bottom sheet: fills the remaining stack height. Its content
+            // scrolls inside; BottomNav is pinned below the scroll region
+            // inside the same column and can never be pushed off the sheet.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                    .background(RutaSheet),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 10.dp)
+                            .size(width = 40.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(Color(0xFFDDDDD6)),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Eyebrow("Bugünkü adım")
+                            Spacer(modifier = Modifier.weight(1f))
+                            Eyebrow("Hedef ${numberFormat.format(goalSteps.toLong())}")
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            AnimatedCountText(
+                                value = stepsToday,
+                                format = { numberFormat.format(it) },
+                                style = MaterialTheme.typography.displayLarge,
+                                color = RutaInk,
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "adım",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = RutaMuted,
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = "${numberFormat.format(remaining)} kaldı",
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaInk,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(ProgressTrack),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedFraction)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(RutaCoral, RutaCoralDeep),
+                                        ),
+                                    ),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = "≈ ", fontSize = 13.sp, color = RutaMuted)
+                            Text(
+                                text = distanceText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaInk,
+                            )
+                            Text(text = " tahminî mesafe", fontSize = 13.sp, color = RutaMuted)
+                        }
+                        if (sundayLetter != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            // Tappable: the letter is a teaser into Stats insights.
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.clickable(onClick = onStatsClick),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(50.dp))
+                                        .background(RutaCoral),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Eyebrow("Pazar mektubu")
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = sundayLetter,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        color = Color(0xFF3A4149),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = RutaHairline)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Eyebrow("Bu hafta")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        WeekDots(
+                            weekSteps = weekSteps,
+                            mondayEpochDay = mondayEpochDay,
+                            todayEpochDay = todayEpochDay,
+                            goalSteps = goalSteps,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    HorizontalDivider(color = RutaHairline)
+                    BottomNav(
+                        onStatsClick = onStatsClick,
+                        onHistoryClick = onHistoryClick,
+                        onMapClick = onMapClick,
+                    )
+                }
             }
         }
     }
@@ -585,7 +616,8 @@ private fun WeekDots(
     todayEpochDay: Long,
     goalSteps: Int,
 ) {
-    val letters = listOf("P", "S", "Ç", "P", "C", "C", "P")
+    // Three-letter codes: single letters collided (two P days, two C days).
+    val letters = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
     Row(modifier = Modifier.fillMaxWidth()) {
         letters.forEachIndexed { index, letter ->
             val epochDay = mondayEpochDay + index
@@ -598,6 +630,8 @@ private fun WeekDots(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // Today is the filled coral dot with no number inside:
+                // progress already has one bar and one remaining count.
                 Box(
                     modifier = Modifier
                         .size(if (isToday) 38.dp else 32.dp)
@@ -606,23 +640,14 @@ private fun WeekDots(
                             if (isToday) RutaCoral
                             else RutaInk.copy(alpha = 0.14f + 0.52f * dayFraction),
                         ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isToday) {
-                        Text(
-                            text = "${(dayFraction * 100).toInt()}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                    }
-                }
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = letter,
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (isToday) RutaCoral else RutaMuted,
+                    maxLines = 1,
                 )
             }
         }
@@ -637,11 +662,15 @@ private fun BottomNav(
     onHistoryClick: () -> Unit,
     onMapClick: () -> Unit = {},
 ) {
+    // Grows with font scale instead of clipping labels: minimum height,
+    // and each label uses a theme style whose lineHeight matches its
+    // font size (the old fixed 82dp row squeezed a 24sp inherited
+    // lineHeight into 66dp, clipping labels at every scale, DT-01).
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(82.dp)
-            .padding(vertical = 8.dp),
+            .heightIn(min = 72.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {}, modifier = Modifier.weight(1f))
@@ -683,7 +712,7 @@ private fun NavItem(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
