@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.StepProgress
 import com.omersusin.ruta.data.Achievements
+import com.omersusin.ruta.data.Journeys
+import com.omersusin.ruta.data.MonthlyChallenge
 import com.omersusin.ruta.data.StatsSnapshot
 import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.RutaCoral
@@ -91,6 +93,7 @@ fun StatsContent(
     prevMonthSteps: Map<Long, Long> = emptyMap(),
     yearSteps: Map<Long, Long> = emptyMap(),
     manualDays: Set<Long> = emptySet(),
+    monthlyWalkInputs: List<MonthlyChallenge.WalkInput> = emptyList(),
     onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
     insights: List<com.omersusin.ruta.data.Insight> = emptyList(),
     onShareMonthClick: () -> Unit = {},
@@ -659,7 +662,7 @@ fun StatsContent(
                 )
                 RecordRow(
                     "Seri (dondurma haklı)",
-                    "${snapshot?.streakDays ?: 0} gün",
+                    "${snapshot?.streakDays ?: 0} gün · en iyi ${snapshot?.bestStreakDays ?: 0} gün · ${snapshot?.earnedFreezes ?: 0} dondurma",
                     last = true,
                 )
             }
@@ -674,6 +677,135 @@ fun StatsContent(
             )
         }
 
+        // Virtual journeys + monthly challenge (Extras pass). Progress
+        // uses finished GPS walk distance only, so it agrees with the
+        // "Yürüyüş toplamı" record above and never mixes in the stride
+        // estimate. Monthly attribution is by walk start month.
+        val journeyProgresses = remember(snapshot?.totalWorkoutsDistanceKm) {
+            Journeys.progressAllFromKm(snapshot?.totalWorkoutsDistanceKm ?: 0.0)
+        }
+        val activeJourney = journeyProgresses.firstOrNull { !it.completed }
+            ?: journeyProgresses.lastOrNull()
+        val monthlyProgress = remember(monthlyWalkInputs, month) {
+            MonthlyChallenge.progressForMonth(month, monthlyWalkInputs)
+        }
+        if (activeJourney != null) {
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                "Yolculuklar",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = RutaInk,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = activeJourney.journey.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                        )
+                        Text(
+                            text = "%${(activeJourney.fraction * 100).toInt()}",
+                            fontSize = 13.sp,
+                            color = RutaMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(RutaHairline),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(activeJourney.fraction)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(RutaCoral),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = when {
+                            activeJourney.completed ->
+                                "Tamamlandı. Güzel yolculuk oldu."
+                            activeJourney.coveredKm <= 0.0 ->
+                                "İlk GPS yürüyüşünle başlar; mesafe yürüyüşlerinden sayılır."
+                            activeJourney.nextMilestone != null ->
+                                "Sıradaki durak: ${activeJourney.nextMilestone.name} · " +
+                                    "${fmtDistanceKm(activeJourney.nextMilestoneKmRemaining ?: 0.0)} kaldı"
+                            else -> ""
+                        },
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = RutaHairline)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "$monthTitle meydan okuması",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                        )
+                        Text(
+                            text = "${fmtDistanceKm(monthlyProgress.coveredKm)} / " +
+                                fmtDistanceKm(monthlyProgress.targetKm),
+                            fontSize = 13.sp,
+                            color = RutaMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50.dp))
+                            .background(RutaHairline),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(monthlyProgress.fraction)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(RutaCoral),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (monthlyProgress.completed) {
+                            "Bu ayın hedefi tamam."
+                        } else {
+                            "Bitirmek için ${fmtDistanceKm(monthlyProgress.remainingKm)} kaldı."
+                        },
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                }
+            }
+            val doneTitles = journeyProgresses.filter { it.completed }.map { it.journey.title }
+            if (doneTitles.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Tamamlanan yolculuklar: ${doneTitles.joinToString(", ")}",
+                    fontSize = 12.sp,
+                    color = RutaMuted,
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(20.dp))
 
         // Badges shelf.
@@ -685,6 +817,7 @@ fun StatsContent(
             color = RutaInk,
         )
         Spacer(modifier = Modifier.height(12.dp))
+        val badgeProgressById = snapshot?.badgeProgress?.associateBy { it.id } ?: emptyMap()
         Achievements.allBadges.chunked(3).forEach { rowBadges ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 rowBadges.forEach { badge ->
@@ -724,6 +857,31 @@ fun StatsContent(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
+                        // Locked badges show progress toward the next unlock
+                        // (Extras pass; earned set comes from the repository).
+                        val progress = badgeProgressById[badge.id]
+                        if (!isEarned && progress != null && progress.target > 0.0) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 56.dp, height = 4.dp)
+                                    .clip(RoundedCornerShape(50.dp))
+                                    .background(RutaHairline),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progress.fraction)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50.dp))
+                                        .background(RutaCoral),
+                                )
+                            }
+                            Text(
+                                text = "%${(progress.fraction * 100).toInt()}",
+                                fontSize = 9.sp,
+                                color = RutaMuted,
+                            )
+                        }
                     }
                 }
                 repeat(3 - rowBadges.size) { Spacer(modifier = Modifier.weight(1f)) }

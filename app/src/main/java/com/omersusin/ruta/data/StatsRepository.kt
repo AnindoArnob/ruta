@@ -22,6 +22,12 @@ data class StatsSnapshot(
     val photoMarkers: Int,
     val earnedBadgeIds: Set<String>,
     val latestWorkout: WorkoutEntity?,
+    /** Per-badge progress (locked badges show bars in Stats). */
+    val badgeProgress: List<Achievements.AchievementProgress> = emptyList(),
+    /** Best streak ever (drives streak badges and freeze earning). */
+    val bestStreakDays: Int = 0,
+    /** Earned streak freezes (1 per 7 best-streak days, capped at 3). */
+    val earnedFreezes: Int = 0,
 )
 
 class StatsRepository(private val database: RutaDatabase) {
@@ -32,6 +38,7 @@ class StatsRepository(private val database: RutaDatabase) {
     fun observeStats(
         goalSteps: Int,
         restDays: Set<Long> = emptySet(),
+        strideMeters: Float = 0.74f,
     ): Flow<StatsSnapshot> = combine(
         dailyDao.observeAllDays(),
         workoutDao.observeFinishedWorkouts(),
@@ -43,8 +50,9 @@ class StatsRepository(private val database: RutaDatabase) {
         val bestDay = days.maxOfOrNull { it.steps } ?: 0L
         val longestWorkout = workouts.maxByOrNull { it.distanceMeters }
         val today = LocalDate.now().toEpochDay()
+        val stepsByDay = days.associate { it.epochDay to it.steps }
         val streak = StreakCalculator.currentStreak(
-            stepsByDay = days.associate { it.epochDay to it.steps },
+            stepsByDay = stepsByDay,
             todayEpochDay = today,
             goalSteps = goalSteps,
             restDays = restDays,
@@ -64,7 +72,16 @@ class StatsRepository(private val database: RutaDatabase) {
             breakCount = breaks,
             photoMarkerCount = photos,
             hasNightWalk = hasNightWalk,
+            dailyStepsByDay = stepsByDay,
+            goalSteps = goalSteps,
+            strideMeters = strideMeters,
+            walks = workouts.map {
+                Achievements.WalkSummary(it.distanceMeters, it.durationSeconds)
+            },
+            longestWorkoutSeconds = longestWorkout?.durationSeconds ?: 0L,
+            restDays = restDays,
         )
+        val badgeProgress = Achievements.progressFor(inputs)
         StatsSnapshot(
             totalSteps = totalSteps,
             totalWorkoutsDistanceKm = totalKm,
@@ -77,6 +94,9 @@ class StatsRepository(private val database: RutaDatabase) {
             photoMarkers = photos,
             earnedBadgeIds = Achievements.earnedBadges(inputs),
             latestWorkout = workouts.firstOrNull(),
+            badgeProgress = badgeProgress,
+            bestStreakDays = Achievements.bestStreakDays(inputs),
+            earnedFreezes = Achievements.freezesEarned(inputs),
         )
     }
 }

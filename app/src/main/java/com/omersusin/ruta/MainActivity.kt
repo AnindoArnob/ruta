@@ -365,8 +365,8 @@ private fun RutaRoot(
             emptySet()
         }
     }
-    val stats by remember(statsRepository, settings.goalSteps, restDays) {
-        statsRepository.observeStats(settings.goalSteps, restDays)
+    val stats by remember(statsRepository, settings.goalSteps, restDays, settings.strideMeters) {
+        statsRepository.observeStats(settings.goalSteps, restDays, settings.strideMeters)
     }.collectAsState(initial = null)
     val allDays by remember(stepRepository) {
         stepRepository.observeAllDays()
@@ -1237,6 +1237,12 @@ private fun RutaRoot(
             prevMonthSteps = prevMonthSteps,
             yearSteps = yearSteps,
             manualDays = manualDays,
+            monthlyWalkInputs = finishedWorkouts.map {
+                com.omersusin.ruta.data.MonthlyChallenge.WalkInput(
+                    it.startedAtMillis,
+                    it.distanceMeters,
+                )
+            },
             insights = insights,
             onShareMonthClick = { shareMonthCard() },
             aiText = aiText ?: settings.aiCacheText.takeIf { it.isNotBlank() },
@@ -1302,6 +1308,9 @@ private fun RutaRoot(
             },
             onAutoRecordChange = { enabled ->
                 scope.launch { settingsRepository.setAutoRecordEnabled(enabled) }
+            },
+            onAutoRecordDelayChange = { minutes ->
+                scope.launch { settingsRepository.setAutoRecordDelayMinutes(minutes) }
             },
             onShowMarkerControlsChange = { shown ->
                 scope.launch { settingsRepository.setShowMarkerControls(shown) }

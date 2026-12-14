@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +84,7 @@ fun SettingsContent(
     onVoiceCuesChange: (Boolean) -> Unit,
     onSmartDetectChange: (Boolean) -> Unit,
     onAutoRecordChange: (Boolean) -> Unit = {},
+    onAutoRecordDelayChange: (Int) -> Unit = {},
     onShowMarkerControlsChange: (Boolean) -> Unit,
     onCalibrateClick: () -> Unit = {},
     onShowNowPlayingChange: (Boolean) -> Unit,
@@ -443,6 +445,34 @@ fun SettingsContent(
                 checked = settings.autoRecordEnabled,
                 onCheckedChange = onAutoRecordChange,
             )
+            if (settings.autoRecordEnabled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "1 dk", 5 to "5 dk", 10 to "10 dk").forEach { (minutes, label) ->
+                        val selected = settings.autoRecordDelayMinutes == minutes
+                        Surface(
+                            modifier = Modifier.clickable { onAutoRecordDelayChange(minutes) },
+                            shape = RoundedCornerShape(50.dp),
+                            color = if (selected) RutaInk else RutaSheet,
+                            border = BorderStroke(1.dp, RutaHairline),
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else RutaInk,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "Yürüyüş kaç dakika aralıksız sürerse otomatik başlasın?",
+                    fontSize = 11.sp,
+                    color = RutaMuted,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             FeatureSwitchRow(
                 title = "Marker butonları",

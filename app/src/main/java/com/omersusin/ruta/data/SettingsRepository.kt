@@ -42,6 +42,8 @@ data class RutaSettings(
     /** Auto-start recording when smart detection fires (opt-in, off by
      *  default: GPS auto-start costs battery and must be chosen). */
     val autoRecordEnabled: Boolean = false,
+    /** Minutes of sustained cadence before auto-record may fire (1/5/10). */
+    val autoRecordDelayMinutes: Int = 1,
     /** Show manual marker + camera buttons on the live screen. */
     val showMarkerControls: Boolean = true,
     /** True once stride was entered, hand-set, or GPS-calibrated. */
@@ -90,6 +92,7 @@ class SettingsRepository(context: Context) {
                 voiceCuesEnabled = prefs[Keys.VOICE_CUES] ?: false,
                 smartWalkDetectEnabled = prefs[Keys.SMART_DETECT] ?: false,
                 autoRecordEnabled = prefs[Keys.AUTO_RECORD] ?: false,
+                autoRecordDelayMinutes = prefs[Keys.AUTO_RECORD_DELAY] ?: 1,
                 showMarkerControls = prefs[Keys.SHOW_MARKERS] ?: true,
                 strideCalibrated = prefs[Keys.STRIDE_CALIBRATED] ?: false,
                 calibrationBannerDismissed = prefs[Keys.CALIBRATION_DISMISSED] ?: false,
@@ -138,6 +141,11 @@ class SettingsRepository(context: Context) {
 
     suspend fun setAutoRecordEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.AUTO_RECORD] = enabled }
+    }
+
+    suspend fun setAutoRecordDelayMinutes(minutes: Int) {
+        val allowed = if (minutes in listOf(1, 5, 10)) minutes else 1
+        dataStore.edit { it[Keys.AUTO_RECORD_DELAY] = allowed }
     }
 
     suspend fun setShowMarkerControls(shown: Boolean) {
@@ -236,6 +244,7 @@ class SettingsRepository(context: Context) {
         val VOICE_CUES = booleanPreferencesKey("voice_cues_enabled")
         val SMART_DETECT = booleanPreferencesKey("smart_walk_detect_enabled")
         val AUTO_RECORD = booleanPreferencesKey("auto_record_enabled")
+        val AUTO_RECORD_DELAY = intPreferencesKey("auto_record_delay_minutes")
         val SHOW_MARKERS = booleanPreferencesKey("show_marker_controls")
         val STRIDE_CALIBRATED = booleanPreferencesKey("stride_calibrated")
         val CALIBRATION_DISMISSED = booleanPreferencesKey("calibration_banner_dismissed")

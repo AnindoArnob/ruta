@@ -562,6 +562,23 @@ fun DHomeContent(
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
+                        // Goal-crossing encouragement at quartiles (Stride-style
+                        // microcopy, own wording): quiet below 25 percent.
+                        val goalCheer = when {
+                            fraction >= 0.75f -> "Hedefe çok yakınsın. Bitirirsin."
+                            fraction >= 0.50f -> "Yarıyı geçtin. Tempo güzel, devam."
+                            fraction >= 0.25f -> "Isındın. Ritim buldun, devam et."
+                            else -> null
+                        }
+                        if (goalCheer != null) {
+                            Text(
+                                text = goalCheer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaCoralDeep,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "≈ ", fontSize = 13.sp, color = RutaMuted)
                             Text(

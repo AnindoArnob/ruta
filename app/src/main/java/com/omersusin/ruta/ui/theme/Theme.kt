@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 
-// Design D v3 tokens (see DESIGN.md in repo root — read it before UI work).
+// Design D v3 tokens (see DESIGN.md in repo root: read it before UI work).
 // Screens must consume these, never scatter hardcoded colors/sizes.
 val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_regular, FontWeight.Normal),
@@ -40,7 +40,16 @@ val RutaMuted = Color(0xFF6E7680)
 val RutaHairline = Color(0xFFE3DDCE)
 val RutaPaper = Color(0xFFF4F1EA)
 val RutaSheet = Color(0xFFFFFEF9)
-val RutaFrost = Color(0xF2FFFEF9) // sheet colour at ~95% for chips on the map
+
+/**
+ * Translucent sheet fill for chips floating on the map: RutaSheet at
+ * about 95 percent alpha, paired with a hairline border by call sites.
+ * This token is a plain translucent fill only. No backdrop blur is
+ * applied and nothing behind the chip is frosted. Modifier.blur blurs
+ * the composable itself (surface blur), not the content behind it, so
+ * it must not be used to promise a frosted glass backdrop for this fill.
+ */
+val RutaFrost = Color(0xF2FFFEF9)
 
 /** Tokens Material 3 roles don't cover (page paper, pace, chart inks). */
 @Immutable
@@ -55,6 +64,23 @@ data class RutaExtendedColors(
 )
 
 val LocalRutaExtended = staticCompositionLocalOf { RutaExtendedColors() }
+
+/**
+ * Material 3 elevation levels 0 to 5: 0, 1, 3, 6, 8, 12 dp.
+ * Resting UI uses Levels 0 to 3 only. Separation at rest comes from
+ * the tonal surfaceContainer colour roles, shadows are the exception.
+ * Surface tonalElevation and shadowElevation are separate parameters:
+ * tonal elevation tints the surface colour, shadow elevation draws
+ * the shadow. Never substitute one for the other.
+ */
+object RutaElevations {
+    val Level0 = 0.dp
+    val Level1 = 1.dp
+    val Level2 = 3.dp
+    val Level3 = 6.dp
+    val Level4 = 8.dp
+    val Level5 = 12.dp
+}
 
 object RutaThemeTokens {
     val extended: RutaExtendedColors
@@ -170,12 +196,17 @@ private val RutaLightColors = lightColorScheme(
     outlineVariant = Color(0xFFECE6D8),
 )
 
-// Shape by role: crisp chips, soft heroes — never one radius everywhere.
+// Shape by role (DESIGN.md): small is chips at 12dp, medium is cards
+// at 20dp, large is panels at 28dp, extraLarge matches the 32dp sheet
+// token for stock Material 3 sheets and dialogs. Never one radius
+// everywhere. Screens still draw the floating sheet and live panel
+// with explicit shapes, these tokens serve stock components and any
+// surface that asks MaterialTheme.shapes for its role.
 private val RutaShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
 

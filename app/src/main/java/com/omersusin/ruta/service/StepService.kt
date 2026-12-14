@@ -127,6 +127,9 @@ class StepService : Service(), SensorEventListener {
     @Volatile private var voiceCuesEnabled: Boolean = false
     @Volatile private var smartDetectEnabled: Boolean = false
     @Volatile private var autoRecordEnabled: Boolean = false
+    @Volatile private var autoRecordDelayMinutes: Int = 1
+    /** When cadence first crossed the walk threshold in this bout. */
+    private var sustainedWalkSinceMillis: Long = 0L
 
     // Voice cues (TextToSpeech, on-device) and smart-walk detection window.
     private var tts: TextToSpeech? = null
@@ -288,6 +291,7 @@ class StepService : Service(), SensorEventListener {
                 voiceCuesEnabled = s.voiceCuesEnabled
                 smartDetectEnabled = s.smartWalkDetectEnabled
                 autoRecordEnabled = s.autoRecordEnabled
+                autoRecordDelayMinutes = s.autoRecordDelayMinutes
                 if (!s.trackingEnabled && recordingWorkoutId == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -521,7 +525,18 @@ class StepService : Service(), SensorEventListener {
             stepWindow.removeFirst()
         }
         val stepsInWindow = stepWindow.sumOf { it.second }
-        if (stepsInWindow < 100L) return
+        if (stepsInWindow < 100L) {
+            sustainedWalkSinceMillis = 0L
+            return
+        }
+        // Auto-record delay (owner-selected 1/5/10 min): cadence must stay
+        // at walk level continuously before anything fires. The 1-minute
+        // default equals the old immediate behaviour. Notification mode
+        // keeps its own 5-minute cooldown below.
+        if (autoRecordEnabled) {
+            if (sustainedWalkSinceMillis == 0L) sustainedWalkSinceMillis = nowMillis
+            if (nowMillis - sustainedWalkSinceMillis < autoRecordDelayMinutes * 60_000L) return
+        }
         if (nowMillis - lastDetectPromptAtMillis < 5 * 60_000L) return
         val granted = ContextCompat.checkSelfPermission(
             this,
@@ -547,6 +562,7 @@ class StepService : Service(), SensorEventListener {
      * long walks, and pace only feeds calorie estimates.
      */
     private fun autoStartDetectedWorkout() {
+        sustainedWalkSinceMillis = 0L
         scope.launch {
             if (recordingWorkoutId != null) return@launch
             val startedAt = System.currentTimeMillis()
