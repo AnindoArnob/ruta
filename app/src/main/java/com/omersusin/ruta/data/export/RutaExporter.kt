@@ -55,6 +55,32 @@ object RutaExporter {
         return builder.toString()
     }
 
+    /**
+     * KML for Google My Maps / Earth (Google Maps itself imports KML,
+     * not GPX). Coordinates are "longitude,latitude,altitude".
+     */
+    fun workoutKml(workout: WorkoutEntity, points: List<RoutePointEntity>): String {
+        val startDate = Instant.ofEpochMilli(workout.startedAtMillis).toString()
+        val coordinates = points.sortedBy { it.seq }.joinToString(" ") { point ->
+            "${point.longitude},${point.latitude},0"
+        }
+        return """
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+ <Document>
+  <name>Ruta walk $startDate</name>
+  <Placemark>
+   <name>Ruta walk $startDate</name>
+   <LineString>
+    <tessellate>1</tessellate>
+    <coordinates>$coordinates</coordinates>
+   </LineString>
+  </Placemark>
+ </Document>
+</kml>
+""".trimIndent() + "\n"
+    }
+
     fun backupJson(
         days: List<DailyStepsEntity>,
         workouts: List<BackupWorkout>,

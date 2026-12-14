@@ -62,6 +62,15 @@ class RutaExporterTest {
     }
 
     @Test
+    fun kmlUsesLongitudeLatitudeOrder() {
+        val kml = RutaExporter.workoutKml(workout, points)
+        assertTrue(kml.contains("<LineString>"))
+        // KML coordinates are lon,lat,alt — reversed vs GPX attributes.
+        assertTrue(kml.contains("28.9784,41.0082,0"))
+        assertTrue(kml.indexOf("28.9784") < kml.indexOf("28.985"))
+    }
+
+    @Test
     fun backupJsonRoundTripsWithoutPhotoPaths() {
         val day = LocalDate.of(2026, 12, 14).toEpochDay()
         val json = RutaExporter.backupJson(

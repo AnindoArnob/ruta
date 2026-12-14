@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -264,6 +265,68 @@ fun HistoryContent(
     }
 }
 
+/**
+ * Full-screen cumulative map ("Haritan"): every walk drawn on one map.
+ * Reached from the bottom-nav Harita item (and mirrored as a card in
+ * History). Back returns to home via MainActivity's BackHandler.
+ */
+@Composable
+fun CumulativeMapContent(
+    allRouteSegments: List<List<LatLng>>,
+    exploredCells: Int,
+    newCellsThisMonth: Int,
+    cumulativeKm: Double,
+    useKm: Boolean,
+    onBackClick: () -> Unit,
+) {
+    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RutaPaper)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(top = 12.dp, bottom = 20.dp),
+    ) {
+        HistoryHeader(title = "Haritan", onBackClick = onBackClick)
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "${numberFormat.format(exploredCells.toLong())} alan keşfettin" +
+                if (newCellsThisMonth > 0) {
+                    " · bu ay ${numberFormat.format(newCellsThisMonth.toLong())} yeni"
+                } else {
+                    ""
+                } +
+                " · toplam ${fmtDistance(cumulativeKm * 1000.0, useKm)}",
+            fontSize = 13.sp,
+            color = RutaMuted,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        if (allRouteSegments.isEmpty()) {
+            Text(
+                text = "Henüz çizilmiş bir yürüyüş yok. İlk turunu atınca haritan burada dolmaya başlar.",
+                fontSize = 13.sp,
+                color = RutaMuted,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp)),
+            ) {
+                RutaMap(
+                    nowPoint = null,
+                    routeSegments = allRouteSegments,
+                    fitBoundsPoints = allRouteSegments.flatten(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun WorkoutDetailContent(
     workout: WorkoutEntity,
@@ -275,6 +338,7 @@ fun WorkoutDetailContent(
     onNoteSave: (Long, String?) -> Unit,
     onBackClick: () -> Unit,
     onExportGpxClick: () -> Unit = {},
+    onExportKmlClick: () -> Unit = {},
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     var expandedMarkerId by remember { mutableStateOf<Long?>(null) }
@@ -329,6 +393,30 @@ fun WorkoutDetailContent(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                modifier = Modifier
+                    .height(38.dp)
+                    .clickable(onClick = onExportKmlClick),
+                shape = RoundedCornerShape(50.dp),
+                color = Color.Transparent,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(1.2.dp, RutaInk.copy(alpha = 0.4f), RoundedCornerShape(50.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "KML paylaş",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 14.dp),
                     )

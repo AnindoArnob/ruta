@@ -56,6 +56,7 @@ import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.data.db.WorkoutEntity
+import com.omersusin.ruta.ui.history.CumulativeMapContent
 import com.omersusin.ruta.ui.history.HistoryContent
 import com.omersusin.ruta.ui.history.HistoryDayRow
 import com.omersusin.ruta.ui.history.WorkoutDetailContent
@@ -117,7 +118,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS, HISTORY, WORKOUT_DETAIL }
+private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS, HISTORY, WORKOUT_DETAIL, MAP }
 
 /**
  * Wiring layer: runtime permissions, step service start, Room flows,
@@ -554,6 +555,24 @@ private fun RutaRoot(
         }
     }
 
+    fun exportKml() {
+        val workout = detailWorkout ?: return
+        val points = detailRouteEntities
+        if (points.isEmpty()) {
+            Toast.makeText(context, "Bu yürüyüşte rota noktası yok", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val kml = RutaExporter.workoutKml(workout, points)
+                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                val stamp = java.time.LocalDate.now().toString()
+                java.io.File(dir, "ruta-yuruyus-$stamp.kml").apply { writeText(kml) }
+            }
+            shareExportFile(file, "application/vnd.google-earth.kml+xml", "KML paylaş")
+        }
+    }
+
     fun exportGpx() {
         val workout = detailWorkout ?: return
         val points = detailRouteEntities
@@ -761,6 +780,7 @@ private fun RutaRoot(
             onSettingsClick = { screen = RutaScreen.SETTINGS },
             onStatsClick = { screen = RutaScreen.STATS },
             onHistoryClick = { screen = RutaScreen.HISTORY },
+            onMapClick = { screen = RutaScreen.MAP },
             onStartWalkClick = {
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
@@ -805,6 +825,21 @@ private fun RutaRoot(
         }
 
         AnimatedVisibility(
+            visible = screen == RutaScreen.MAP,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(200)),
+        ) {
+            CumulativeMapContent(
+                allRouteSegments = allRouteSegments,
+                exploredCells = cumulativeStats.exploredCells,
+                newCellsThisMonth = cumulativeStats.newCellsThisMonth,
+                cumulativeKm = cumulativeStats.totalDistanceKm,
+                useKm = settings.useKm,
+                onBackClick = { screen = RutaScreen.HOME },
+            )
+        }
+
+        AnimatedVisibility(
             visible = screen == RutaScreen.HISTORY,
             enter = fadeIn(tween(250)),
             exit = fadeOut(tween(200)),
@@ -844,6 +879,7 @@ private fun RutaRoot(
                     },
                     onBackClick = { screen = RutaScreen.HISTORY },
                     onExportGpxClick = { exportGpx() },
+                    onExportKmlClick = { exportKml() },
                 )
             }
         }

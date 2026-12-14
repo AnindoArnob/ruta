@@ -125,6 +125,7 @@ fun DHomeContent(
     onCalibrateDismiss: () -> Unit = {},
     onStatsClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
+    onMapClick: () -> Unit = {},
     showActivityPermissionBanner: Boolean = false,
     onGrantActivityClick: () -> Unit = {},
     useKm: Boolean = true,
@@ -487,7 +488,11 @@ fun DHomeContent(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 HorizontalDivider(color = RutaHairline)
-                BottomNav(onStatsClick = onStatsClick, onHistoryClick = onHistoryClick)
+                BottomNav(
+                    onStatsClick = onStatsClick,
+                    onHistoryClick = onHistoryClick,
+                    onMapClick = onMapClick,
+                )
             }
         }
     }
@@ -547,7 +552,11 @@ private fun WeekDots(
 private enum class NavIconKind { HOME, HISTORY, MAP, STATS }
 
 @Composable
-private fun BottomNav(onStatsClick: () -> Unit, onHistoryClick: () -> Unit) {
+private fun BottomNav(
+    onStatsClick: () -> Unit,
+    onHistoryClick: () -> Unit,
+    onMapClick: () -> Unit = {},
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -558,7 +567,7 @@ private fun BottomNav(onStatsClick: () -> Unit, onHistoryClick: () -> Unit) {
     ) {
         NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
         NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = onHistoryClick)
-        NavItem(NavIconKind.MAP, "Harita", active = false, onClick = {})
+        NavItem(NavIconKind.MAP, "Harita", active = false, onClick = onMapClick)
         // Settings lives ONLY on the top-right sliders button (above);
         // this slot is Stats, so there is exactly one way into Settings.
         NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = onStatsClick)
