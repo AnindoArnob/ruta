@@ -226,105 +226,6 @@ private fun RutaRoot(
         }
     }
 
-    fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
-        scope.launch {
-            val cipher = if (keyPlain.isBlank()) {
-                settings.aiKeyCipher
-            } else {
-                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
-            }
-            val effectiveModel = model.ifBlank {
-                com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
-            }
-            settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
-            aiStatusText = if (cipher.isBlank()) {
-                "Anahtar boş — önce anahtarını yaz"
-            } else {
-                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
-            }
-        }
-    }
-
-    fun clearAiKey() {
-        scope.launch {
-            settingsRepository.clearAiKey()
-            aiText = null
-            aiStatusText = "Anahtar silindi"
-        }
-    }
-
-    fun testAiConnection(providerId: String, model: String, keyPlain: String) {
-        scope.launch {
-            aiStatusText = "Test ediliyor…"
-            try {
-                val key = keyPlain.ifBlank {
-                    withContext(Dispatchers.IO) {
-                        com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
-                    } ?: ""
-                }
-                if (key.isBlank()) {
-                    aiStatusText = "Önce anahtar yaz veya kaydet"
-                    return@launch
-                }
-                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
-                com.omersusin.ruta.data.AiInsightsClient.testConnection(
-                    provider,
-                    model.ifBlank { provider.defaultModel },
-                    key,
-                )
-                aiStatusText = "Bağlantı OK (${provider.displayName})"
-            } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
-                aiStatusText = error.message
-            } catch (error: Exception) {
-                aiStatusText = "Bağlantı başarısız: ${error.message ?: "ağ hatası"}"
-            }
-        }
-    }
-
-    fun generateAiInsight() {
-        if (aiGenerating) return
-        scope.launch {
-            aiGenerating = true
-            try {
-                val key = withContext(Dispatchers.IO) {
-                    com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
-                }
-                if (key.isNullOrBlank()) {
-                    aiText = insights.firstOrNull()?.body
-                    return@launch
-                }
-                val payload = com.omersusin.ruta.data.AiInsightsClient.buildPayloadJson(
-                    days = allDays,
-                    workouts = finishedWorkouts,
-                    goalSteps = settings.goalSteps,
-                    today = today,
-                    useKm = settings.useKm,
-                )
-                val hash = com.omersusin.ruta.data.AiInsightsClient.payloadHash(payload)
-                if (hash == settings.aiCacheHash && settings.aiCacheText.isNotBlank()) {
-                    aiText = settings.aiCacheText
-                    return@launch
-                }
-                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(settings.aiProvider)
-                val model = settings.aiModel.ifBlank { provider.defaultModel }
-                val reply = com.omersusin.ruta.data.AiInsightsClient.generate(
-                    provider, model, key, payload,
-                )
-                if (com.omersusin.ruta.data.AiInsightsClient.numbersGrounded(reply, payload)) {
-                    aiText = reply
-                    settingsRepository.setAiCache(reply, hash)
-                } else {
-                    // Ungrounded numbers: fall back to the local template.
-                    aiText = insights.firstOrNull()?.body
-                }
-            } catch (error: Exception) {
-                aiText = insights.firstOrNull()?.body
-            } finally {
-                aiGenerating = false
-            }
-        }
-    }
-
     val hcPermissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
@@ -828,6 +729,106 @@ private fun RutaRoot(
             }
         }
     }
+
+    fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
+        scope.launch {
+            val cipher = if (keyPlain.isBlank()) {
+                settings.aiKeyCipher
+            } else {
+                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
+            }
+            val effectiveModel = model.ifBlank {
+                com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
+            }
+            settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
+            aiStatusText = if (cipher.isBlank()) {
+                "Anahtar boş — önce anahtarını yaz"
+            } else {
+                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
+            }
+        }
+    }
+
+    fun clearAiKey() {
+        scope.launch {
+            settingsRepository.clearAiKey()
+            aiText = null
+            aiStatusText = "Anahtar silindi"
+        }
+    }
+
+    fun testAiConnection(providerId: String, model: String, keyPlain: String) {
+        scope.launch {
+            aiStatusText = "Test ediliyor…"
+            try {
+                val key = keyPlain.ifBlank {
+                    withContext(Dispatchers.IO) {
+                        com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                    } ?: ""
+                }
+                if (key.isBlank()) {
+                    aiStatusText = "Önce anahtar yaz veya kaydet"
+                    return@launch
+                }
+                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
+                com.omersusin.ruta.data.AiInsightsClient.testConnection(
+                    provider,
+                    model.ifBlank { provider.defaultModel },
+                    key,
+                )
+                aiStatusText = "Bağlantı OK (${provider.displayName})"
+            } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
+                aiStatusText = error.message
+            } catch (error: Exception) {
+                aiStatusText = "Bağlantı başarısız: ${error.message ?: "ağ hatası"}"
+            }
+        }
+    }
+
+    fun generateAiInsight() {
+        if (aiGenerating) return
+        scope.launch {
+            aiGenerating = true
+            try {
+                val key = withContext(Dispatchers.IO) {
+                    com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                }
+                if (key.isNullOrBlank()) {
+                    aiText = insights.firstOrNull()?.body
+                    return@launch
+                }
+                val payload = com.omersusin.ruta.data.AiInsightsClient.buildPayloadJson(
+                    days = allDays,
+                    workouts = finishedWorkouts,
+                    goalSteps = settings.goalSteps,
+                    today = today,
+                    useKm = settings.useKm,
+                )
+                val hash = com.omersusin.ruta.data.AiInsightsClient.payloadHash(payload)
+                if (hash == settings.aiCacheHash && settings.aiCacheText.isNotBlank()) {
+                    aiText = settings.aiCacheText
+                    return@launch
+                }
+                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(settings.aiProvider)
+                val model = settings.aiModel.ifBlank { provider.defaultModel }
+                val reply = com.omersusin.ruta.data.AiInsightsClient.generate(
+                    provider, model, key, payload,
+                )
+                if (com.omersusin.ruta.data.AiInsightsClient.numbersGrounded(reply, payload)) {
+                    aiText = reply
+                    settingsRepository.setAiCache(reply, hash)
+                } else {
+                    // Ungrounded numbers: fall back to the local template.
+                    aiText = insights.firstOrNull()?.body
+                }
+            } catch (error: Exception) {
+                aiText = insights.firstOrNull()?.body
+            } finally {
+                aiGenerating = false
+            }
+        }
+    }
+
 
     fun shareCardWith(
         dateText: String,

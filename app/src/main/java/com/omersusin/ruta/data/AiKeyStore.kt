@@ -6,8 +6,8 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import android.security.keystore.KeyGenParameterSpec
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.KeyGenParameterSpec
 
 /**
  * BYOK API key at rest (P5a): AES-256-GCM with a non-exportable
