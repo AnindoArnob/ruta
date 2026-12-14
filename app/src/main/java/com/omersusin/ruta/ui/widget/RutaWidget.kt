@@ -180,6 +180,13 @@ class RutaWidgetReceiver : androidx.glance.appwidget.GlanceAppWidgetReceiver() {
 /** Single entry point for explicit widget refreshes. */
 object RutaWidgetUpdater {
     suspend fun updateAll(context: Context) {
-        runCatching { RutaWidget().updateAll(context.applicationContext) }
+        runCatching {
+            val appContext = context.applicationContext
+            val manager = androidx.glance.appwidget.GlanceAppWidgetManager(appContext)
+            val widget = RutaWidget()
+            manager.getGlanceIds(RutaWidget::class.java).forEach { glanceId ->
+                widget.update(appContext, glanceId)
+            }
+        }
     }
 }

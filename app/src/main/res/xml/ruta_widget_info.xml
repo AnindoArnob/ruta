@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<appwidget slow="false"
+<appwidget xmlns:android="http://schemas.android.com/apk/res/android"
+    slow="false"
     android:minWidth="110dp"
     android:minHeight="56dp"
     android:targetCellWidth="2"
