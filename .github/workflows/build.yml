@@ -61,26 +61,13 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools" "ndk;28.2.13676358"
 
-      # Pinned distribution. SHA-256 matches the official
-      # gradle-9.9.4-bin.zip.sha256 published by Gradle (checked
-      # 2026-12-14). Pass 0b commits the generated wrapper to the repo
-      # and deletes this generation step.
-      - name: Generate Gradle wrapper (pinned 9.9.4)
-        run: |
-          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-9.9.4-bin.zip
-          echo "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b  /tmp/gradle.zip" | sha256sum -c -
-          unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-9.9.4/bin/gradle wrapper --gradle-version 9.9.4 --distribution-type bin
-          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
-
-      - name: Upload generated Gradle wrapper
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: gradle-wrapper
-          path: |
-            gradlew
-            gradle/wrapper/gradle-wrapper.jar
-            gradle/wrapper/gradle-wrapper.properties
+      # The Gradle wrapper is committed to the repo (gradlew +
+      # gradle/wrapper/*). Its distributionSha256 in
+      # gradle-wrapper.properties is the official Gradle 9.9.4
+      # bin zip SHA-256, so the wrapper itself verifies the download.
+      # No more generating the wrapper in CI.
+      - name: Write local.properties
+        run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
 
       # The signing secret lives only in this step and the decode step.
       # It is never in job env, so no other step (checkout scripts,
