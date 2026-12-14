@@ -202,12 +202,6 @@ private fun RutaRoot(
     var batteryExempt by remember {
         mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
     }
-    val powerManager = remember {
-        context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    }
-    var batteryExempt by remember {
-        mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
-    }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -344,8 +338,6 @@ private fun RutaRoot(
                     context,
                     Manifest.permission.ACCESS_FINE_LOCATION,
                 ) == PackageManager.PERMISSION_GRANTED
-                batteryExempt =
-                    powerManager.isIgnoringBatteryOptimizations(context.packageName)
                 batteryExempt =
                     powerManager.isIgnoringBatteryOptimizations(context.packageName)
                 if (hasActivityPermission && settings.trackingEnabled) {
