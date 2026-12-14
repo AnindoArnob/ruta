@@ -1,6 +1,7 @@
 package com.omersusin.ruta.service
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -115,6 +116,9 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         notify(context, hourSteps, settings.goalSteps - todaySteps)
     }
 
+    // POST_NOTIFICATIONS is checked in maybeNotify before this runs;
+    // lint cannot trace the guard across the function boundary.
+    @SuppressLint("MissingPermission")
     private fun notify(context: Context, lastHourSteps: Long, remaining: Long) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
