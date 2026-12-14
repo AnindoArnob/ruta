@@ -33,6 +33,7 @@ import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.data.AutoResumeDetector
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.StationaryTracker
+import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.NumberFormat
@@ -134,6 +135,7 @@ class StepService : Service(), SensorEventListener {
     private var todayStepsForNotification: Long = 0L
     private var todayNotifEpochDay: Long = 0L
     private var lastNotifUpdateAtMillis: Long = 0L
+    private var lastWidgetUpdateAtMillis: Long = 0L
 
     // Weather snapshot for the calorie model (fetched once per workout).
     private var weatherRequested: Boolean = false
@@ -393,6 +395,12 @@ class StepService : Service(), SensorEventListener {
             }
             todayStepsForNotification += delta
             if (delta > 0L) maybeUpdateNotification()
+            // Home widget: refresh at most once a minute while counting.
+            val widgetNow = System.currentTimeMillis()
+            if (delta > 0L && widgetNow - lastWidgetUpdateAtMillis >= 60_000L) {
+                lastWidgetUpdateAtMillis = widgetNow
+                RutaWidgetUpdater.updateAll(applicationContext)
+            }
             detectWalkIfIdle(delta, System.currentTimeMillis())
             if (recordingWorkoutId != null && !liveState.value.isPaused && delta > 0L) {
                 workoutSteps += delta

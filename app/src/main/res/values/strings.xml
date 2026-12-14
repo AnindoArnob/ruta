@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Ruta</string>
+    <string name="widget_description">Bugünkü adımın ve hedef ilerlemen</string>
 </resources>

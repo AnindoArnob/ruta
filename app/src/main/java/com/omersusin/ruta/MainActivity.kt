@@ -64,6 +64,7 @@ import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
 import com.omersusin.ruta.ui.stats.StatsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
+import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.io.File
 import java.text.NumberFormat
@@ -140,6 +141,11 @@ private fun RutaRoot(
     var calibrating by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
     var dataStatusText by remember { mutableStateOf<String?>(null) }
+
+    // Refresh the home widget whenever the app comes to the foreground.
+    LaunchedEffect(Unit) {
+        RutaWidgetUpdater.updateAll(context)
+    }
     var hasActivityPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
