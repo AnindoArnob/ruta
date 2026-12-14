@@ -180,14 +180,15 @@ fun HistoryContent(
         Spacer(modifier = Modifier.height(24.dp))
         Text("Antrenmanlar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
-        if (workouts.isEmpty()) {
+        val visibleWorkouts = workouts.filter { it.distanceMeters >= 100.0 }
+        if (visibleWorkouts.isEmpty()) {
             Text(
                 text = "Henüz kaydedilmiş yürüyüş yok. İlk yürüyüşünü başlat!",
                 fontSize = 13.sp,
                 color = RutaMuted,
             )
         } else {
-            workouts.forEach { workout ->
+            visibleWorkouts.forEach { workout ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

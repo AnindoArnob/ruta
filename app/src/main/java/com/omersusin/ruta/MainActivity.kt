@@ -388,10 +388,36 @@ private fun RutaRoot(
         workoutRepository.observeAllRoutePoints()
     }.collectAsState(initial = emptyList())
     val allRouteSegments = remember(allRoutePointEntities) {
+        // Display-side GPS outlier filter: drop points far from the
+        // workout's median fix, then points that jump >300 m from the
+        // last accepted one (network fixes indoors can jump kilometres
+        // and would blow up the cumulative map bounds). Stored data is
+        // untouched — this only affects what the cumulative map draws.
         allRoutePointEntities
             .groupBy { it.workoutId }
             .values
-            .map { points -> points.sortedBy { it.seq }.map { LatLng(it.latitude, it.longitude) } }
+            .map { points ->
+                val sorted = points.sortedBy { it.seq }
+                val medianLat = sorted.map { it.latitude }.sorted()[sorted.size / 2]
+                val medianLon = sorted.map { it.longitude }.sorted()[sorted.size / 2]
+                val nearMedian = sorted.filter { point ->
+                    GeoMath.distanceMeters(
+                        point.latitude, point.longitude, medianLat, medianLon,
+                    ) <= 1_000.0
+                }
+                val accepted = mutableListOf<LatLng>()
+                nearMedian.forEach { point ->
+                    val last = accepted.lastOrNull()
+                    if (last == null || GeoMath.distanceMeters(
+                            last.latitude, last.longitude,
+                            point.latitude, point.longitude,
+                        ) <= 300.0
+                    ) {
+                        accepted += LatLng(point.latitude, point.longitude)
+                    }
+                }
+                accepted
+            }
             .filter { it.size >= 2 }
     }
     val cumulativeStats = remember(allRoutePointEntities) {
