@@ -680,31 +680,26 @@ private fun RutaRoot(
         }
     }
 
-    fun shareCard() {
-        val workout = stats?.latestWorkout
+    fun shareCardWith(
+        dateText: String,
+        distanceText: String,
+        durationText: String,
+        stepsText: String,
+    ) {
         val points = latestRoutePoints
-        if (workout == null || points.size < 2) {
+        if (points.size < 2) {
             Toast.makeText(context, "Önce bir yürüyüş kaydet", Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
-            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("tr-TR"))
-                .format(
-                    Instant.ofEpochMilli(workout.startedAtMillis)
-                        .atZone(ZoneId.systemDefault()).toLocalDate(),
-                )
             val file = withContext(Dispatchers.IO) {
                 ShareCardGenerator.generate(
                     context = context,
                     points = points,
                     dateText = dateText,
-                    distanceText = String.format(
-                        Locale.forLanguageTag("tr-TR"),
-                        "%.1f km",
-                        workout.distanceMeters / 1000.0,
-                    ),
-                    durationText = "${workout.durationSeconds / 60} dk",
-                    stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(workout.steps)} adım",
+                    distanceText = distanceText,
+                    durationText = durationText,
+                    stepsText = stepsText,
                 )
             }
             val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -719,6 +714,57 @@ private fun RutaRoot(
             }
             context.startActivity(Intent.createChooser(intent, "Paylaş"))
         }
+    }
+
+    fun shareCard() {
+        val workout = stats?.latestWorkout ?: return
+        val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+            .format(
+                Instant.ofEpochMilli(workout.startedAtMillis)
+                    .atZone(ZoneId.systemDefault()).toLocalDate(),
+            )
+        shareCardWith(
+            dateText = dateText,
+            distanceText = String.format(
+                Locale.forLanguageTag("tr-TR"),
+                "%.1f km",
+                workout.distanceMeters / 1000.0,
+            ),
+            durationText = "${workout.durationSeconds / 60} dk",
+            stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(workout.steps)} adım",
+        )
+    }
+
+    /** Monthly recap card (P4): totals for the month shown in Stats. */
+    fun shareMonthCard() {
+        val totalSteps = monthSteps.values.sum()
+        if (totalSteps <= 0L) {
+            Toast.makeText(context, "Bu ay için kayıt yok", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val monthWorkouts = finishedWorkouts.count { workout ->
+            YearMonth.from(
+                Instant.ofEpochMilli(workout.startedAtMillis).atZone(ZoneId.systemDefault()),
+            ) == yearMonth
+        }
+        val distanceValue = if (settings.useKm) {
+            totalSteps * settings.strideMeters / 1000.0
+        } else {
+            totalSteps * settings.strideMeters / 1609.344
+        }
+        val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+            .format(yearMonth)
+            .replaceFirstChar { it.uppercase() }
+        shareCardWith(
+            dateText = monthTitle,
+            distanceText = String.format(
+                Locale.forLanguageTag("tr-TR"),
+                "%.1f ${if (settings.useKm) "km" else "mi"}",
+                distanceValue,
+            ),
+            durationText = "$monthWorkouts yürüyüş",
+            stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(totalSteps)} adım",
+        )
     }
 
     fun startWorkout() {
@@ -973,6 +1019,7 @@ private fun RutaRoot(
             yearSteps = yearSteps,
             manualDays = manualDays,
             insights = insights,
+            onShareMonthClick = { shareMonthCard() },
             onCorrectSteps = { epochDay, steps ->
                 scope.launch {
                     stepRepository.correctDaySteps(

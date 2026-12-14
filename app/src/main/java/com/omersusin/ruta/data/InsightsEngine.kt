@@ -32,7 +32,8 @@ object InsightsEngine {
         goalSteps: Int,
         today: LocalDate,
     ): List<Insight> {
-        if (days.isEmpty()) return emptyList()
+        // No early return: pace insight works off workouts alone, and
+        // every day-based insight already nulls out on empty data.
         val byDay = days.associate { it.epochDay to it.steps }
         val insights = mutableListOf<Insight>()
 

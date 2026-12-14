@@ -527,7 +527,10 @@ fun LiveWorkoutContent(
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .clickable(onClick = onFinishClick),
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onFinishClick()
+                            },
                         shape = RoundedCornerShape(50.dp),
                         color = Color.Transparent,
                     ) {

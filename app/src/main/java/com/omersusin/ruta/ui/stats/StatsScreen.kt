@@ -93,6 +93,7 @@ fun StatsContent(
     manualDays: Set<Long> = emptySet(),
     onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
     insights: List<com.omersusin.ruta.data.Insight> = emptyList(),
+    onShareMonthClick: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -222,6 +223,32 @@ fun StatsContent(
             }
         }
         Text(monthLine, fontSize = 12.sp, color = RutaMuted)
+        if (monthTotal > 0L) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clickable(onClick = onShareMonthClick),
+                shape = RoundedCornerShape(50.dp),
+                color = Color.Transparent,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(1.2.dp, RutaInk.copy(alpha = 0.4f), RoundedCornerShape(50.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Bu ayın özet kartını paylaş",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             "Bir güne dokun: adım ve tahminî mesafe.",

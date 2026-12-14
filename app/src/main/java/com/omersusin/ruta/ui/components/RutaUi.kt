@@ -16,8 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalMotionDurationScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,9 +47,14 @@ fun AnimatedCountText(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    // Reduced motion (system animator scale 0): jump straight to the value.
+    val motionScale = LocalMotionDurationScale.current
     val animated by animateFloatAsState(
         targetValue = value.toFloat(),
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        animationSpec = tween(
+            durationMillis = if (motionScale == 0f) 0 else 500,
+            easing = FastOutSlowInEasing,
+        ),
         label = "animatedCount",
     )
     Text(
@@ -64,6 +68,8 @@ fun AnimatedCountText(
 /**
  * Frosted circular icon button for map overlays and page headers.
  * Always ≥44dp — the old 36dp circles were under the touch minimum.
+ * Deliberately NO haptic: back/navigation taps are frequent interactions
+ * (Apple HIG: haptics only for discrete meaningful events).
  */
 @Composable
 fun RutaCircleButton(
@@ -74,14 +80,10 @@ fun RutaCircleButton(
     shadowElevation: Dp = 4.dp,
     glyph: @Composable () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     Surface(
         modifier = modifier
             .size(size)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
+            .clickable(onClick = onClick),
         shape = CircleShape,
         color = color,
         shadowElevation = shadowElevation,

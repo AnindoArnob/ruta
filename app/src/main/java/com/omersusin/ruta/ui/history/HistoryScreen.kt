@@ -2,6 +2,8 @@ package com.omersusin.ruta.ui.history
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,13 +31,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalMotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -54,6 +59,7 @@ import com.omersusin.ruta.data.db.BreakMarkerEntity
 import com.omersusin.ruta.data.db.WorkoutEntity
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.components.RutaCircleButton
+import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaHairline
 import com.omersusin.ruta.ui.theme.RutaInk
@@ -67,6 +73,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 
 /** One day row in the history list. */
@@ -343,6 +350,40 @@ fun WorkoutDetailContent(
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     var expandedMarkerId by remember { mutableStateOf<Long?>(null) }
+
+    // Route replay (P4 hero moment): the line draws itself point by
+    // point with the now-dot at its head; pausable and cancelable.
+    val replayScope = rememberCoroutineScope()
+    val motionScale = LocalMotionDurationScale.current
+    val replayAnim = remember { Animatable(0f) }
+    var replayActive by remember { mutableStateOf(false) }
+    var replayPlaying by remember { mutableStateOf(false) }
+    val replayDurationMillis = if (motionScale == 0f) {
+        1
+    } else {
+        (routePoints.size * 40).coerceIn(3_000, 10_000)
+    }
+    LaunchedEffect(replayPlaying) {
+        if (replayPlaying) {
+            val remaining = ((1f - replayAnim.value) * replayDurationMillis)
+                .toInt().coerceAtLeast(1)
+            replayAnim.animateTo(1f, tween(remaining))
+            replayPlaying = false
+        }
+    }
+    val shownFraction = if (replayActive) replayAnim.value else 1f
+    val shownCount = if (routePoints.isEmpty()) {
+        0
+    } else {
+        (routePoints.size * shownFraction).toInt()
+            .coerceIn(minOf(2, routePoints.size), routePoints.size)
+    }
+    val shownPoints = if (replayActive && routePoints.isNotEmpty()) {
+        routePoints.take(shownCount)
+    } else {
+        routePoints
+    }
+    val shownSet = shownPoints.toSet()
     val paceSecondsPerKm = if (workout.distanceMeters >= 100.0 && workout.durationSeconds > 0) {
         workout.durationSeconds / (workout.distanceMeters / 1000.0)
     } else {
@@ -433,14 +474,83 @@ fun WorkoutDetailContent(
                 .clip(RoundedCornerShape(24.dp)),
         ) {
             RutaMap(
-                nowPoint = null,
-                routePoints = routePoints,
-                breakPoints = breakMarkers.map { LatLng(it.latitude, it.longitude) },
-                markerPoints = manualMarkers.map { LatLng(it.latitude, it.longitude) },
+                nowPoint = if (replayActive) shownPoints.lastOrNull() else null,
+                routePoints = shownPoints,
+                breakPoints = breakMarkers
+                    .map { LatLng(it.latitude, it.longitude) }
+                    .filter { !replayActive || it in shownSet },
+                markerPoints = manualMarkers
+                    .map { LatLng(it.latitude, it.longitude) }
+                    .filter { !replayActive || it in shownSet },
                 fitBoundsPoints = routePoints,
                 followLocation = false,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        if (routePoints.size >= 2) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clickable {
+                            if (!replayActive) {
+                                replayActive = true
+                                replayPlaying = true
+                            } else if (replayAnim.value >= 1f) {
+                                replayScope.launch { replayAnim.snapTo(0f) }
+                                replayPlaying = true
+                            } else {
+                                replayPlaying = !replayPlaying
+                            }
+                        },
+                    shape = RoundedCornerShape(50.dp),
+                    color = RutaInk,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = when {
+                                !replayActive -> "Yürüyüşü yeniden oynat"
+                                replayPlaying -> "Duraklat"
+                                replayAnim.value >= 1f -> "Baştan oynat"
+                                else -> "Devam et"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+                if (replayActive) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "%${(shownFraction * 100).toInt()}",
+                        fontSize = 13.sp,
+                        fontFamily = JetBrainsMono,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "Bitir",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaCoral,
+                        modifier = Modifier
+                            .clickable {
+                                replayPlaying = false
+                                replayActive = false
+                                replayScope.launch { replayAnim.snapTo(0f) }
+                            }
+                            .padding(8.dp),
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
