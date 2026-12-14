@@ -731,26 +731,6 @@ private fun RutaRoot(
         }
     }
 
-    fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
-        scope.launch {
-            val cipher = if (keyPlain.isBlank()) {
-                settings.aiKeyCipher
-            } else {
-                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
-            }
-            val effectiveModel = model.ifBlank {
-                com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
-            }
-            settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
-            aiStatusText = if (cipher.isBlank()) {
-                "Anahtar boş. Önce anahtarını yaz."
-            } else {
-                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
-            }
-            if (cipher.isNotBlank()) fetchAiModels(providerId, keyPlain)
-        }
-    }
-
     /** Auto-loads the provider model list after key save (and on manual refresh). */
     fun fetchAiModels(providerId: String, keyPlain: String) {
         scope.launch {
@@ -777,6 +757,26 @@ private fun RutaRoot(
             } catch (error: Exception) {
                 aiStatusText = "Model listesi alınamadı: ${error.message ?: "ağ hatası"}"
             }
+        }
+    }
+
+    fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
+        scope.launch {
+            val cipher = if (keyPlain.isBlank()) {
+                settings.aiKeyCipher
+            } else {
+                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
+            }
+            val effectiveModel = model.ifBlank {
+                com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
+            }
+            settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
+            aiStatusText = if (cipher.isBlank()) {
+                "Anahtar boş. Önce anahtarını yaz."
+            } else {
+                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
+            }
+            if (cipher.isNotBlank()) fetchAiModels(providerId, keyPlain)
         }
     }
 
