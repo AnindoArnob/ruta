@@ -1,0 +1,231 @@
+package com.omersusin.ruta.data
+
+import com.omersusin.ruta.data.db.DailyStepsEntity
+import com.omersusin.ruta.data.db.WorkoutEntity
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * BYOK chat-completions client (P5a). One OpenAI-shaped client covers
+ * Groq / OpenRouter / Gemini (official OpenAI-compatible endpoints,
+ * verified in research). Only precomputed aggregates are sent — never
+ * coordinates or raw GPS. Manual trigger only; caller caches by
+ * [payloadHash] and validates numbers with [numbersGrounded].
+ */
+object AiInsightsClient {
+
+    data class Provider(
+        val id: String,
+        val displayName: String,
+        val baseUrl: String,
+        val defaultModel: String,
+        /** Plain-language retention note shown in the consent sheet. */
+        val retentionNote: String,
+    )
+
+    val PROVIDERS = listOf(
+        Provider(
+            id = "groq",
+            displayName = "Groq",
+            baseUrl = "https://api.groq.com/openai/v1",
+            defaultModel = "llama-3.3-70b-versatile",
+            retentionNote = "Groq isteği varsayılan olarak saklamaz; güvenilirlik için 30 güne kadar geçici kaydedebilir.",
+        ),
+        Provider(
+            id = "openrouter",
+            displayName = "OpenRouter",
+            baseUrl = "https://openrouter.ai/api/v1",
+            defaultModel = "meta-llama/llama-3.3-70b-instruct",
+            retentionNote = "OpenRouter varsayılan olarak kaydetmez; model sağlayıcısına göre değişir, ZDR seçeneğini kendi hesabından açabilirsin.",
+        ),
+        Provider(
+            id = "gemini",
+            displayName = "Gemini",
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/",
+            defaultModel = "gemini-2.0-flash",
+            retentionNote = "Gemini ücretsiz katmanı içeriği ürün iyileştirmede kullanabilir; ücretli katman kullanmaz.",
+        ),
+    )
+
+    fun providerById(id: String): Provider =
+        PROVIDERS.firstOrNull { it.id == id } ?: PROVIDERS.first()
+
+    class AiException(val statusCode: Int, message: String) : Exception(message)
+
+    /** Aggregates only: 28 daily step totals + means, never coordinates. */
+    fun buildPayloadJson(
+        days: List<DailyStepsEntity>,
+        workouts: List<WorkoutEntity>,
+        goalSteps: Int,
+        today: LocalDate,
+        useKm: Boolean,
+    ): String {
+        val todayEpoch = today.toEpochDay()
+        val byDay = days.associate { it.epochDay to it.steps }
+        fun total(fromOffset: Long, toOffset: Long): Long =
+            (fromOffset..toOffset).sumOf { byDay[todayEpoch - it] ?: 0L }
+
+        val daily = JSONArray()
+        for (offset in 27L downTo 0L) {
+            val date = today.minusDays(offset)
+            daily.put(
+                JSONObject()
+                    .put("date", date.toString())
+                    .put("steps", byDay[date.toEpochDay()] ?: 0L),
+            )
+        }
+        val weekdayMeans = JSONObject()
+        for (weekday in 1..7) {
+            val values = (0L..55L).mapNotNull { offset ->
+                val date = today.minusDays(offset)
+                if (date.dayOfWeek.value == weekday) byDay[date.toEpochDay()] else null
+            }
+            if (values.isNotEmpty()) weekdayMeans.put(weekday.toString(), values.average())
+        }
+        val recentWorkouts = workouts
+            .filter { it.distanceMeters >= 500.0 && it.durationSeconds > 0 }
+            .sortedByDescending { it.startedAtMillis }
+            .take(10)
+        val paceWorkouts = JSONArray()
+        recentWorkouts.forEach { workout ->
+            val km = workout.distanceMeters / 1000.0
+            paceWorkouts.put(
+                JSONObject()
+                    .put("distanceKm", km)
+                    .put("durationSeconds", workout.durationSeconds)
+                    .put("avgPaceSecondsPerKm", workout.durationSeconds / km)
+                    .put("mode", workout.mode),
+            )
+        }
+
+        val root = JSONObject()
+        root.put("goalSteps", goalSteps)
+        root.put("useKm", useKm)
+        root.put("last28Days", daily)
+        root.put("avgStepsLast28", total(0, 27) / 28.0)
+        root.put("avgStepsPrev28", total(28, 55) / 28.0)
+        root.put("weekdayMeans", weekdayMeans)
+        root.put("recentWorkouts", paceWorkouts)
+        root.put("workoutCount90d", workouts.count {
+            it.startedAtMillis >= today.minusDays(90).toEpochDay() * 86_400_000L
+        })
+        return root.toString()
+    }
+
+    fun payloadHash(payloadJson: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        return digest.digest(payloadJson.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Grounding check: every sizeable number in the reply must exist in
+     * the payload (after stripping tr-TR thousand separators). Numbers
+     * like years inside dates are in the payload too, so they pass.
+     * Returns false on any invented figure >= 100.
+     */
+    fun numbersGrounded(reply: String, payloadJson: String): Boolean {
+        fun normalizedNumbers(text: String): Set<String> =
+            Regex("""\d[\d.,]*""").findAll(text).map { match ->
+                match.value.replace(".", "").replace(",", ".").trimEnd('.')
+                    .trimStart('0').ifBlank { "0" }
+            }.toSet()
+        val allowed = normalizedNumbers(payloadJson)
+        val replyNumbers = normalizedNumbers(reply)
+        return replyNumbers.all { number ->
+            val digits = number.replace(".", "").length
+            number.toDoubleOrNull()?.let { value ->
+                value < 100.0 || digits <= 3 || number in allowed ||
+                    allowed.any { allowedNumber ->
+                        kotlin.math.abs((allowedNumber.toDoubleOrNull() ?: -1.0) - value) < 0.6
+                    }
+            } ?: true
+        }
+    }
+
+    suspend fun generate(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        payloadJson: String,
+    ): String = withContext(Dispatchers.IO) {
+        requestChatCompletion(provider, model, apiKey, payloadJson, maxTokens = 350)
+    }
+
+    suspend fun testConnection(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+    ): Unit = withContext(Dispatchers.IO) {
+        requestChatCompletion(provider, model, apiKey, "{}", maxTokens = 1)
+        Unit
+    }
+
+    private fun requestChatCompletion(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        payloadJson: String,
+        maxTokens: Int,
+    ): String {
+        val baseUrl = provider.baseUrl.trimEnd('/')
+        val connection = (URL("$baseUrl/chat/completions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "application/json")
+        }
+        val systemPrompt = "Sen bir yürüyüş uygulamasının istatistik yorumcususun. " +
+            "Yalnızca sana verilen JSON'daki sayıları kullan; sayı, tarih veya sebep uydurma. " +
+            "Veri yetersizse bunu söyle. Tıbbi tavsiye verme. " +
+            "Türkçe, en fazla 4 cümle, düz metin yaz."
+        val userPrompt = if (payloadJson == "{}") {
+            "Bağlantı testi: sadece \"ok\" yaz."
+        } else {
+            "Şu veriyi yorumla:\n$payloadJson"
+        }
+        val body = JSONObject()
+            .put("model", model)
+            .put("temperature", 0.3)
+            .put("max_tokens", maxTokens)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", userPrompt)),
+            )
+        OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+            writer.write(body.toString())
+        }
+        val status = connection.responseCode
+        val responseText = (if (status in 200..299) {
+            connection.inputStream
+        } else {
+            connection.errorStream
+        })?.bufferedReader()?.use { it.readText() } ?: ""
+        if (status !in 200..299) {
+            val friendly = when (status) {
+                401, 403 -> "Anahtar geçersiz görünüyor"
+                400 -> "Model bulunamadı veya desteklenmiyor; Ayarlar'dan model adını kontrol et"
+                429 -> "Kota doldu; biraz bekleyip tekrar dene"
+                else -> "Sağlayıcı hatası (HTTP $status)"
+            }
+            throw AiException(status, friendly)
+        }
+        val root = JSONObject(responseText)
+        return root.getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .getString("content")
+            .trim()
+    }
+}

@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Health Connect: WRITE-ONLY steps (Ruta never reads other apps' data). -->
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
+
     <application
         android:name=".RutaApp"
         android:icon="@mipmap/ic_launcher"
@@ -38,6 +41,11 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Required by Health Connect so the system permission screen can route back here. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity>
 

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +52,14 @@ data class RutaSettings(
     /** Declared rest window (sick/break mode): epoch days, 0 = inactive. */
     val restStartEpochDay: Long = 0L,
     val restEndEpochDay: Long = 0L,
+    /** BYOK AI insights (P5a): provider id + editable model name. */
+    val aiProvider: String = "groq",
+    val aiModel: String = "",
+    /** API key ciphertext (Keystore AES-GCM via AiKeyStore); "" = no key. */
+    val aiKeyCipher: String = "",
+    val aiConsentAtMillis: Long = 0L,
+    val aiCacheText: String = "",
+    val aiCacheHash: String = "",
 )
 
 class SettingsRepository(context: Context) {
@@ -80,6 +89,12 @@ class SettingsRepository(context: Context) {
                 hourlyReminderEnabled = prefs[Keys.HOURLY_REMINDER] ?: false,
                 restStartEpochDay = prefs[Keys.REST_START] ?: 0L,
                 restEndEpochDay = prefs[Keys.REST_END] ?: 0L,
+                aiProvider = prefs[Keys.AI_PROVIDER] ?: "groq",
+                aiModel = prefs[Keys.AI_MODEL] ?: "",
+                aiKeyCipher = prefs[Keys.AI_KEY_CIPHER] ?: "",
+                aiConsentAtMillis = prefs[Keys.AI_CONSENT] ?: 0L,
+                aiCacheText = prefs[Keys.AI_CACHE_TEXT] ?: "",
+                aiCacheHash = prefs[Keys.AI_CACHE_HASH] ?: "",
             )
         }
 
@@ -140,6 +155,33 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setAiConfig(provider: String, model: String, keyCipher: String) {
+        dataStore.edit {
+            it[Keys.AI_PROVIDER] = provider
+            it[Keys.AI_MODEL] = model
+            it[Keys.AI_KEY_CIPHER] = keyCipher
+        }
+    }
+
+    suspend fun clearAiKey() {
+        dataStore.edit {
+            it[Keys.AI_KEY_CIPHER] = ""
+            it[Keys.AI_CACHE_TEXT] = ""
+            it[Keys.AI_CACHE_HASH] = ""
+        }
+    }
+
+    suspend fun setAiConsent(atMillis: Long) {
+        dataStore.edit { it[Keys.AI_CONSENT] = atMillis }
+    }
+
+    suspend fun setAiCache(text: String, hash: String) {
+        dataStore.edit {
+            it[Keys.AI_CACHE_TEXT] = text
+            it[Keys.AI_CACHE_HASH] = hash
+        }
+    }
+
     suspend fun setTrackingEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.TRACKING_ENABLED] = enabled }
     }
@@ -169,5 +211,11 @@ class SettingsRepository(context: Context) {
         val HOURLY_REMINDER = booleanPreferencesKey("hourly_reminder_enabled")
         val REST_START = longPreferencesKey("rest_start_epoch_day")
         val REST_END = longPreferencesKey("rest_end_epoch_day")
+        val AI_PROVIDER = stringPreferencesKey("ai_provider")
+        val AI_MODEL = stringPreferencesKey("ai_model")
+        val AI_KEY_CIPHER = stringPreferencesKey("ai_key_cipher")
+        val AI_CONSENT = longPreferencesKey("ai_consent_at_millis")
+        val AI_CACHE_TEXT = stringPreferencesKey("ai_cache_text")
+        val AI_CACHE_HASH = stringPreferencesKey("ai_cache_hash")
     }
 }

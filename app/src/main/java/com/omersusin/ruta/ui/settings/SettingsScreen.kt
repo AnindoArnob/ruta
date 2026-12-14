@@ -25,6 +25,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,8 +94,31 @@ fun SettingsContent(
     onExportCsvClick: () -> Unit = {},
     onImportClick: () -> Unit = {},
     dataStatusText: String? = null,
+    hcAvailable: Boolean = false,
+    hcGranted: Boolean = false,
+    onHcConnectClick: () -> Unit = {},
+    onHcSyncClick: () -> Unit = {},
+    hcStatusText: String? = null,
+    aiProvider: String = "groq",
+    aiModel: String = "",
+    hasAiKey: Boolean = false,
+    aiStatusText: String? = null,
+    onAiSave: (String, String, String) -> Unit = { _, _, _ -> },
+    onAiClear: () -> Unit = {},
+    onAiTest: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+    var draftAiProvider by androidx.compose.runtime.remember(aiProvider) {
+        androidx.compose.runtime.mutableStateOf(aiProvider)
+    }
+    var draftAiModel by androidx.compose.runtime.remember(aiModel) {
+        androidx.compose.runtime.mutableStateOf(
+            aiModel.ifBlank {
+                com.omersusin.ruta.data.AiInsightsClient.providerById(aiProvider).defaultModel
+            },
+        )
+    }
+    var draftAiKey by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -464,6 +489,160 @@ fun SettingsContent(
             if (dataStatusText != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(dataStatusText, fontSize = 12.sp, color = RutaCoral, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Health Connect: one-way write of daily steps (never reads).
+        SettingsCard {
+            Text("Sağlık bağlantısı", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Günlük adım toplamların Health Connect'e yazılır; Ruta başka uygulamalardan veri okumaz.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            when {
+                !hcAvailable -> Text(
+                    text = "Bu cihazda Health Connect yok veya güncel değil.",
+                    fontSize = 12.sp,
+                    color = RutaMuted,
+                )
+                !hcGranted -> DataActionButton(
+                    text = "Health Connect'e bağlan",
+                    filled = true,
+                    onClick = onHcConnectClick,
+                )
+                else -> {
+                    Text(
+                        text = "Bağlı · yalnızca adım yazılır, verin okunmaz.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DataActionButton(
+                        text = "Son 30 günü gönder",
+                        filled = true,
+                        onClick = onHcSyncClick,
+                    )
+                }
+            }
+            if (hcStatusText != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(hcStatusText, fontSize = 12.sp, color = RutaCoral, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // BYOK AI insights (P5a): key encrypted at rest, aggregates only.
+        SettingsCard {
+            Text("AI içgörüler (kendi anahtarın)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "İstatistik ekranında toplu verinle (rota/GPS asla gitmez) kısa yorum üretir. Anahtar cihazında şifreli saklanır; istek yalnızca sen butona basınca gider.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.omersusin.ruta.data.AiInsightsClient.PROVIDERS.forEach { provider ->
+                    val selected = provider.id == draftAiProvider
+                    Surface(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clickable {
+                                draftAiProvider = provider.id
+                                draftAiModel = provider.defaultModel
+                            },
+                        shape = RoundedCornerShape(50.dp),
+                        color = if (selected) RutaInk else Color.Transparent,
+                    ) {
+                        Box(
+                            modifier = if (selected) {
+                                Modifier
+                            } else {
+                                Modifier.border(
+                                    1.dp,
+                                    RutaInk.copy(alpha = 0.35f),
+                                    RoundedCornerShape(50.dp),
+                                )
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = provider.displayName,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else RutaInk,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 13.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = draftAiKey,
+                onValueChange = { draftAiKey = it },
+                label = { Text("API anahtarın") },
+                placeholder = {
+                    Text(
+                        if (hasAiKey) "Kayıtlı anahtar var (değiştirmek için yaz)" else "Anahtarını yapıştır",
+                    )
+                },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = draftAiModel,
+                onValueChange = { draftAiModel = it },
+                label = { Text("Model adı") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DataActionButton(
+                text = "Kaydet",
+                filled = true,
+                onClick = {
+                    onAiSave(draftAiProvider, draftAiModel.trim(), draftAiKey.trim())
+                    draftAiKey = ""
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    DataActionButton(
+                        text = "Bağlantıyı test et",
+                        filled = false,
+                        onClick = {
+                            onAiTest(
+                                draftAiProvider,
+                                draftAiModel.trim(),
+                                draftAiKey.trim(),
+                            )
+                        },
+                    )
+                }
+                if (hasAiKey) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        DataActionButton(
+                            text = "Anahtarı sil",
+                            filled = false,
+                            onClick = onAiClear,
+                        )
+                    }
+                }
+            }
+            if (aiStatusText != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(aiStatusText, fontSize = 12.sp, color = RutaCoral, fontWeight = FontWeight.SemiBold)
             }
         }
 

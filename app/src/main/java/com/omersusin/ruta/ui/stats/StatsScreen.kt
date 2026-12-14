@@ -94,6 +94,15 @@ fun StatsContent(
     onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
     insights: List<com.omersusin.ruta.data.Insight> = emptyList(),
     onShareMonthClick: () -> Unit = {},
+    aiText: String? = null,
+    aiGenerating: Boolean = false,
+    hasAiKey: Boolean = false,
+    aiConsentGiven: Boolean = false,
+    aiProviderName: String = "Groq",
+    aiRetentionNote: String = "",
+    onGenerateAiClick: () -> Unit = {},
+    onAiConsent: () -> Unit = {},
+    onOpenAiSettingsClick: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -183,6 +192,87 @@ fun StatsContent(
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
+
+        // BYOK AI insight (P5a): opt-in, aggregates only, cached.
+        var showAiConsent by remember { mutableStateOf(false) }
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("AI yorumu", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+                Spacer(modifier = Modifier.height(6.dp))
+                if (aiText != null) {
+                    Text(aiText, fontSize = 13.sp, color = RutaInk)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "AI yorumu · $aiProviderName ile · sayılar cihazında hesaplandı; tıbbi tavsiye değildir.",
+                        fontSize = 11.sp,
+                        color = RutaMuted,
+                    )
+                } else if (!hasAiKey) {
+                    Text(
+                        text = "Kendi API anahtarınla bu dönemi yorumlatabilirsin. Veri yalnızca toplu sayılar olur, rota gitmez.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Anahtar ekle",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaCoral,
+                        modifier = Modifier
+                            .clickable(onClick = onOpenAiSettingsClick)
+                            .padding(vertical = 6.dp),
+                    )
+                } else {
+                    Text(
+                        text = "Son 28 günün adım ortalamaları $aiProviderName ile yorumlanır.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (aiGenerating) "Yorum hazırlanıyor…" else "Bu dönemi yorumla",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (aiGenerating) RutaMuted else RutaCoral,
+                        modifier = Modifier
+                            .clickable(enabled = !aiGenerating) {
+                                if (aiConsentGiven) onGenerateAiClick() else showAiConsent = true
+                            }
+                            .padding(vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        if (showAiConsent) {
+            AlertDialog(
+                onDismissRequest = { showAiConsent = false },
+                title = { Text("Veri paylaşımı onayı") },
+                text = {
+                    Text(
+                        text = "Son 28 günün günlük adım sayıları ve ortalamaların $aiProviderName'e gönderilir. " +
+                            "Rota ve GPS gönderilmez. $aiRetentionNote " +
+                            "İstediğin an Ayarlar'dan anahtarı silerek vazgeçebilirsin.",
+                        fontSize = 13.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showAiConsent = false
+                            onAiConsent()
+                            onGenerateAiClick()
+                        },
+                    ) { Text("Anladım, yorumla") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAiConsent = false }) { Text("Vazgeç") }
+                },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
 
         // Monthly heatmap with month paging.
         Row(

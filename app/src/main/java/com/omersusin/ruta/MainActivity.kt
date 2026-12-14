@@ -65,6 +65,10 @@ import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
 import com.omersusin.ruta.ui.stats.StatsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.StepsRecord
+import com.omersusin.ruta.data.HealthConnectWriter
 import com.omersusin.ruta.service.HourlyReminderScheduler
 import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
@@ -143,6 +147,12 @@ private fun RutaRoot(
     var calibrating by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
     var dataStatusText by remember { mutableStateOf<String?>(null) }
+    var hcAvailable by remember { mutableStateOf(false) }
+    var hcGranted by remember { mutableStateOf(false) }
+    var hcStatusText by remember { mutableStateOf<String?>(null) }
+    var aiText by remember { mutableStateOf<String?>(null) }
+    var aiGenerating by remember { mutableStateOf(false) }
+    var aiStatusText by remember { mutableStateOf<String?>(null) }
 
     // Refresh the home widget whenever the app comes to the foreground.
     LaunchedEffect(Unit) {
@@ -181,6 +191,145 @@ private fun RutaRoot(
         } else {
             HourlyReminderScheduler.cancel(context)
         }
+    }
+
+    // Health Connect (write-only): probe availability + grant state once.
+    LaunchedEffect(Unit) {
+        val available = withContext(Dispatchers.IO) {
+            HealthConnectWriter.client(context) != null
+        }
+        hcAvailable = available
+        if (available) {
+            hcGranted = withContext(Dispatchers.IO) {
+                HealthConnectWriter.hasWritePermission(context)
+            }
+        }
+    }
+
+    fun syncHealthConnect() {
+        scope.launch {
+            try {
+                val written = withContext(Dispatchers.IO) {
+                    HealthConnectWriter.writeRecentDays(
+                        context,
+                        stepRepository.getAllDaysOnce(),
+                    )
+                }
+                hcStatusText = if (written > 0) {
+                    "$written gün Health Connect'e gönderildi"
+                } else {
+                    "Gönderilecek adım kaydı yok"
+                }
+            } catch (error: Exception) {
+                hcStatusText = "Gönderim başarısız: ${error.message ?: "bilinmeyen hata"}"
+            }
+        }
+    }
+
+    fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
+        scope.launch {
+            val cipher = if (keyPlain.isBlank()) {
+                settings.aiKeyCipher
+            } else {
+                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
+            }
+            val effectiveModel = model.ifBlank {
+                com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
+            }
+            settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
+            aiStatusText = if (cipher.isBlank()) {
+                "Anahtar boş — önce anahtarını yaz"
+            } else {
+                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
+            }
+        }
+    }
+
+    fun clearAiKey() {
+        scope.launch {
+            settingsRepository.clearAiKey()
+            aiText = null
+            aiStatusText = "Anahtar silindi"
+        }
+    }
+
+    fun testAiConnection(providerId: String, model: String, keyPlain: String) {
+        scope.launch {
+            aiStatusText = "Test ediliyor…"
+            try {
+                val key = keyPlain.ifBlank {
+                    withContext(Dispatchers.IO) {
+                        com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                    } ?: ""
+                }
+                if (key.isBlank()) {
+                    aiStatusText = "Önce anahtar yaz veya kaydet"
+                    return@launch
+                }
+                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
+                com.omersusin.ruta.data.AiInsightsClient.testConnection(
+                    provider,
+                    model.ifBlank { provider.defaultModel },
+                    key,
+                )
+                aiStatusText = "Bağlantı OK (${provider.displayName})"
+            } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
+                aiStatusText = error.message
+            } catch (error: Exception) {
+                aiStatusText = "Bağlantı başarısız: ${error.message ?: "ağ hatası"}"
+            }
+        }
+    }
+
+    fun generateAiInsight() {
+        if (aiGenerating) return
+        scope.launch {
+            aiGenerating = true
+            try {
+                val key = withContext(Dispatchers.IO) {
+                    com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                }
+                if (key.isNullOrBlank()) {
+                    aiText = insights.firstOrNull()?.body
+                    return@launch
+                }
+                val payload = com.omersusin.ruta.data.AiInsightsClient.buildPayloadJson(
+                    days = allDays,
+                    workouts = finishedWorkouts,
+                    goalSteps = settings.goalSteps,
+                    today = today,
+                    useKm = settings.useKm,
+                )
+                val hash = com.omersusin.ruta.data.AiInsightsClient.payloadHash(payload)
+                if (hash == settings.aiCacheHash && settings.aiCacheText.isNotBlank()) {
+                    aiText = settings.aiCacheText
+                    return@launch
+                }
+                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(settings.aiProvider)
+                val model = settings.aiModel.ifBlank { provider.defaultModel }
+                val reply = com.omersusin.ruta.data.AiInsightsClient.generate(
+                    provider, model, key, payload,
+                )
+                if (com.omersusin.ruta.data.AiInsightsClient.numbersGrounded(reply, payload)) {
+                    aiText = reply
+                    settingsRepository.setAiCache(reply, hash)
+                } else {
+                    // Ungrounded numbers: fall back to the local template.
+                    aiText = insights.firstOrNull()?.body
+                }
+            } catch (error: Exception) {
+                aiText = insights.firstOrNull()?.body
+            } finally {
+                aiGenerating = false
+            }
+        }
+    }
+
+    val hcPermissionLauncher = rememberLauncherForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        hcGranted = granted.contains(HealthPermission.getWritePermission(StepsRecord::class))
+        if (hcGranted) syncHealthConnect()
     }
 
     val activityPermissionLauncher = rememberLauncherForActivityResult(
@@ -1025,6 +1174,21 @@ private fun RutaRoot(
             manualDays = manualDays,
             insights = insights,
             onShareMonthClick = { shareMonthCard() },
+            aiText = aiText ?: settings.aiCacheText.takeIf { it.isNotBlank() },
+            aiGenerating = aiGenerating,
+            hasAiKey = settings.aiKeyCipher.isNotBlank(),
+            aiConsentGiven = settings.aiConsentAtMillis > 0L,
+            aiProviderName = com.omersusin.ruta.data.AiInsightsClient
+                .providerById(settings.aiProvider).displayName,
+            aiRetentionNote = com.omersusin.ruta.data.AiInsightsClient
+                .providerById(settings.aiProvider).retentionNote,
+            onGenerateAiClick = { generateAiInsight() },
+            onAiConsent = {
+                scope.launch {
+                    settingsRepository.setAiConsent(System.currentTimeMillis())
+                }
+            },
+            onOpenAiSettingsClick = { screen = RutaScreen.SETTINGS },
             onCorrectSteps = { epochDay, steps ->
                 scope.launch {
                     stepRepository.correctDaySteps(
@@ -1104,6 +1268,22 @@ private fun RutaRoot(
             onExportCsvClick = { exportCsv() },
             onImportClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
             dataStatusText = dataStatusText,
+            hcAvailable = hcAvailable,
+            hcGranted = hcGranted,
+            onHcConnectClick = {
+                hcPermissionLauncher.launch(
+                    setOf(HealthPermission.getWritePermission(StepsRecord::class)),
+                )
+            },
+            onHcSyncClick = { syncHealthConnect() },
+            hcStatusText = hcStatusText,
+            aiProvider = settings.aiProvider,
+            aiModel = settings.aiModel,
+            hasAiKey = settings.aiKeyCipher.isNotBlank(),
+            aiStatusText = aiStatusText,
+            onAiSave = { provider, model, key -> saveAiConfig(provider, model, key) },
+            onAiClear = { clearAiKey() },
+            onAiTest = { provider, model, key -> testAiConnection(provider, model, key) },
             )
         }
     }
