@@ -20,3 +20,8 @@ graphify-out/manifest.json
 graphify-out/cost.json
 graphify-out/cache/
 .archmap/
+
+# Code graph outputs (local only, rebuilt by hook)
+code-map/
+graphify-out/
+.graphifyignore
