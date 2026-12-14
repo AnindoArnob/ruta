@@ -201,6 +201,15 @@ class StepService : Service(), SensorEventListener {
                 )
                 // Skip sub-metre jitter so the route doesn't fuzz.
                 if (segmentMeters < 1.0) return
+                // Reject teleports: alternating GPS/network fixes indoors
+                // can bounce hundreds of metres in a second. Walking (and
+                // running) never implies >8 m/s between accepted fixes.
+                val dtSeconds = if (lastAcceptedPointAtMillis > 0L) {
+                    (atMillis - lastAcceptedPointAtMillis) / 1000.0
+                } else {
+                    0.0
+                }
+                if (dtSeconds >= 1.0 && segmentMeters / dtSeconds > 8.0) return
             }
             lastLatitude = location.latitude
             lastLongitude = location.longitude

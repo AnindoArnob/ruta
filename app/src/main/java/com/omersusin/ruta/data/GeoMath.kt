@@ -27,6 +27,33 @@ object GeoMath {
     }
 
     /**
+     * Display simplification: keep the first/last point and any point at
+     * least [minMoveMeters] from the last kept one. Stationary GPS jitter
+     * (indoor fixes bouncing ±30 m) otherwise draws scribble routes and
+     * inflates the cumulative map. Stored data is never modified.
+     */
+    fun simplified(
+        points: List<RoutePointEntity>,
+        minMoveMeters: Double,
+    ): List<RoutePointEntity> {
+        if (points.size < 3) return points
+        val kept = mutableListOf(points.first())
+        for (index in 1 until points.size) {
+            val last = kept.last()
+            val point = points[index]
+            if (distanceMeters(
+                    last.latitude, last.longitude,
+                    point.latitude, point.longitude,
+                ) >= minMoveMeters
+            ) {
+                kept += point
+            }
+        }
+        if (kept.last().seq != points.last().seq) kept += points.last()
+        return kept
+    }
+
+    /**
      * Per-kilometre split durations (seconds) for [points] in recording
      * order. Crossing times are linearly interpolated between the points
      * bracketing each kilometre boundary. A trailing partial kilometre

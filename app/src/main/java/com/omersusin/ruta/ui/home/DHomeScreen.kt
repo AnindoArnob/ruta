@@ -340,7 +340,7 @@ fun DHomeContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 416.dp)
+                .padding(end = 20.dp, bottom = 436.dp)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onStartWalkClick()
@@ -384,9 +384,8 @@ fun DHomeContent(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(400.dp)
+                .height(420.dp)
                 .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .background(RutaSheet),
@@ -394,6 +393,7 @@ fun DHomeContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp),
             ) {
                 Box(

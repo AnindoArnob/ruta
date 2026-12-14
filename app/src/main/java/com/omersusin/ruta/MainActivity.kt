@@ -317,7 +317,8 @@ private fun RutaRoot(
         workoutRepository.observeLatestFinishedRoutePoints()
     }.collectAsState(initial = emptyList())
     val latestRoutePoints = remember(latestRouteEntities) {
-        latestRouteEntities.map { LatLng(it.latitude, it.longitude) }
+        GeoMath.simplified(latestRouteEntities, 15.0)
+            .map { LatLng(it.latitude, it.longitude) }
     }
     val latestBreakEntities by remember(workoutRepository) {
         workoutRepository.observeLatestFinishedBreakMarkers()
@@ -339,7 +340,8 @@ private fun RutaRoot(
         else workoutRepository.observeRoutePoints(id)
     }.collectAsState(initial = emptyList())
     val liveRoutePoints = remember(liveRouteEntities) {
-        liveRouteEntities.map { LatLng(it.latitude, it.longitude) }
+        GeoMath.simplified(liveRouteEntities, 10.0)
+            .map { LatLng(it.latitude, it.longitude) }
     }
     val liveBreakEntities by remember(liveState.workoutId, workoutRepository) {
         val id = liveState.workoutId
@@ -408,12 +410,18 @@ private fun RutaRoot(
                 val accepted = mutableListOf<LatLng>()
                 nearMedian.forEach { point ->
                     val last = accepted.lastOrNull()
-                    if (last == null || GeoMath.distanceMeters(
+                    if (last == null) {
+                        accepted += LatLng(point.latitude, point.longitude)
+                    } else {
+                        val stepMeters = GeoMath.distanceMeters(
                             last.latitude, last.longitude,
                             point.latitude, point.longitude,
-                        ) <= 300.0
-                    ) {
-                        accepted += LatLng(point.latitude, point.longitude)
+                        )
+                        // 25 m floor kills stationary jitter scribbles;
+                        // 300 m ceiling kills remaining teleports.
+                        if (stepMeters in 25.0..300.0) {
+                            accepted += LatLng(point.latitude, point.longitude)
+                        }
                     }
                 }
                 accepted
@@ -449,7 +457,8 @@ private fun RutaRoot(
         else workoutRepository.observeManualMarkers(id)
     }.collectAsState(initial = emptyList())
     val detailRoutePoints = remember(detailRouteEntities) {
-        detailRouteEntities.map { LatLng(it.latitude, it.longitude) }
+        GeoMath.simplified(detailRouteEntities, 15.0)
+            .map { LatLng(it.latitude, it.longitude) }
     }
 
     var nowPoint by remember { mutableStateOf<LatLng?>(null) }
@@ -774,7 +783,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.HOME,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             DHomeContent(
             stepsToday = todaySteps,
@@ -820,7 +829,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.LIVE,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             LiveWorkoutContent(
             routePoints = liveRoutePoints,
@@ -853,7 +862,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.MAP,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             CumulativeMapContent(
                 allRouteSegments = allRouteSegments,
@@ -868,7 +877,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.HISTORY,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             HistoryContent(
                 days = historyDays,
@@ -889,7 +898,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.WORKOUT_DETAIL,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             val workout = detailWorkout
             if (workout != null) {
@@ -913,7 +922,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.STATS,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             StatsContent(
             snapshot = stats,
@@ -946,7 +955,7 @@ private fun RutaRoot(
         AnimatedVisibility(
             visible = screen == RutaScreen.SETTINGS,
             enter = fadeIn(tween(250)),
-            exit = fadeOut(tween(200)),
+            exit = fadeOut(tween(1)),
         ) {
             SettingsContent(
             settings = settings,

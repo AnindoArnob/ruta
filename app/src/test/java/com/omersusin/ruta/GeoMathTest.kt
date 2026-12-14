@@ -36,6 +36,19 @@ class GeoMathTest {
     }
 
     @Test
+    fun simplifiedDropsStationaryJitterKeepsEnds() {
+        fun p(seq: Int, metersEast: Int) = RoutePointEntity(
+            workoutId = 1, seq = seq, latitude = 0.0,
+            longitude = metersEast / 111194.92664455874,
+            recordedAtMillis = seq * 1000L, accuracyMeters = 5f,
+        )
+        // Jitter bouncing ±10 m, then real movement to 200 m.
+        val points = listOf(p(0, 0), p(1, 8), p(2, -9), p(3, 7), p(4, 60), p(5, 120), p(6, 200))
+        val kept = GeoMath.simplified(points, minMoveMeters = 25.0)
+        assertEquals(listOf(0, 4, 5, 6), kept.map { it.seq })
+    }
+
+    @Test
     fun kmSplits_noFullKilometerReturnsEmpty() {
         val points = listOf(
             RoutePointEntity(workoutId = 1, seq = 0, latitude = 0.0, longitude = 0.0, recordedAtMillis = 0L, accuracyMeters = 5f),
