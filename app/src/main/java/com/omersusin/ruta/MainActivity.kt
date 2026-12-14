@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -263,11 +264,28 @@ private fun RutaRoot(
     val stats by remember(statsRepository, settings.goalSteps) {
         statsRepository.observeStats(settings.goalSteps)
     }.collectAsState(initial = null)
-    val yearMonth = remember(today) { YearMonth.from(today) }
+    // Stats month paging: offset 0 = current month, negative goes back.
+    var statsMonthOffset by remember { mutableIntStateOf(0) }
+    val yearMonth = remember(today, statsMonthOffset) {
+        YearMonth.from(today).plusMonths(statsMonthOffset.toLong())
+    }
     val monthSteps by remember(stepRepository, yearMonth) {
         stepRepository.observeStepsBetween(
             yearMonth.atDay(1).toEpochDay(),
             yearMonth.atEndOfMonth().toEpochDay(),
+        )
+    }.collectAsState(initial = emptyMap())
+    val prevMonthSteps by remember(stepRepository, yearMonth) {
+        val prev = yearMonth.minusMonths(1)
+        stepRepository.observeStepsBetween(
+            prev.atDay(1).toEpochDay(),
+            prev.atEndOfMonth().toEpochDay(),
+        )
+    }.collectAsState(initial = emptyMap())
+    val yearSteps by remember(stepRepository, yearMonth) {
+        stepRepository.observeStepsBetween(
+            yearMonth.atDay(1).withDayOfYear(1).toEpochDay(),
+            yearMonth.atDay(1).withDayOfYear(1).plusYears(1).minusDays(1).toEpochDay(),
         )
     }.collectAsState(initial = emptyMap())
 
@@ -709,6 +727,10 @@ private fun RutaRoot(
             shareEnabled = latestRoutePoints.size >= 2,
             onShareClick = { shareCard() },
             onBackClick = { screen = RutaScreen.HOME },
+            monthOffset = statsMonthOffset,
+            onMonthOffsetChange = { statsMonthOffset = it },
+            prevMonthSteps = prevMonthSteps,
+            yearSteps = yearSteps,
             )
         }
 

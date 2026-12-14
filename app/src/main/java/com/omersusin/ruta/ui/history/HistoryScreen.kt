@@ -85,6 +85,17 @@ private fun fmtDateTime(millis: Long): String =
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
         .replaceFirstChar { it.uppercase() }
 
+/** Auto title by start hour — makes history feel authored, not logged. */
+private fun autoWalkTitle(millis: Long): String {
+    val hour = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour
+    return when (hour) {
+        in 5..10 -> "Sabah turu"
+        in 11..16 -> "Öğle turu"
+        in 17..21 -> "Akşam turu"
+        else -> "Gece turu"
+    }
+}
+
 private fun fmtTime(millis: Long): String =
     DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("tr-TR"))
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
@@ -155,14 +166,15 @@ fun HistoryContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = workout.startedAtMillis.let { fmtDateTime(it) },
-                                fontSize = 14.sp,
+                                text = autoWalkTitle(workout.startedAtMillis),
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RutaInk,
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = "${fmtDistance(workout.distanceMeters, useKm)} · " +
+                                text = "${fmtDateTime(workout.startedAtMillis)} · " +
+                                    "${fmtDistance(workout.distanceMeters, useKm)} · " +
                                     "${fmtDurationClock(workout.durationSeconds)} · " +
                                     "${numberFormat.format(workout.steps)} adım",
                                 fontSize = 12.sp,

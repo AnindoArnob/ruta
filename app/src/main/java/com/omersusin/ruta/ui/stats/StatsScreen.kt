@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -65,9 +66,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Stats: monthly heatmap (tap a day for detail), last-7-days chart,
- * personal records and the local badge shelf. Month paging is a
- * later pass (TODO(stats-nav)); current month only for now.
+ * Stats: paged monthly heatmap (tap a day for detail), year bars,
+ * last-7-days chart, personal records + distance equivalences and
+ * the local badge shelf. Month paging via [monthOffset].
  */
 @Composable
 fun StatsContent(
@@ -81,6 +82,10 @@ fun StatsContent(
     shareEnabled: Boolean,
     onShareClick: () -> Unit,
     onBackClick: () -> Unit,
+    monthOffset: Int = 0,
+    onMonthOffsetChange: (Int) -> Unit = {},
+    prevMonthSteps: Map<Long, Long> = emptyMap(),
+    yearSteps: Map<Long, Long> = emptyMap(),
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -92,8 +97,16 @@ fun StatsContent(
         }
     val today = LocalDate.now()
     var selectedEpochDay by remember { mutableLongStateOf(today.toEpochDay()) }
-    val month = YearMonth.now()
+    val month = YearMonth.from(today).plusMonths(monthOffset.toLong())
     val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("tr-TR")).format(month)
+    // Keep the selected day inside the displayed month when paging.
+    LaunchedEffect(month) {
+        selectedEpochDay = if (monthOffset == 0) {
+            today.toEpochDay()
+        } else {
+            month.atDay(1).toEpochDay()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -133,9 +146,46 @@ fun StatsContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Monthly heatmap.
-        Text(monthTitle.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
-        Spacer(modifier = Modifier.height(4.dp))
+        // Monthly heatmap with month paging.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MonthPagerButton(symbol = "‹", enabled = monthOffset > -24) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onMonthOffsetChange(monthOffset - 1)
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                monthTitle.replaceFirstChar { it.uppercase() },
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = RutaInk,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            MonthPagerButton(symbol = "›", enabled = monthOffset < 0) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onMonthOffsetChange(monthOffset + 1)
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        val monthTotal = monthSteps.values.sum()
+        val prevTotal = prevMonthSteps.values.sum()
+        val monthLine = buildString {
+            append("${numberFormat.format(monthTotal)} adım")
+            if (monthTotal > 0L) {
+                append(" · ≈ ${fmtDistanceKm(monthTotal * strideMeters / 1000.0)}")
+            }
+            if (prevTotal > 0L && monthTotal > 0L) {
+                val delta = ((monthTotal - prevTotal) * 100 / prevTotal).toInt()
+                append(
+                    if (delta >= 0) " · geçen aya göre +%$delta"
+                    else " · geçen aya göre %$delta",
+                )
+            }
+        }
+        Text(monthLine, fontSize = 12.sp, color = RutaMuted)
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             "Bir güne dokun: adım ve tahminî mesafe.",
             fontSize = 12.sp,
@@ -290,6 +340,82 @@ fun StatsContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        // Year summary: 12 month bars for the displayed month's year.
+        val yearTotalSteps = yearSteps.values.sum()
+        if (yearTotalSteps > 0L) {
+            Text(
+                "${month.year} yılı",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = RutaInk,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${numberFormat.format(yearTotalSteps)} adım · ≈ " +
+                    fmtDistanceKm(yearTotalSteps * strideMeters / 1000.0),
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val monthTotals = (1..12).map { m ->
+                        val ym = YearMonth.of(month.year, m)
+                        yearSteps.entries
+                            .filter { (epochDay, _) ->
+                                epochDay in ym.atDay(1).toEpochDay()..ym.atEndOfMonth().toEpochDay()
+                            }
+                            .sumOf { it.value }
+                    }
+                    val maxMonth = monthTotals.maxOrNull() ?: 0L
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        monthTotals.forEachIndexed { index, total ->
+                            val fraction = if (maxMonth > 0L) total.toFloat() / maxMonth else 0f
+                            val isCurrentMonth = month.year == today.year &&
+                                index + 1 == today.monthValue
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(16.dp)
+                                        .height((6 + 52 * fraction).dp)
+                                        .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                                        .background(
+                                            if (isCurrentMonth) RutaCoral
+                                            else RutaInk.copy(alpha = 0.75f),
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = RutaHairline)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        listOf("O", "Ş", "M", "N", "M", "H", "T", "A", "E", "E", "K", "A")
+                            .forEachIndexed { index, letter ->
+                                val isCurrentMonth = month.year == today.year &&
+                                    index + 1 == today.monthValue
+                                Text(
+                                    text = letter,
+                                    fontSize = 9.sp,
+                                    textAlign = TextAlign.Center,
+                                    color = if (isCurrentMonth) RutaCoral else RutaMuted,
+                                    fontWeight = if (isCurrentMonth) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+
         // Records.
         Text("Rekorlar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
@@ -307,11 +433,24 @@ fun StatsContent(
                 )
                 RecordRow("Antrenman sayısı", numberFormat.format((snapshot?.workoutCount ?: 0).toLong()))
                 RecordRow(
+                    "Toplam mesafe (tahminî)",
+                    fmtDistanceKm((snapshot?.totalSteps ?: 0L) * strideMeters / 1000.0),
+                )
+                RecordRow(
                     "Seri (dondurma haklı)",
                     "${snapshot?.streakDays ?: 0} gün",
                     last = true,
                 )
             }
+        }
+        val lifetimeKm = (snapshot?.totalSteps ?: 0L) * strideMeters / 1000.0
+        if (lifetimeKm > 0.0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = equivalenceSentence(lifetimeKm),
+                fontSize = 13.sp,
+                color = RutaMuted,
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -377,6 +516,47 @@ fun StatsContent(
             fontSize = 11.sp,
             color = RutaMuted,
         )
+    }
+}
+
+@Composable
+private fun MonthPagerButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .size(40.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = CircleShape,
+        color = RutaSheet,
+        shadowElevation = 1.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = symbol,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) RutaInk else RutaMuted.copy(alpha = 0.4f),
+            )
+        }
+    }
+}
+
+/** Human-scale equivalence for lifetime estimated distance (delight, Records). */
+private fun equivalenceSentence(totalKm: Double): String {
+    if (totalKm <= 0.0) return "İlk kilometreler seni bekliyor."
+    val landmarks = listOf(
+        1.56 to "Boğaziçi Köprüsü",
+        42.2 to "bir maraton",
+        450.0 to "İstanbul–Ankara arası",
+        2_490.0 to "İstanbul–Londra arası (kuş uçuşu)",
+    )
+    val match = landmarks.lastOrNull { totalKm >= it.first }
+    return if (match != null) {
+        val times = totalKm / match.first
+        val timesText = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", times)
+        "≈ ${match.second} mesafesinin $timesText katını yürüdün."
+    } else {
+        val pct = (totalKm / 1.56 * 100).toInt()
+        "Boğaziçi Köprüsü uzunluğunun %$pct'si kadar yürüdün."
     }
 }
 
