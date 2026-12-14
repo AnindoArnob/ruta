@@ -385,7 +385,7 @@ fun DHomeContent(
                         "walk" to "Yürüyüş",
                         "dog" to "Köpek",
                         "indoor" to "İç mekân",
-                        "wheelchair" to "Tekerlekli",
+                        "wheelchair" to "Tekerlekli sandalye",
                     ).forEach { (mode, label) ->
                         val selected = mode == selectedWalkMode
                         Surface(
@@ -474,6 +474,15 @@ fun DHomeContent(
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(RutaSheet),
             ) {
+                // Hairline at the sheet top edge: external review found the
+                // light map and white sheet blending together (DT-22).
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(RutaHairline),
+                )
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -579,7 +588,13 @@ fun DHomeContent(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Eyebrow("Pazar mektubu")
+                                    // External review caught this: on Monday the
+                                    // letter is a weekend wrap-up, so labelling it
+                                    // "Pazar mektubu" reads as a date bug. The
+                                    // title follows the actual weekday.
+                                    val isSunday = LocalDate.ofEpochDay(todayEpochDay)
+                                        .dayOfWeek == java.time.DayOfWeek.SUNDAY
+                                    Eyebrow(if (isSunday) "Pazar mektubu" else "Haftanın özeti")
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = sundayLetter,

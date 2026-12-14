@@ -209,7 +209,7 @@ fun LiveWorkoutContent(
                                 when (state.mode) {
                                     "dog" -> "KÖPEK TURU"
                                     "indoor" -> "İÇ MEKÂN"
-                                    "wheelchair" -> "TEKERLEKLİ"
+                                    "wheelchair" -> "TEKERLEKLİ SANDALYE"
                                     else -> "KAYIT"
                                 }
                             },

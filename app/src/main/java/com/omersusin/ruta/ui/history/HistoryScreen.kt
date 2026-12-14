@@ -99,7 +99,7 @@ private fun autoWalkTitle(millis: Long, mode: String = "walk"): String =
     when (mode) {
         "dog" -> "Köpek turu"
         "indoor" -> "İç mekân turu"
-        "wheelchair" -> "Tekerlekli tur"
+        "wheelchair" -> "Tekerlekli sandalye turu"
         else -> {
             val hour = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour
             when (hour) {
