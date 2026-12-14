@@ -50,6 +50,8 @@ import com.omersusin.ruta.data.SettingsRepository
 import com.omersusin.ruta.data.StatsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
+import com.omersusin.ruta.data.export.BackupWorkout
+import com.omersusin.ruta.data.export.RutaExporter
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.StepService
@@ -137,6 +139,7 @@ private fun RutaRoot(
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var calibrating by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
+    var dataStatusText by remember { mutableStateOf<String?>(null) }
     var hasActivityPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -463,6 +466,97 @@ private fun RutaRoot(
         }
     }
 
+    // --- Data export/import (P1-B): files the user keeps ---
+
+    fun shareExportFile(file: java.io.File, mimeType: String, chooserTitle: String) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file,
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, chooserTitle))
+    }
+
+    fun exportBackup() {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val days = stepRepository.getAllDaysOnce()
+                val backups = workoutRepository.getFinishedOnce().map { workout ->
+                    BackupWorkout(
+                        workout = workout,
+                        points = workoutRepository.getRoutePointsOnce(workout.id),
+                        markers = workoutRepository.getAllMarkersOnce(workout.id),
+                    )
+                }
+                val json = RutaExporter.backupJson(days, backups, System.currentTimeMillis())
+                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                val stamp = java.time.LocalDate.now().toString()
+                java.io.File(dir, "ruta-yedek-$stamp.json").apply { writeText(json) }
+            }
+            dataStatusText = "Yedek hazır: ${file.name}"
+            shareExportFile(file, "application/json", "Yedeği paylaş")
+        }
+    }
+
+    fun exportCsv() {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val csv = RutaExporter.dailyStepsCsv(stepRepository.getAllDaysOnce())
+                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                val stamp = java.time.LocalDate.now().toString()
+                java.io.File(dir, "ruta-adimlar-$stamp.csv").apply { writeText(csv) }
+            }
+            dataStatusText = "CSV hazır: ${file.name}"
+            shareExportFile(file, "text/csv", "CSV paylaş")
+        }
+    }
+
+    fun exportGpx() {
+        val workout = detailWorkout ?: return
+        val points = detailRouteEntities
+        if (points.isEmpty()) {
+            Toast.makeText(context, "Bu yürüyüşte rota noktası yok", Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val gpx = RutaExporter.workoutGpx(workout, points)
+                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                val stamp = java.time.LocalDate.now().toString()
+                java.io.File(dir, "ruta-yuruyus-$stamp.gpx").apply { writeText(gpx) }
+            }
+            shareExportFile(file, "application/gpx+xml", "GPX paylaş")
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null && liveState.isRecording) {
+            dataStatusText = "Kayıt sürerken geri yüklenemez; önce yürüyüşü bitir."
+        } else if (uri != null) {
+            scope.launch {
+                try {
+                    val text = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalArgumentException("Dosya okunamadı")
+                    }
+                    val backup = RutaExporter.parseBackupJson(text)
+                    stepRepository.importDays(backup.days)
+                    val inserted = workoutRepository.importWorkouts(backup.workouts)
+                    dataStatusText = "Geri yüklendi: ${backup.days.size} gün, $inserted yürüyüş"
+                } catch (error: Exception) {
+                    dataStatusText = "Geri yükleme başarısız: ${error.message ?: "geçersiz dosya"}"
+                }
+            }
+        }
+    }
+
     fun shareCard() {
         val workout = stats?.latestWorkout
         val points = latestRoutePoints
@@ -707,6 +801,7 @@ private fun RutaRoot(
                         scope.launch { workoutRepository.updateMarkerNote(markerId, note) }
                     },
                     onBackClick = { screen = RutaScreen.HISTORY },
+                    onExportGpxClick = { exportGpx() },
                 )
             }
         }
@@ -791,6 +886,10 @@ private fun RutaRoot(
                     },
                 )
             },
+            onExportBackupClick = { exportBackup() },
+            onExportCsvClick = { exportCsv() },
+            onImportClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+            dataStatusText = dataStatusText,
             )
         }
     }

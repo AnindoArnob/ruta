@@ -86,6 +86,10 @@ fun SettingsContent(
     locationGranted: Boolean,
     onRequestLocationClick: () -> Unit,
     onOpenSystemSettingsClick: () -> Unit,
+    onExportBackupClick: () -> Unit = {},
+    onExportCsvClick: () -> Unit = {},
+    onImportClick: () -> Unit = {},
+    dataStatusText: String? = null,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
 
@@ -425,6 +429,29 @@ fun SettingsContent(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Data backup / export / restore (files the user keeps).
+        SettingsCard {
+            Text("Veri yedeği", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Verin cihazında kalır; yedeği kendin saklarsın. Fotoğraflar yedeğe dahil değildir, işaret notları dahil.",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DataActionButton(text = "JSON yedeği oluştur ve paylaş", filled = true, onClick = onExportBackupClick)
+            Spacer(modifier = Modifier.height(8.dp))
+            DataActionButton(text = "Adımları CSV olarak paylaş", filled = false, onClick = onExportCsvClick)
+            Spacer(modifier = Modifier.height(8.dp))
+            DataActionButton(text = "Yedekten geri yükle", filled = false, onClick = onImportClick)
+            if (dataStatusText != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(dataStatusText, fontSize = 12.sp, color = RutaCoral, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         // Device diagnostics (why steps might be zero).
         SettingsCard {
             Text("Cihaz durumu", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
@@ -517,6 +544,35 @@ private fun FeatureSwitchRow(
                 uncheckedBorderColor = RutaHairline,
             ),
         )
+    }
+}
+
+@Composable
+private fun DataActionButton(text: String, filled: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        shape = RoundedCornerShape(50.dp),
+        color = if (filled) RutaInk else Color.Transparent,
+    ) {
+        Box(
+            modifier = if (filled) Modifier else Modifier.border(1.2.dp, RutaInk.copy(alpha = 0.35f), RoundedCornerShape(50.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (filled) Color.White else RutaInk,
+                maxLines = 1,
+            )
+        }
     }
 }
 

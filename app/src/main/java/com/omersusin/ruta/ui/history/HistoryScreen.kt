@@ -238,6 +238,7 @@ fun WorkoutDetailContent(
     useKm: Boolean,
     onNoteSave: (Long, String?) -> Unit,
     onBackClick: () -> Unit,
+    onExportGpxClick: () -> Unit = {},
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     var expandedMarkerId by remember { mutableStateOf<Long?>(null) }
@@ -267,12 +268,37 @@ fun WorkoutDetailContent(
         HistoryHeader(title = "Yürüyüş detayı", onBackClick = onBackClick)
 
         Spacer(modifier = Modifier.height(20.dp))
-        Text(
-            text = fmtDateTime(workout.startedAtMillis),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = RutaInk,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = fmtDateTime(workout.startedAtMillis),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = RutaInk,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
+                modifier = Modifier
+                    .height(38.dp)
+                    .clickable(onClick = onExportGpxClick),
+                shape = RoundedCornerShape(50.dp),
+                color = RutaInk,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "GPX paylaş",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         Box(

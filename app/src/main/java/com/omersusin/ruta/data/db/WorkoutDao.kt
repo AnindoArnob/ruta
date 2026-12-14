@@ -81,6 +81,24 @@ interface WorkoutDao {
     @Query("SELECT COUNT(*) FROM break_markers WHERE kind = 'marker' AND photoPath IS NOT NULL")
     fun observePhotoMarkerCount(): Flow<Int>
 
+    @Query(
+        """
+        SELECT * FROM workouts
+        WHERE endedAtMillis IS NOT NULL
+        ORDER BY startedAtMillis ASC
+        """,
+    )
+    suspend fun getFinishedOnce(): List<WorkoutEntity>
+
+    @Query("SELECT * FROM route_points WHERE workoutId = :workoutId ORDER BY seq ASC")
+    suspend fun getRoutePointsOnce(workoutId: Long): List<RoutePointEntity>
+
+    @Query("SELECT * FROM break_markers WHERE workoutId = :workoutId ORDER BY startedAtMillis ASC")
+    suspend fun getMarkersOnce(workoutId: Long): List<BreakMarkerEntity>
+
+    @Insert
+    suspend fun insertRoutePoints(points: List<RoutePointEntity>)
+
     @Insert
     suspend fun insertRoutePoint(point: RoutePointEntity)
 

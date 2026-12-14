@@ -142,4 +142,38 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     fun observeLatestFinishedRoutePoints(): Flow<List<RoutePointEntity>> =
         workoutDao.observeLatestFinishedRoutePoints()
+
+    // --- Backup import/export support ---
+
+    suspend fun getFinishedOnce(): List<WorkoutEntity> = workoutDao.getFinishedOnce()
+
+    suspend fun getRoutePointsOnce(workoutId: Long): List<RoutePointEntity> =
+        workoutDao.getRoutePointsOnce(workoutId)
+
+    suspend fun getAllMarkersOnce(workoutId: Long): List<BreakMarkerEntity> =
+        workoutDao.getMarkersOnce(workoutId)
+
+    /**
+     * Inserts backup workouts as NEW rows (fresh ids, points/markers
+     * remapped). Photo paths are dropped — photos are not in the backup.
+     * Returns how many workouts were inserted.
+     */
+    suspend fun importWorkouts(
+        backups: List<com.omersusin.ruta.data.export.BackupWorkout>,
+    ): Int {
+        backups.forEach { backup ->
+            val newId = workoutDao.insertWorkout(backup.workout.copy(id = 0))
+            if (backup.points.isNotEmpty()) {
+                workoutDao.insertRoutePoints(
+                    backup.points.map { it.copy(id = 0, workoutId = newId) },
+                )
+            }
+            backup.markers.forEach { marker ->
+                workoutDao.insertBreakMarker(
+                    marker.copy(id = 0, workoutId = newId, photoPath = null),
+                )
+            }
+        }
+        return backups.size
+    }
 }

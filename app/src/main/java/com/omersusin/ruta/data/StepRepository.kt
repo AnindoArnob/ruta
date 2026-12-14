@@ -30,6 +30,15 @@ class StepRepository(private val database: RutaDatabase) {
     fun observeWeekSteps(fromEpochDay: Long): Flow<Map<Long, Long>> =
         observeStepsBetween(fromEpochDay, fromEpochDay + 6)
 
+    suspend fun getAllDaysOnce(): List<DailyStepsEntity> = dao.getAllDaysOnce()
+
+    /** Import days from a backup: existing days are overwritten by file values. */
+    suspend fun importDays(days: List<DailyStepsEntity>) {
+        database.withTransaction {
+            days.forEach { dao.upsertDay(it) }
+        }
+    }
+
     fun observeStepsBetween(fromEpochDay: Long, toEpochDay: Long): Flow<Map<Long, Long>> =
         dao.observeRange(fromEpochDay, toEpochDay)
             .map { rows -> rows.associate { it.epochDay to it.steps } }
