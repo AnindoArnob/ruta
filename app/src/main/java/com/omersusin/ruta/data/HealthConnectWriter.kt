@@ -5,9 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Metadata
-import androidx.health.connect.client.time.TimeRangeFilter
 import com.omersusin.ruta.data.db.DailyStepsEntity
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -51,8 +49,8 @@ object HealthConnectWriter {
         runCatching {
             client.deleteRecords(
                 recordType = StepsRecord::class,
-                timeRangeFilter = TimeRangeFilter.between(Instant.MIN, Instant.MAX),
-                clientRecordIds = recordIds,
+                recordIdsList = emptyList(),
+                clientRecordIdsList = recordIds,
             )
         }
 

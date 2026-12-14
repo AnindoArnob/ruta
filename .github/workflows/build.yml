@@ -19,6 +19,19 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Cache Gradle resolution: the plugin portal occasionally fails to
+      # resolve plugin markers transiently, and a warm cache also speeds
+      # most runs up. Keyed on build scripts and version catalog.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.toml', '**/*.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       # Manual SDK install: setup-android@v3 tries the removed legacy
       # "tools" package against cmdline-tools 16 and fails (CI attempt 1).
       - name: Download Android cmdline tools
