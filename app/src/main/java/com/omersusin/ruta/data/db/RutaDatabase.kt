@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutePointEntity::class,
         BreakMarkerEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class RutaDatabase : RoomDatabase() {
@@ -71,6 +71,13 @@ abstract class RutaDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'break'")
                 db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `photoPath` TEXT")
                 db.execSQL("ALTER TABLE `break_markers` ADD COLUMN `note` TEXT")
+            }
+        }
+
+        /** v4 -> v5: manual day-step corrections are flagged so UI can say "düzeltilmiş". */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `daily_steps` ADD COLUMN `manuallyCorrected` INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

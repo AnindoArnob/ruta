@@ -43,6 +43,29 @@ class StepRepository(private val database: RutaDatabase) {
         dao.observeRange(fromEpochDay, toEpochDay)
             .map { rows -> rows.associate { it.epochDay to it.steps } }
 
+    fun observeManualDays(): Flow<Set<Long>> =
+        dao.observeManualDays().map { it.toSet() }
+
+    suspend fun getHourSteps(epochDay: Long, hourOfDay: Int): Long =
+        dao.getHour(epochDay, hourOfDay)?.steps ?: 0L
+
+    /**
+     * Manual correction for one day (phone left behind, desk treadmill).
+     * Sets the day total outright and flags it; later sensor steps add on top.
+     */
+    suspend fun correctDaySteps(epochDay: Long, steps: Long, nowMillis: Long) {
+        database.withTransaction {
+            dao.upsertDay(
+                DailyStepsEntity(
+                    epochDay = epochDay,
+                    steps = steps.coerceAtLeast(0L),
+                    updatedAtMillis = nowMillis,
+                    manuallyCorrected = true,
+                ),
+            )
+        }
+    }
+
     /**
      * Records one sensor reading. The read-modify-write of day total, hour
      * bucket and sensor baseline happens in a single transaction, so a
@@ -66,6 +89,7 @@ class StepRepository(private val database: RutaDatabase) {
                         epochDay = epochDay,
                         steps = (day?.steps ?: 0L) + delta,
                         updatedAtMillis = nowMillis,
+                        manuallyCorrected = day?.manuallyCorrected ?: false,
                     ),
                 )
                 val hour = dao.getHour(epochDay, hourOfDay)

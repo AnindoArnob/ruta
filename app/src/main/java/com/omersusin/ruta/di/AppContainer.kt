@@ -23,6 +23,7 @@ class AppContainer(context: Context) {
                 RutaDatabase.MIGRATION_1_2,
                 RutaDatabase.MIGRATION_2_3,
                 RutaDatabase.MIGRATION_3_4,
+                RutaDatabase.MIGRATION_4_5,
             )
             .build()
     }

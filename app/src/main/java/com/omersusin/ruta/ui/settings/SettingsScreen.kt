@@ -78,6 +78,7 @@ fun SettingsContent(
     onShowMarkerControlsChange: (Boolean) -> Unit,
     onCalibrateClick: () -> Unit = {},
     onShowNowPlayingChange: (Boolean) -> Unit,
+    onHourlyReminderChange: (Boolean) -> Unit = {},
     nowPlayingAccessGranted: Boolean,
     onNowPlayingAccessClick: () -> Unit,
     stepSensorAvailable: Boolean,
@@ -408,6 +409,13 @@ fun SettingsContent(
                 description = "Canlı ekranda çalan şarkının kapağını gösterir.",
                 checked = settings.showNowPlaying,
                 onCheckedChange = onShowNowPlayingChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Saatlik hatırlatma",
+                description = "Son saatte az adım kaldıysa günde birkaç kez nazikçe haber verir. Kapalıyken hiç bildirim gelmez.",
+                checked = settings.hourlyReminderEnabled,
+                onCheckedChange = onHourlyReminderChange,
             )
             if (settings.showNowPlaying && !nowPlayingAccessGranted) {
                 Spacer(modifier = Modifier.height(8.dp))

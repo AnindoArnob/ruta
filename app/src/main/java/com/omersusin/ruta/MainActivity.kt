@@ -64,6 +64,7 @@ import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
 import com.omersusin.ruta.ui.stats.StatsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
+import com.omersusin.ruta.service.HourlyReminderScheduler
 import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.io.File
@@ -145,6 +146,15 @@ private fun RutaRoot(
     // Refresh the home widget whenever the app comes to the foreground.
     LaunchedEffect(Unit) {
         RutaWidgetUpdater.updateAll(context)
+    }
+
+    // Opt-in hourly reminder alarm follows its toggle.
+    LaunchedEffect(settings.hourlyReminderEnabled) {
+        if (settings.hourlyReminderEnabled) {
+            HourlyReminderScheduler.schedule(context)
+        } else {
+            HourlyReminderScheduler.cancel(context)
+        }
     }
     var hasActivityPermission by remember {
         mutableStateOf(
@@ -291,6 +301,9 @@ private fun RutaRoot(
             prev.atEndOfMonth().toEpochDay(),
         )
     }.collectAsState(initial = emptyMap())
+    val manualDays by remember(stepRepository) {
+        stepRepository.observeManualDays()
+    }.collectAsState(initial = emptySet())
     val yearSteps by remember(stepRepository, yearMonth) {
         stepRepository.observeStepsBetween(
             yearMonth.atDay(1).withDayOfYear(1).toEpochDay(),
@@ -832,6 +845,16 @@ private fun RutaRoot(
             onMonthOffsetChange = { statsMonthOffset = it },
             prevMonthSteps = prevMonthSteps,
             yearSteps = yearSteps,
+            manualDays = manualDays,
+            onCorrectSteps = { epochDay, steps ->
+                scope.launch {
+                    stepRepository.correctDaySteps(
+                        epochDay,
+                        steps,
+                        System.currentTimeMillis(),
+                    )
+                }
+            },
             )
         }
 
@@ -871,6 +894,9 @@ private fun RutaRoot(
             onWeightChange = { kg -> scope.launch { settingsRepository.setWeightKg(kg) } },
             onShowNowPlayingChange = { shown ->
                 scope.launch { settingsRepository.setShowNowPlaying(shown) }
+            },
+            onHourlyReminderChange = { enabled ->
+                scope.launch { settingsRepository.setHourlyReminderEnabled(enabled) }
             },
             nowPlayingAccessGranted = nowPlayingAccessGranted,
             onNowPlayingAccessClick = {

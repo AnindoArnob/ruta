@@ -32,9 +32,12 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val enabled = (context.applicationContext as RutaApp).container
-                    .settingsRepository.settings.first().trackingEnabled
-                if (enabled) StepService.start(context)
+                val settings = (context.applicationContext as RutaApp).container
+                    .settingsRepository.settings.first()
+                if (settings.trackingEnabled) StepService.start(context)
+                if (settings.hourlyReminderEnabled) {
+                    com.omersusin.ruta.service.HourlyReminderScheduler.schedule(context)
+                }
             } catch (e: Exception) {
                 // Device protection state unknown; opening the app retries.
             } finally {

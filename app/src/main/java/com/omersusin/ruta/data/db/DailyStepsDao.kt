@@ -32,6 +32,9 @@ interface DailyStepsDao {
     @Query("SELECT * FROM daily_steps ORDER BY epochDay ASC")
     suspend fun getAllDaysOnce(): List<DailyStepsEntity>
 
+    @Query("SELECT epochDay FROM daily_steps WHERE manuallyCorrected = 1")
+    fun observeManualDays(): Flow<List<Long>>
+
     @Query("SELECT * FROM sensor_state WHERE id = 1")
     suspend fun getSensorState(): SensorStateEntity?
 

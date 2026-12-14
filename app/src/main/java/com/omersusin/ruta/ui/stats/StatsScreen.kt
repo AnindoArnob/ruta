@@ -22,13 +22,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +90,8 @@ fun StatsContent(
     onMonthOffsetChange: (Int) -> Unit = {},
     prevMonthSteps: Map<Long, Long> = emptyMap(),
     yearSteps: Map<Long, Long> = emptyMap(),
+    manualDays: Set<Long> = emptySet(),
+    onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -261,32 +267,91 @@ fun StatsContent(
         Spacer(modifier = Modifier.height(12.dp))
         val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
         val selectedSteps = monthSteps[selectedEpochDay] ?: weekSteps[selectedEpochDay] ?: 0L
+        var correcting by remember { mutableStateOf(false) }
+        var correctionDraft by remember { mutableStateOf("") }
         Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
-                        .format(selectedDate)
-                        .replaceFirstChar { it.uppercase() },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RutaInk,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
+                            .format(selectedDate)
+                            .replaceFirstChar { it.uppercase() },
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "Düzelt",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RutaCoral,
+                        modifier = Modifier
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                correctionDraft = selectedSteps.toString()
+                                correcting = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 if (selectedSteps > 0L) {
                     val distanceText = fmtDistanceKm(selectedSteps * strideMeters / 1000.0)
                     Text(
-                        text = "${numberFormat.format(selectedSteps)} adım · ≈ $distanceText tahminî",
+                        text = "${numberFormat.format(selectedSteps)} adım · ≈ $distanceText tahminî" +
+                            if (selectedEpochDay in manualDays) " · düzeltilmiş" else "",
                         fontSize = 13.sp,
                         color = RutaMuted,
                     )
                 } else {
                     Text(
-                        text = "Bu gün için kayıt yok.",
+                        text = "Bu gün için kayıt yok. Telefon yanında değildiyse düzeltip ekleyebilirsin.",
                         fontSize = 13.sp,
                         color = RutaMuted,
                     )
                 }
             }
+        }
+        if (correcting) {
+            AlertDialog(
+                onDismissRequest = { correcting = false },
+                title = { Text("Günün adım sayısını düzelt") },
+                text = {
+                    Column {
+                        Text(
+                            text = "Telefonun yanında olmadığı veya sayılmayan adımlar için doğru sayıyı yaz.",
+                            fontSize = 13.sp,
+                            color = RutaMuted,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = correctionDraft,
+                            onValueChange = { value ->
+                                correctionDraft = value.filter(Char::isDigit).take(7)
+                            },
+                            label = { Text("Adım") },
+                            singleLine = true,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            correctionDraft.toLongOrNull()?.let { steps ->
+                                onCorrectSteps(selectedEpochDay, steps)
+                            }
+                            correcting = false
+                        },
+                    ) { Text("Kaydet") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { correcting = false }) { Text("Vazgeç") }
+                },
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))

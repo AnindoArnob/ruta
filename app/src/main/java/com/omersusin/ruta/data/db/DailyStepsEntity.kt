@@ -13,4 +13,6 @@ data class DailyStepsEntity(
     @PrimaryKey val epochDay: Long,
     val steps: Long,
     val updatedAtMillis: Long,
+    /** True after a manual correction in Stats; sensor adds preserve it. */
+    val manuallyCorrected: Boolean = false,
 )

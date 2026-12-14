@@ -45,6 +45,8 @@ data class RutaSettings(
     val calibrationBannerDismissed: Boolean = false,
     /** Show the now-playing pill on the live screen (needs notification access). */
     val showNowPlaying: Boolean = false,
+    /** Opt-in hourly "you're behind" ping (Reddit: loved when optional, hated when forced). */
+    val hourlyReminderEnabled: Boolean = false,
 )
 
 class SettingsRepository(context: Context) {
@@ -71,6 +73,7 @@ class SettingsRepository(context: Context) {
                 strideCalibrated = prefs[Keys.STRIDE_CALIBRATED] ?: false,
                 calibrationBannerDismissed = prefs[Keys.CALIBRATION_DISMISSED] ?: false,
                 showNowPlaying = prefs[Keys.SHOW_NOW_PLAYING] ?: false,
+                hourlyReminderEnabled = prefs[Keys.HOURLY_REMINDER] ?: false,
             )
         }
 
@@ -114,6 +117,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.SHOW_NOW_PLAYING] = shown }
     }
 
+    suspend fun setHourlyReminderEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.HOURLY_REMINDER] = enabled }
+    }
+
     suspend fun setTrackingEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.TRACKING_ENABLED] = enabled }
     }
@@ -140,5 +147,6 @@ class SettingsRepository(context: Context) {
         val STRIDE_CALIBRATED = booleanPreferencesKey("stride_calibrated")
         val CALIBRATION_DISMISSED = booleanPreferencesKey("calibration_banner_dismissed")
         val SHOW_NOW_PLAYING = booleanPreferencesKey("show_now_playing")
+        val HOURLY_REMINDER = booleanPreferencesKey("hourly_reminder_enabled")
     }
 }
