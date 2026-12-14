@@ -35,8 +35,22 @@ import kotlinx.coroutines.launch
 object HourlyReminderScheduler {
 
     private const val REQUEST_CODE = 4242
+    private const val MUTE_REQUEST_CODE = 4244
+    const val ACTION_MUTE_REMINDER = "com.omersusin.ruta.action.MUTE_HOURLY_REMINDER"
     const val NOTIFICATION_ID = 4243
     const val CHANNEL_ID = "ruta_hourly_reminder"
+
+    fun mutePendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, HourlyReminderReceiver::class.java).apply {
+            action = ACTION_MUTE_REMINDER
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            MUTE_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
 
     fun schedule(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -76,7 +90,18 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                maybeNotify(context)
+                if (intent?.action == HourlyReminderScheduler.ACTION_MUTE_REMINDER) {
+                    // Notification "Sessiz" action (RE adoption pack): turning
+                    // the reminder off beats a settings hunt. The Settings
+                    // switch reflects the same persisted flag.
+                    val container = (context.applicationContext as RutaApp).container
+                    container.settingsRepository.setHourlyReminderEnabled(false)
+                    HourlyReminderScheduler.cancel(context)
+                    NotificationManagerCompat.from(context)
+                        .cancel(HourlyReminderScheduler.NOTIFICATION_ID)
+                } else {
+                    maybeNotify(context)
+                }
             } catch (e: Exception) {
                 // A missed nudge is never worth crashing over.
             } finally {
@@ -143,6 +168,11 @@ class HourlyReminderReceiver : BroadcastReceiver() {
             .setContentTitle("Son saatte ${numberFormat.format(lastHourSteps)} adım")
             .setContentText("Hedefe ${numberFormat.format(remaining)} adım kaldı — kısa bir tur?")
             .setContentIntent(pendingIntent)
+            .addAction(
+                R.drawable.ic_stat_ruta,
+                "Sessiz",
+                HourlyReminderScheduler.mutePendingIntent(context),
+            )
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context)

@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import android.location.Location
 import android.location.LocationListener
@@ -195,6 +196,18 @@ private fun RutaRoot(
         (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager)
             .getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
     }
+    val powerManager = remember {
+        context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    }
+    var batteryExempt by remember {
+        mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
+    val powerManager = remember {
+        context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    }
+    var batteryExempt by remember {
+        mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
     var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -331,6 +344,10 @@ private fun RutaRoot(
                     context,
                     Manifest.permission.ACCESS_FINE_LOCATION,
                 ) == PackageManager.PERMISSION_GRANTED
+                batteryExempt =
+                    powerManager.isIgnoringBatteryOptimizations(context.packageName)
+                batteryExempt =
+                    powerManager.isIgnoringBatteryOptimizations(context.packageName)
                 if (hasActivityPermission && settings.trackingEnabled) {
                     StepService.start(context)
                 }
@@ -343,6 +360,9 @@ private fun RutaRoot(
     val todaySteps by remember(stepRepository, today) {
         stepRepository.observeTodaySteps(today.toEpochDay())
     }.collectAsState(initial = 0L)
+    val todayHourlySteps by remember(stepRepository, today) {
+        stepRepository.observeHourlyForDay(today.toEpochDay())
+    }.collectAsState(initial = emptyMap())
     val weekSteps by remember(stepRepository, monday) {
         stepRepository.observeWeekSteps(monday.toEpochDay())
     }.collectAsState(initial = emptyMap())
@@ -1243,6 +1263,7 @@ private fun RutaRoot(
                     it.distanceMeters,
                 )
             },
+            todayHourlySteps = todayHourlySteps,
             insights = insights,
             onShareMonthClick = { shareMonthCard() },
             aiText = aiText ?: settings.aiCacheText.takeIf { it.isNotBlank() },
@@ -1337,6 +1358,28 @@ private fun RutaRoot(
                 )
             },
             stepSensorAvailable = stepSensorAvailable,
+            batteryExempt = batteryExempt,
+            onRequestBatteryExemptionClick = {
+                // Reliability pack: ask the system battery exemption (Stepsy
+                // pattern). Fall back to App info if the OEM settings
+                // activity is missing. State refreshes on ON_RESUME.
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(Uri.parse("package:${context.packageName}")),
+                    )
+                } catch (error: Exception) {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(Uri.parse("package:${context.packageName}")),
+                        )
+                    } catch (ignored: Exception) {
+                        // No settings surface on this ROM; Diagnostics row
+                        // keeps showing Kapalı honestly.
+                    }
+                }
+            },
             activityGranted = hasActivityPermission,
             lastRawSensorValue = lastRawSensorValue,
             locationGranted = hasLocationPermission,

@@ -94,6 +94,7 @@ fun StatsContent(
     yearSteps: Map<Long, Long> = emptyMap(),
     manualDays: Set<Long> = emptySet(),
     monthlyWalkInputs: List<MonthlyChallenge.WalkInput> = emptyList(),
+    todayHourlySteps: Map<Int, Long> = emptyMap(),
     onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
     insights: List<com.omersusin.ruta.data.Insight> = emptyList(),
     onShareMonthClick: () -> Unit = {},
@@ -515,6 +516,62 @@ fun StatsContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        // Today hourly bars (RE adoption: Stepsy hourly overview pattern;
+        // the hourly_steps table already recorded every sensor batch).
+        Text("Bugün saatlik", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+        Spacer(modifier = Modifier.height(12.dp))
+        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                val maxHourSteps = todayHourlySteps.values.maxOrNull() ?: 0L
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    for (hour in 0..23) {
+                        val steps = todayHourlySteps[hour] ?: 0L
+                        val fraction = if (maxHourSteps > 0L) {
+                            steps.toFloat() / maxHourSteps.toFloat()
+                        } else {
+                            0f
+                        }
+                        val isCurrentHour = hour == today.hour
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height((4 + 52 * fraction).dp)
+                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                                .background(
+                                    if (isCurrentHour) RutaCoral
+                                    else RutaInk.copy(alpha = 0.25f + 0.55f * fraction),
+                                ),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("00", "06", "12", "18", "24").forEachIndexed { index, label ->
+                        if (index > 0) Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = label,
+                            fontSize = 9.sp,
+                            color = RutaMuted,
+                        )
+                    }
+                }
+                if (maxHourSteps <= 0L) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Bugün henüz saatlik kayıt yok.",
+                        fontSize = 12.sp,
+                        color = RutaMuted,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
         // Last 7 days chart.
         Text("Son 7 gün", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
         Spacer(modifier = Modifier.height(12.dp))
@@ -747,6 +804,14 @@ fun StatsContent(
                         fontSize = 12.sp,
                         color = RutaMuted,
                     )
+                    activeJourney.nextMilestone?.fact?.takeIf { it.isNotBlank() }?.let { fact ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = fact,
+                            fontSize = 11.sp,
+                            color = RutaMuted,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     HorizontalDivider(color = RutaHairline)
                     Spacer(modifier = Modifier.height(12.dp))

@@ -29,6 +29,8 @@ object Journeys {
     data class Milestone(
         val name: String,
         val km: Double,
+        /** Short story or fact shown when this stop is next (Extras). */
+        val fact: String = "",
     ) {
         init {
             require(name.isNotBlank()) { "Milestone name must not be blank." }
@@ -87,10 +89,10 @@ object Journeys {
             description = "Mahallede kısa bir tur. Parkın etrafında sakin bir tempo, acele yok.",
             totalKm = 10.0,
             milestones = listOf(
-                Milestone("Park köşesi", 2.5),
-                Milestone("Yarım tur", 5.0),
-                Milestone("Son köşe", 7.5),
-                Milestone("Şehir turu tamam", 10.0),
+                Milestone("Park köşesi", 2.5, "Parkın etrafında bir tur, kısa mola için güzel mesafe."),
+                Milestone("Yarım tur", 5.0, "Tam yarıdayken şehir geride kalır, öndeki sokaklar seni bekler."),
+                Milestone("Son köşe", 7.5, "Son köşeyi dönünce tur neredeyse bitti sayılır."),
+                Milestone("Şehir turu tamam", 10.0, "Mahalle turu tamam. Ev yaklaştı gibi hissedilebilir."),
             ),
         ),
         JourneyDefinition(
@@ -99,10 +101,10 @@ object Journeys {
             description = "Maraton mesafesini kendi ritminle yürü. Molalar bu yolun parçası.",
             totalKm = 42.2,
             milestones = listOf(
-                Milestone("İlk 10 km", 10.0),
-                Milestone("Yarı maraton", 21.1),
-                Milestone("30 km durağı", 30.0),
-                Milestone("Maraton yolu tamam", 42.2),
+                Milestone("İlk 10 km", 10.0, "İlk 10 kilometre cebinde. Bacaklar ritme alıştı bile."),
+                Milestone("Yarı maraton", 21.1, "Yarı maraton mesafesi yüründü. Yolun yarısı arkanda."),
+                Milestone("30 km durağı", 30.0, "30 kilometrede duvar denilen şey başlar; adımlar küçülür, tempo sakinler."),
+                Milestone("Maraton yolu tamam", 42.2, "42,2 kilometre tamam. Efsane maraton mesafesi, kendi ritminle."),
             ),
         ),
         JourneyDefinition(
@@ -111,10 +113,10 @@ object Journeys {
             description = "Vadiler arasında uzun ve sakin bir yol. Küçük yürüyüşler de bu yola sayılır.",
             totalKm = 100.0,
             milestones = listOf(
-                Milestone("Peri bacaları", 25.0),
-                Milestone("Yarım yol", 50.0),
-                Milestone("Gün batımı durağı", 75.0),
-                Milestone("Kapadokya tamam", 100.0),
+                Milestone("Peri bacaları", 25.0, "Peri bacaları UNESCO mirası; vadiler milyonlarca yılda oyuldu."),
+                Milestone("Yarım yol", 50.0, "Yarım yol 50 kilometre. Kapadokya balonları gün doğumunda kalkar."),
+                Milestone("Gün batımı durağı", 75.0, "Gün batımı durağı. Vadilerde ışık turuncuya döner."),
+                Milestone("Kapadokya tamam", 100.0, "100 kilometre tamam. Göreme tadında bir bitiş."),
             ),
         ),
         JourneyDefinition(
@@ -123,10 +125,10 @@ object Journeys {
             description = "Ülkeyi adım adım dolaşmak gibi uzun bir hayal. Bugünkü küçük tur da başlangıç sayılır.",
             totalKm = 1000.0,
             milestones = listOf(
-                Milestone("İlk çeyrek", 250.0),
-                Milestone("Yarım tur", 500.0),
-                Milestone("Son çeyrek", 750.0),
-                Milestone("Türkiye turu tamam", 1000.0),
+                Milestone("İlk çeyrek", 250.0, "250 kilometre. Birkaç günlük yol mesafesi yüründü."),
+                Milestone("Yarım tur", 500.0, "500 kilometre. İstanbul ile Ankara arası yürüme mesafesinin yarısı."),
+                Milestone("Son çeyrek", 750.0, "750 kilometre. Kalan çeyrek, yolun başı kadar."),
+                Milestone("Türkiye turu tamam", 1000.0, "1000 kilometre tamam. Ülke enine yürünen mesafe cebinde."),
             ),
         ),
     )

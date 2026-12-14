@@ -19,6 +19,12 @@ class StepRepository(private val database: RutaDatabase) {
     fun observeTodaySteps(epochDay: Long): Flow<Long> =
         dao.observeDay(epochDay).map { it?.steps ?: 0L }
 
+    /** Today's per-hour step totals for the Stats hourly chart (hourOfDay 0..23). */
+    fun observeHourlyForDay(epochDay: Long): Flow<Map<Int, Long>> =
+        dao.observeDayHours(epochDay).map { rows ->
+            rows.associate { it.hourOfDay to it.steps }
+        }
+
     /**
      * Steps for the 7 days starting at [fromEpochDay] (week strip on the
      * home sheet). Missing days are simply absent from the map.

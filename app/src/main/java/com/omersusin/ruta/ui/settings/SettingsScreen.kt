@@ -93,6 +93,8 @@ fun SettingsContent(
     nowPlayingAccessGranted: Boolean,
     onNowPlayingAccessClick: () -> Unit,
     stepSensorAvailable: Boolean,
+    batteryExempt: Boolean = false,
+    onRequestBatteryExemptionClick: () -> Unit = {},
     activityGranted: Boolean,
     lastRawSensorValue: Long?,
     locationGranted: Boolean,
@@ -758,8 +760,34 @@ fun SettingsContent(
             DiagnosticRow(
                 "Son sensör değeri",
                 lastRawSensorValue?.let { numberFormat.format(it) } ?: "—",
-                last = true,
             )
+            DiagnosticRow(
+                "Pil muafiyeti",
+                if (batteryExempt) "Açık" else "Kapalı",
+                last = batteryExempt,
+            )
+            if (!batteryExempt) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    modifier = Modifier.clickable(onClick = onRequestBatteryExemptionClick),
+                    shape = RoundedCornerShape(50.dp),
+                    color = RutaInk,
+                ) {
+                    Text(
+                        text = "Pil muafiyeti iste",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+                Text(
+                    text = "Telefon üreticisinin pil tasarrufu adım sayımını arka planda durdurabilir. Muafiyet verirsen sayaç kesintisiz çalışır.",
+                    fontSize = 11.sp,
+                    color = RutaMuted,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

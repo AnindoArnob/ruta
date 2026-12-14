@@ -2,6 +2,7 @@ package com.omersusin.ruta.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,7 +38,9 @@ import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.ArrayDeque
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -299,6 +302,7 @@ class StepService : Service(), SensorEventListener {
             }
         }
         initTextToSpeech()
+        scheduleMidnightReset()
         scope.launch {
             val today = LocalDateTime.now().toLocalDate().toEpochDay()
             todayNotifEpochDay = today
@@ -337,6 +341,25 @@ class StepService : Service(), SensorEventListener {
                 }
                 stopWorkoutRecording()
             }
+            ACTION_MIDNIGHT_RESET -> {
+                // Reliability pack (Stepsy pattern): roll the day over on
+                // time even with no steps and no UI resume, refresh the
+                // notification count and widget, then re-arm.
+                val today = LocalDate.now().toEpochDay()
+                if (today != todayNotifEpochDay) {
+                    todayNotifEpochDay = today
+                    scope.launch {
+                        todayStepsForNotification = (application as RutaApp).container
+                            .stepRepository.observeTodaySteps(today).first()
+                        startForegroundCompat(
+                            workoutActive = recordingWorkoutId != null,
+                            paused = liveState.value.isPaused,
+                        )
+                    }
+                }
+                RutaWidgetUpdater.updateAll(applicationContext)
+                scheduleMidnightReset()
+            }
             ACTION_STOP_SERVICE -> {
                 // Never kill an in-progress workout via the tracking toggle.
                 if (recordingWorkoutId == null) {
@@ -350,6 +373,7 @@ class StepService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(midnightPendingIntent())
         sensorManager.unregisterListener(this)
         stopLocationUpdates()
         handler.removeCallbacks(elapsedTicker)
@@ -360,6 +384,25 @@ class StepService : Service(), SensorEventListener {
         scope.cancel()
         sensorScope.cancel()
         super.onDestroy()
+    }
+
+    private fun midnightPendingIntent(): PendingIntent =
+        PendingIntent.getService(
+            this,
+            MIDNIGHT_REQUEST_CODE,
+            Intent(this, StepService::class.java).setAction(ACTION_MIDNIGHT_RESET),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /** Arms the next local midnight reset. Inexact on purpose (no exact-alarm permission). */
+    private fun scheduleMidnightReset() {
+        val nextMidnight = LocalDateTime.now().toLocalDate().plusDays(1)
+            .atStartOfDay(ZoneId.systemDefault())
+        (getSystemService(ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            nextMidnight.toInstant().toEpochMilli(),
+            midnightPendingIntent(),
+        )
     }
 
     private fun initTextToSpeech() {
@@ -973,6 +1016,8 @@ class StepService : Service(), SensorEventListener {
         const val ACTION_RESUME_WORKOUT = "com.omersusin.ruta.action.RESUME_WORKOUT"
         const val ACTION_STOP_WORKOUT = "com.omersusin.ruta.action.STOP_WORKOUT"
         const val ACTION_STOP_SERVICE = "com.omersusin.ruta.action.STOP_SERVICE"
+        const val ACTION_MIDNIGHT_RESET = "com.omersusin.ruta.action.MIDNIGHT_RESET"
+        const val MIDNIGHT_REQUEST_CODE = 3103
         private const val EXTRA_WORKOUT_ID = "workoutId"
         private const val EXTRA_STARTED_AT = "startedAtMillis"
         private const val EXTRA_MODE = "workoutMode"

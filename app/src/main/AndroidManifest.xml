@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Ask the system battery exemption so OEM killers do not stop counting. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Health Connect: WRITE-ONLY steps (Ruta never reads other apps' data). -->
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />
 
@@ -106,10 +109,48 @@
                 android:resource="@xml/ruta_widget_info" />
         </receiver>
 
+        <!-- Ring widget style (RE adoption pack). -->
+        <receiver
+            android:name=".ui.widget.RutaRingWidgetReceiver"
+            android:exported="true"
+            android:label="Ruta">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ruta_widget_ring_info" />
+        </receiver>
+
+        <!-- Plain widget style, also on the lock screen (keyguard category). -->
+        <receiver
+            android:name=".ui.widget.RutaPlainWidgetReceiver"
+            android:exported="true"
+            android:label="Ruta">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ruta_widget_plain_info" />
+        </receiver>
+
         <!-- Opt-in hourly step reminder (Settings toggle, off by default). -->
         <receiver
             android:name=".service.HourlyReminderReceiver"
             android:exported="false" />
+
+        <!-- Quick Settings tile toggling daily tracking (RE adoption pack). -->
+        <service
+            android:name=".service.TrackingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_ruta"
+            android:label="Ruta takip"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

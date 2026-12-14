@@ -23,6 +23,9 @@ interface DailyStepsDao {
     @Upsert
     suspend fun upsertHour(entity: HourlyStepsEntity)
 
+    @Query("SELECT * FROM hourly_steps WHERE epochDay = :epochDay ORDER BY hourOfDay ASC")
+    fun observeDayHours(epochDay: Long): Flow<List<HourlyStepsEntity>>
+
     @Query("SELECT * FROM daily_steps WHERE epochDay BETWEEN :fromEpochDay AND :toEpochDay")
     fun observeRange(fromEpochDay: Long, toEpochDay: Long): Flow<List<DailyStepsEntity>>
 
