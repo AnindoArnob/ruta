@@ -63,6 +63,8 @@ data class LiveWorkoutState(
     val steps: Long = 0L,
     val temperatureC: Float? = null,
     val humidityPercent: Int? = null,
+    /** Intent mode of the current workout (walk/dog/indoor/wheelchair). */
+    val mode: String = "walk",
 )
 
 /**
@@ -89,6 +91,7 @@ class StepService : Service(), SensorEventListener {
 
     // Workout recording state (service-process only; UI reads liveState).
     private var recordingWorkoutId: Long? = null
+    private var workoutMode: String = "walk"
     private var workoutStartedAtMillis: Long = 0L
     private var accumulatedPausedMillis: Long = 0L
     private var pausedAtMillis: Long = 0L
@@ -614,6 +617,7 @@ class StepService : Service(), SensorEventListener {
         val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, -1L)
         if (workoutId < 0L) return
         recordingWorkoutId = workoutId
+        workoutMode = intent.getStringExtra(EXTRA_MODE) ?: "walk"
         workoutStartedAtMillis = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
         accumulatedPausedMillis = 0L
         pausedAtMillis = 0L
@@ -750,6 +754,7 @@ class StepService : Service(), SensorEventListener {
             steps = workoutSteps,
             temperatureC = workoutTemperatureC,
             humidityPercent = workoutHumidityPercent,
+            mode = workoutMode,
         )
     }
 
@@ -917,6 +922,7 @@ class StepService : Service(), SensorEventListener {
         const val ACTION_STOP_SERVICE = "com.omersusin.ruta.action.STOP_SERVICE"
         private const val EXTRA_WORKOUT_ID = "workoutId"
         private const val EXTRA_STARTED_AT = "startedAtMillis"
+        private const val EXTRA_MODE = "workoutMode"
 
         /** Shared with the UI (same process by design). */
         val liveState = MutableStateFlow(LiveWorkoutState())
@@ -928,13 +934,19 @@ class StepService : Service(), SensorEventListener {
             )
         }
 
-        fun startWorkout(context: Context, workoutId: Long, startedAtMillis: Long) {
+        fun startWorkout(
+            context: Context,
+            workoutId: Long,
+            startedAtMillis: Long,
+            mode: String = "walk",
+        ) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, StepService::class.java).apply {
                     action = ACTION_START_WORKOUT
                     putExtra(EXTRA_WORKOUT_ID, workoutId)
                     putExtra(EXTRA_STARTED_AT, startedAtMillis)
+                    putExtra(EXTRA_MODE, mode)
                 },
             )
         }

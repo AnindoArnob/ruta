@@ -115,6 +115,7 @@ object RutaExporter {
                 .put("temperatureC", w.temperatureC?.toDouble() ?: JSONObject.NULL)
                 .put("humidityPercent", w.humidityPercent ?: JSONObject.NULL)
                 .put("windKph", w.windKph?.toDouble() ?: JSONObject.NULL)
+                .put("mode", w.mode)
 
             val pointsArray = JSONArray()
             backup.points.sortedBy { it.seq }.forEach { point ->
@@ -187,6 +188,7 @@ object RutaExporter {
                 temperatureC = if (w.isNull("temperatureC")) null else w.optDouble("temperatureC").toFloat(),
                 humidityPercent = if (w.isNull("humidityPercent")) null else w.optInt("humidityPercent"),
                 windKph = if (w.isNull("windKph")) null else w.optDouble("windKph").toFloat(),
+                mode = w.optString("mode", "walk"),
             )
             val points = mutableListOf<RoutePointEntity>()
             val pointsArray = w.optJSONArray("points") ?: JSONArray()

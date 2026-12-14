@@ -132,6 +132,8 @@ fun DHomeContent(
     strideMeters: Float = 0.74f,
     isRecording: Boolean = false,
     sundayLetter: String? = null,
+    selectedWalkMode: String = "walk",
+    onWalkModeSelected: (String) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -331,6 +333,47 @@ fun DHomeContent(
                             modifier = Modifier
                                 .clickable(onClick = onCalibrateDismiss)
                                 .padding(top = 6.dp, end = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Intent-mode chips above the start pill (P4b): walk / dog /
+        // indoor / wheelchair relabel metrics instead of guilting steps.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 508.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "walk" to "Yürüyüş",
+                "dog" to "Köpek",
+                "indoor" to "İç mekân",
+                "wheelchair" to "Tekerlekli",
+            ).forEach { (mode, label) ->
+                val selected = mode == selectedWalkMode
+                Surface(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onWalkModeSelected(mode)
+                        },
+                    shape = RoundedCornerShape(50.dp),
+                    color = if (selected) RutaInk else RutaFrost,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(1.dp, RutaHairline),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) Color.White else RutaInk,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 13.dp),
                         )
                     }
                 }

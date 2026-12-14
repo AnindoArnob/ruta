@@ -767,7 +767,9 @@ private fun RutaRoot(
         )
     }
 
-    fun startWorkout() {
+    var walkMode by remember { mutableStateOf("walk") }
+
+    fun startWorkout(mode: String = "walk") {
         if (!hasActivityPermission || !hasLocationPermission) {
             Toast.makeText(
                 context,
@@ -778,8 +780,8 @@ private fun RutaRoot(
         }
         scope.launch {
             val startedAt = System.currentTimeMillis()
-            val workoutId = workoutRepository.startWorkout(startedAt)
-            StepService.startWorkout(context, workoutId, startedAt)
+            val workoutId = workoutRepository.startWorkout(startedAt, mode)
+            StepService.startWorkout(context, workoutId, startedAt, mode)
             screen = RutaScreen.LIVE
         }
     }
@@ -898,9 +900,11 @@ private fun RutaRoot(
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
                 } else {
-                    startWorkout()
+                    startWorkout(walkMode)
                 }
             },
+            selectedWalkMode = walkMode,
+            onWalkModeSelected = { walkMode = it },
             )
         }
 
@@ -924,6 +928,7 @@ private fun RutaRoot(
             onFinishClick = { finishWorkout() },
             onBackClick = { screen = RutaScreen.HOME },
             weightKg = settings.weightKg.takeIf { it > 0f } ?: 70f,
+            strideMeters = settings.strideMeters,
             useKm = settings.useKm,
             breakPoints = liveBreakPoints,
             markerPoints = liveMarkerPoints,

@@ -13,10 +13,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalMotionDurationScale
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,11 +50,18 @@ fun AnimatedCountText(
     modifier: Modifier = Modifier,
 ) {
     // Reduced motion (system animator scale 0): jump straight to the value.
-    val motionScale = LocalMotionDurationScale.current
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
     val animated by animateFloatAsState(
         targetValue = value.toFloat(),
         animationSpec = tween(
-            durationMillis = if (motionScale == 0f) 0 else 500,
+            durationMillis = if (reducedMotion) 0 else 500,
             easing = FastOutSlowInEasing,
         ),
         label = "animatedCount",

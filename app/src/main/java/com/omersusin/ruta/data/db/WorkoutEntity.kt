@@ -25,6 +25,8 @@ data class WorkoutEntity(
     val temperatureC: Float? = null,
     val humidityPercent: Int? = null,
     val windKph: Float? = null,
+    /** Intent mode: walk / dog / indoor / wheelchair (P4b). */
+    val mode: String = "walk",
 )
 
 /**

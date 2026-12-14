@@ -9,7 +9,10 @@ import kotlinx.coroutines.flow.Flow
 /** Workout records and their GPS route points. */
 class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
-    suspend fun startWorkout(startedAtMillis: Long): Long =
+    suspend fun startWorkout(
+        startedAtMillis: Long,
+        mode: String = "walk",
+    ): Long =
         workoutDao.insertWorkout(
             WorkoutEntity(
                 startedAtMillis = startedAtMillis,
@@ -17,6 +20,7 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
                 distanceMeters = 0.0,
                 durationSeconds = 0L,
                 steps = 0L,
+                mode = mode,
             ),
         )
 

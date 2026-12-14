@@ -40,7 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalMotionDurationScale
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -93,16 +94,22 @@ private fun fmtDateTime(millis: Long): String =
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
         .replaceFirstChar { it.uppercase() }
 
-/** Auto title by start hour — makes history feel authored, not logged. */
-private fun autoWalkTitle(millis: Long): String {
-    val hour = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour
-    return when (hour) {
-        in 5..10 -> "Sabah turu"
-        in 11..16 -> "Öğle turu"
-        in 17..21 -> "Akşam turu"
-        else -> "Gece turu"
+/** Auto title by start hour/mode — makes history feel authored, not logged. */
+private fun autoWalkTitle(millis: Long, mode: String = "walk"): String =
+    when (mode) {
+        "dog" -> "Köpek turu"
+        "indoor" -> "İç mekân turu"
+        "wheelchair" -> "Tekerlekli tur"
+        else -> {
+            val hour = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour
+            when (hour) {
+                in 5..10 -> "Sabah turu"
+                in 11..16 -> "Öğle turu"
+                in 17..21 -> "Akşam turu"
+                else -> "Gece turu"
+            }
+        }
     }
-}
 
 private fun fmtTime(millis: Long): String =
     DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("tr-TR"))
@@ -211,7 +218,7 @@ fun HistoryContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = autoWalkTitle(workout.startedAtMillis),
+                                text = autoWalkTitle(workout.startedAtMillis, workout.mode),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RutaInk,
@@ -354,11 +361,18 @@ fun WorkoutDetailContent(
     // Route replay (P4 hero moment): the line draws itself point by
     // point with the now-dot at its head; pausable and cancelable.
     val replayScope = rememberCoroutineScope()
-    val motionScale = LocalMotionDurationScale.current
+    val replayContext = LocalContext.current
+    val reducedMotion = remember(replayContext) {
+        Settings.Global.getFloat(
+            replayContext.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
     val replayAnim = remember { Animatable(0f) }
     var replayActive by remember { mutableStateOf(false) }
     var replayPlaying by remember { mutableStateOf(false) }
-    val replayDurationMillis = if (motionScale == 0f) {
+    val replayDurationMillis = if (reducedMotion) {
         1
     } else {
         (routePoints.size * 40).coerceIn(3_000, 10_000)

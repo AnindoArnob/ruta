@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,6 +98,7 @@ fun LiveWorkoutContent(
     onFinishClick: () -> Unit,
     onBackClick: () -> Unit,
     weightKg: Float = 70f,
+    strideMeters: Float = 0.74f,
     useKm: Boolean = true,
     breakPoints: List<LatLng> = emptyList(),
     markerPoints: List<LatLng> = emptyList(),
@@ -110,11 +112,17 @@ fun LiveWorkoutContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
-    val distanceKm = state.distanceMeters / 1000.0
-    val displayDistance = if (useKm) distanceKm else state.distanceMeters / 1609.344
+    // Indoor mode: GPS distance is fiction indoors; stride×steps is honest.
+    val effectiveDistanceMeters = if (state.mode == "indoor") {
+        state.steps * strideMeters.toDouble()
+    } else {
+        state.distanceMeters
+    }
+    val distanceKm = effectiveDistanceMeters / 1000.0
+    val displayDistance = if (useKm) distanceKm else effectiveDistanceMeters / 1609.344
     val effectiveSeconds = state.movingSeconds
-    val paceSecondsPerKm = if (state.distanceMeters >= 100.0 && effectiveSeconds > 0L) {
-        effectiveSeconds / (state.distanceMeters / 1000.0)
+    val paceSecondsPerKm = if (effectiveDistanceMeters >= 100.0 && effectiveSeconds > 0L) {
+        effectiveSeconds / (effectiveDistanceMeters / 1000.0)
     } else {
         null
     }
@@ -122,13 +130,20 @@ fun LiveWorkoutContent(
         formatPace(if (useKm) pace else pace * 1.609344)
     } ?: "—"
     val kcal = CalorieEstimator.estimateWalkKcal(
-        distanceMeters = state.distanceMeters,
+        distanceMeters = effectiveDistanceMeters,
         weightKg = weightKg,
         paceSecondsPerKm = paceSecondsPerKm,
         temperatureC = state.temperatureC,
         humidityPercent = state.humidityPercent,
     )
     var musicExpanded by remember { mutableStateOf(false) }
+    var intervalOn by remember { mutableStateOf(false) }
+    val intervalFastPhase = (state.movingSeconds % 360L) < 180L
+    LaunchedEffect(intervalOn, intervalFastPhase) {
+        if (intervalOn) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         RutaMap(
@@ -188,7 +203,16 @@ fun LiveWorkoutContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     if (!chipCompact) {
                         Text(
-                            text = if (state.isPaused) "DURAKLATILDI" else "KAYIT",
+                            text = if (state.isPaused) {
+                                "DURAKLATILDI"
+                            } else {
+                                when (state.mode) {
+                                    "dog" -> "KÖPEK TURU"
+                                    "indoor" -> "İÇ MEKÂN"
+                                    "wheelchair" -> "TEKERLEKLİ"
+                                    else -> "KAYIT"
+                                }
+                            },
                             fontSize = 9.sp,
                             letterSpacing = 1.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -454,6 +478,51 @@ fun LiveWorkoutContent(
                                 )
                             }
                         }
+                    }
+                }
+                // Interval walking toggle (Japanese 3dk hızlı / 3dk sakin):
+                // phase follows moving time; a tick marks each switch.
+                Row(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clickable { intervalOn = !intervalOn },
+                        shape = RoundedCornerShape(50.dp),
+                        color = if (intervalOn) RutaInk else Color.Transparent,
+                    ) {
+                        Box(
+                            modifier = if (intervalOn) {
+                                Modifier
+                            } else {
+                                Modifier.border(
+                                    1.dp,
+                                    RutaInk.copy(alpha = 0.35f),
+                                    RoundedCornerShape(50.dp),
+                                )
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (intervalOn) "Aralıklı açık" else "Aralıklı 3/3",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (intervalOn) Color.White else RutaInk,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 13.dp),
+                            )
+                        }
+                    }
+                    if (intervalOn) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (intervalFastPhase) "Hızlı tempo" else "Sakin tempo",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (intervalFastPhase) RutaCoral else RutaMuted,
+                        )
                     }
                 }
                 if (state.isPaused) {
