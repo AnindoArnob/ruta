@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,9 @@ data class RutaSettings(
     val showNowPlaying: Boolean = false,
     /** Opt-in hourly "you're behind" ping (Reddit: loved when optional, hated when forced). */
     val hourlyReminderEnabled: Boolean = false,
+    /** Declared rest window (sick/break mode): epoch days, 0 = inactive. */
+    val restStartEpochDay: Long = 0L,
+    val restEndEpochDay: Long = 0L,
 )
 
 class SettingsRepository(context: Context) {
@@ -74,6 +78,8 @@ class SettingsRepository(context: Context) {
                 calibrationBannerDismissed = prefs[Keys.CALIBRATION_DISMISSED] ?: false,
                 showNowPlaying = prefs[Keys.SHOW_NOW_PLAYING] ?: false,
                 hourlyReminderEnabled = prefs[Keys.HOURLY_REMINDER] ?: false,
+                restStartEpochDay = prefs[Keys.REST_START] ?: 0L,
+                restEndEpochDay = prefs[Keys.REST_END] ?: 0L,
             )
         }
 
@@ -121,6 +127,19 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.HOURLY_REMINDER] = enabled }
     }
 
+    /** Sick/break mode for a 7-day window starting today (free, unlike rivals). */
+    suspend fun setRestMode(enabled: Boolean, todayEpochDay: Long) {
+        dataStore.edit {
+            if (enabled) {
+                it[Keys.REST_START] = todayEpochDay
+                it[Keys.REST_END] = todayEpochDay + 6
+            } else {
+                it[Keys.REST_START] = 0L
+                it[Keys.REST_END] = 0L
+            }
+        }
+    }
+
     suspend fun setTrackingEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.TRACKING_ENABLED] = enabled }
     }
@@ -148,5 +167,7 @@ class SettingsRepository(context: Context) {
         val CALIBRATION_DISMISSED = booleanPreferencesKey("calibration_banner_dismissed")
         val SHOW_NOW_PLAYING = booleanPreferencesKey("show_now_playing")
         val HOURLY_REMINDER = booleanPreferencesKey("hourly_reminder_enabled")
+        val REST_START = longPreferencesKey("rest_start_epoch_day")
+        val REST_END = longPreferencesKey("rest_end_epoch_day")
     }
 }

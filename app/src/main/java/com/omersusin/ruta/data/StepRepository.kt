@@ -46,6 +46,8 @@ class StepRepository(private val database: RutaDatabase) {
     fun observeManualDays(): Flow<Set<Long>> =
         dao.observeManualDays().map { it.toSet() }
 
+    fun observeAllDays(): Flow<List<DailyStepsEntity>> = dao.observeAllDays()
+
     suspend fun getHourSteps(epochDay: Long, hourOfDay: Int): Long =
         dao.getHour(epochDay, hourOfDay)?.steps ?: 0L
 

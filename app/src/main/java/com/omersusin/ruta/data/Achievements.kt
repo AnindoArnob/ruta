@@ -86,12 +86,14 @@ object StreakCalculator {
         todayEpochDay: Long,
         goalSteps: Int,
         freezesPerWeek: Int = 1,
+        restDays: Set<Long> = emptySet(),
     ): Int {
         fun isGoalDay(epochDay: Long): Boolean =
             (stepsByDay[epochDay] ?: 0L) >= goalSteps.toLong()
 
         var day = todayEpochDay
-        // Today not completed yet doesn't break the streak.
+        // Today not completed yet doesn't break the streak (a goal-met
+        // rest day still counts via the loop below).
         if (!isGoalDay(day)) day -= 1
 
         var streak = 0
@@ -100,6 +102,13 @@ object StreakCalculator {
             when {
                 isGoalDay(day) -> {
                     streak++
+                    day -= 1
+                }
+                day in restDays -> {
+                    // Declared rest (sick/break mode): bridges like a
+                    // freeze but never consumes the weekly freeze.
+                    // No streak>0 requirement: a rest head must not
+                    // break an otherwise intact streak either.
                     day -= 1
                 }
                 streak > 0 && frozenWeeks.count { it == Math.floorDiv(day, 7L) } < freezesPerWeek &&

@@ -92,6 +92,7 @@ fun StatsContent(
     yearSteps: Map<Long, Long> = emptyMap(),
     manualDays: Set<Long> = emptySet(),
     onCorrectSteps: (Long, Long) -> Unit = { _, _ -> },
+    insights: List<com.omersusin.ruta.data.Insight> = emptyList(),
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -151,6 +152,36 @@ fun StatsContent(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+
+        // On-device insights (P3): computed sentences, no network/AI.
+        if (insights.isNotEmpty()) {
+            Text("İçgörüler", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    insights.forEachIndexed { index, insight ->
+                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                            Text(
+                                text = insight.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = RutaCoral,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = insight.body,
+                                fontSize = 13.sp,
+                                color = RutaInk,
+                            )
+                        }
+                        if (index < insights.lastIndex) {
+                            HorizontalDivider(color = RutaHairline)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+        }
 
         // Monthly heatmap with month paging.
         Row(

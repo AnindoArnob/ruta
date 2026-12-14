@@ -131,6 +131,7 @@ fun DHomeContent(
     useKm: Boolean = true,
     strideMeters: Float = 0.74f,
     isRecording: Boolean = false,
+    sundayLetter: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
@@ -474,6 +475,30 @@ fun DHomeContent(
                         color = RutaInk,
                     )
                     Text(text = " tahminî mesafe", fontSize = 13.sp, color = RutaMuted)
+                }
+                if (sundayLetter != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(50.dp))
+                                .background(RutaCoral),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Eyebrow("Pazar mektubu")
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = sundayLetter,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = Color(0xFF3A4149),
+                                maxLines = 2,
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = RutaHairline)

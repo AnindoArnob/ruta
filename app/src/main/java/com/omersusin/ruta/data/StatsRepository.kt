@@ -29,7 +29,10 @@ class StatsRepository(private val database: RutaDatabase) {
     private val workoutDao = database.workoutDao()
 
     /** [goalSteps] is snapshotted per collection; recompute when it changes. */
-    fun observeStats(goalSteps: Int): Flow<StatsSnapshot> = combine(
+    fun observeStats(
+        goalSteps: Int,
+        restDays: Set<Long> = emptySet(),
+    ): Flow<StatsSnapshot> = combine(
         dailyDao.observeAllDays(),
         workoutDao.observeFinishedWorkouts(),
         workoutDao.observeBreakCount(),
@@ -44,6 +47,7 @@ class StatsRepository(private val database: RutaDatabase) {
             stepsByDay = days.associate { it.epochDay to it.steps },
             todayEpochDay = today,
             goalSteps = goalSteps,
+            restDays = restDays,
         )
         val hasNightWalk = workouts.any { workout ->
             val hour = Instant.ofEpochMilli(workout.startedAtMillis)

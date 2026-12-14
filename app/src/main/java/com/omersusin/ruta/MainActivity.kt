@@ -282,9 +282,21 @@ private fun RutaRoot(
             .contains(context.packageName)
     }
 
-    val stats by remember(statsRepository, settings.goalSteps) {
-        statsRepository.observeStats(settings.goalSteps)
+    val restDays = remember(settings.restStartEpochDay, settings.restEndEpochDay) {
+        if (settings.restEndEpochDay >= settings.restStartEpochDay &&
+            settings.restEndEpochDay > 0L
+        ) {
+            (settings.restStartEpochDay..settings.restEndEpochDay).toSet()
+        } else {
+            emptySet()
+        }
+    }
+    val stats by remember(statsRepository, settings.goalSteps, restDays) {
+        statsRepository.observeStats(settings.goalSteps, restDays)
     }.collectAsState(initial = null)
+    val allDays by remember(stepRepository) {
+        stepRepository.observeAllDays()
+    }.collectAsState(initial = emptyList())
     // Stats month paging: offset 0 = current month, negative goes back.
     var statsMonthOffset by remember { mutableIntStateOf(0) }
     val yearMonth = remember(today, statsMonthOffset) {
@@ -433,6 +445,25 @@ private fun RutaRoot(
             allRoutePointEntities,
             System.currentTimeMillis(),
         )
+    }
+
+    // On-device insights (P3) + Sunday letter from the first insight.
+    val insights = remember(allDays, finishedWorkouts, settings.goalSteps, today) {
+        com.omersusin.ruta.data.InsightsEngine.build(
+            days = allDays,
+            workouts = finishedWorkouts,
+            goalSteps = settings.goalSteps,
+            today = today,
+        )
+    }
+    val sundayLetter = remember(insights, today) {
+        if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY ||
+            today.dayOfWeek == java.time.DayOfWeek.MONDAY
+        ) {
+            insights.firstOrNull()?.body
+        } else {
+            null
+        }
     }
 
     // Workout detail flows (null until a workout is picked).
@@ -816,6 +847,7 @@ private fun RutaRoot(
             onStatsClick = { screen = RutaScreen.STATS },
             onHistoryClick = { screen = RutaScreen.HISTORY },
             onMapClick = { screen = RutaScreen.MAP },
+            sundayLetter = sundayLetter,
             onStartWalkClick = {
                 if (liveState.isRecording) {
                     screen = RutaScreen.LIVE
@@ -940,6 +972,7 @@ private fun RutaRoot(
             prevMonthSteps = prevMonthSteps,
             yearSteps = yearSteps,
             manualDays = manualDays,
+            insights = insights,
             onCorrectSteps = { epochDay, steps ->
                 scope.launch {
                     stepRepository.correctDaySteps(
@@ -991,6 +1024,9 @@ private fun RutaRoot(
             },
             onHourlyReminderChange = { enabled ->
                 scope.launch { settingsRepository.setHourlyReminderEnabled(enabled) }
+            },
+            onRestModeChange = { enabled ->
+                scope.launch { settingsRepository.setRestMode(enabled, today.toEpochDay()) }
             },
             nowPlayingAccessGranted = nowPlayingAccessGranted,
             onNowPlayingAccessClick = {

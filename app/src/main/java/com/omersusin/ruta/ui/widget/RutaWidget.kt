@@ -78,10 +78,19 @@ class RutaWidget : GlanceAppWidget() {
         val days = runCatching { container.stepRepository.getAllDaysOnce() }.getOrDefault(emptyList())
         val today = LocalDate.now().toEpochDay()
         val steps = days.firstOrNull { it.epochDay == today }?.steps ?: 0L
+        val restDays = if (settings != null &&
+            settings.restEndEpochDay >= settings.restStartEpochDay &&
+            settings.restEndEpochDay > 0L
+        ) {
+            (settings.restStartEpochDay..settings.restEndEpochDay).toSet()
+        } else {
+            emptySet()
+        }
         val streak = StreakCalculator.currentStreak(
             stepsByDay = days.associate { it.epochDay to it.steps },
             todayEpochDay = today,
             goalSteps = goal,
+            restDays = restDays,
         )
         return WidgetData(steps, goal, streak)
     }

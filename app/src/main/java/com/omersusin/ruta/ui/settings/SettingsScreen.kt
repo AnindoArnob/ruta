@@ -79,6 +79,7 @@ fun SettingsContent(
     onCalibrateClick: () -> Unit = {},
     onShowNowPlayingChange: (Boolean) -> Unit,
     onHourlyReminderChange: (Boolean) -> Unit = {},
+    onRestModeChange: (Boolean) -> Unit = {},
     nowPlayingAccessGranted: Boolean,
     onNowPlayingAccessClick: () -> Unit,
     stepSensorAvailable: Boolean,
@@ -416,6 +417,14 @@ fun SettingsContent(
                 description = "Son saatte az adım kaldıysa günde birkaç kez nazikçe haber verir. Kapalıyken hiç bildirim gelmez.",
                 checked = settings.hourlyReminderEnabled,
                 onCheckedChange = onHourlyReminderChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Dinlenme modu",
+                description = "Hastalık veya mola için 7 gün serin korunur; dinlenmek de ilerlemektir.",
+                checked = settings.restEndEpochDay > 0L &&
+                    settings.restEndEpochDay >= java.time.LocalDate.now().toEpochDay(),
+                onCheckedChange = onRestModeChange,
             )
             if (settings.showNowPlaying && !nowPlayingAccessGranted) {
                 Spacer(modifier = Modifier.height(8.dp))
