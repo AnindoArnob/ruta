@@ -57,7 +57,7 @@
             android:name=".AutoStartActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoDisplay" />
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <service
             android:name=".service.StepService"
