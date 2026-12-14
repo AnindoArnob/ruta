@@ -1300,6 +1300,9 @@ private fun RutaRoot(
             onSmartDetectChange = { enabled ->
                 scope.launch { settingsRepository.setSmartWalkDetectEnabled(enabled) }
             },
+            onAutoRecordChange = { enabled ->
+                scope.launch { settingsRepository.setAutoRecordEnabled(enabled) }
+            },
             onShowMarkerControlsChange = { shown ->
                 scope.launch { settingsRepository.setShowMarkerControls(shown) }
             },

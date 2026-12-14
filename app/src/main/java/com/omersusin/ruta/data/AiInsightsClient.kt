@@ -234,7 +234,10 @@ object AiInsightsClient {
         model: String,
         apiKey: String,
     ): Unit = withContext(Dispatchers.IO) {
-        requestChatCompletion(provider, model, apiKey, "{}", maxTokens = 1)
+        // Reasoning-style models burn tokens before emitting content;
+        // maxTokens=1 produced empty replies and timeouts on device
+        // (DT-17). A test ping gets a normal small budget instead.
+        requestChatCompletion(provider, model, apiKey, "{}", maxTokens = 256)
         Unit
     }
 
@@ -249,7 +252,10 @@ object AiInsightsClient {
         val connection = (URL("$baseUrl/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 20_000
+            // Chat generation on reasoning models can exceed 20s to first
+            // token; the models list endpoint answers in seconds, so a
+            // 45s read cap keeps BYOK usable without hanging forever.
+            readTimeout = 45_000
             // SEC-10: never follow redirects with the bearer key attached.
             instanceFollowRedirects = false
             doOutput = true

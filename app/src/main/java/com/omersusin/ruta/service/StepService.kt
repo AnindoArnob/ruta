@@ -126,6 +126,7 @@ class StepService : Service(), SensorEventListener {
     @Volatile private var autoPauseEnabled: Boolean = true
     @Volatile private var voiceCuesEnabled: Boolean = false
     @Volatile private var smartDetectEnabled: Boolean = false
+    @Volatile private var autoRecordEnabled: Boolean = false
 
     // Voice cues (TextToSpeech, on-device) and smart-walk detection window.
     private var tts: TextToSpeech? = null
@@ -286,6 +287,7 @@ class StepService : Service(), SensorEventListener {
                 autoPauseEnabled = s.autoPauseEnabled
                 voiceCuesEnabled = s.voiceCuesEnabled
                 smartDetectEnabled = s.smartWalkDetectEnabled
+                autoRecordEnabled = s.autoRecordEnabled
                 if (!s.trackingEnabled && recordingWorkoutId == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -505,9 +507,12 @@ class StepService : Service(), SensorEventListener {
 
     /**
      * Smart walk detection (daily mode only): a sustained step cadence
-     * (~100+ steps in the last minute) posts a tappable notification that
-     * opens the app ready to record. GPS recording itself never starts
-     * without the user tapping — detection only suggests.
+     * (~100+ steps in the last minute) either posts a tappable
+     * notification that opens the app ready to record, or — when the
+     * user opted into auto-record in Settings — starts recording
+     * directly. Detection needs about a minute of continuous walking,
+     * so short indoor movement never triggers it, and the recording
+     * notification always shows while GPS runs (transparency).
      */
     private fun detectWalkIfIdle(delta: Long, nowMillis: Long) {
         if (recordingWorkoutId != null || !smartDetectEnabled || delta <= 0L) return
@@ -524,7 +529,31 @@ class StepService : Service(), SensorEventListener {
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return
         lastDetectPromptAtMillis = nowMillis
-        postWalkDetectedNotification()
+        if (autoRecordEnabled) {
+            autoStartDetectedWorkout()
+        } else {
+            postWalkDetectedNotification()
+        }
+    }
+
+    /**
+     * Opt-in auto-record (owner feature request 2026-12-14): sustained
+     * walking detected by cadence starts a real workout row through the
+     * exact same startWorkout path the UI uses, so finish, pause,
+     * breaks, calibration, and notifications all behave identically.
+     * The ongoing recording notification is the visible consent signal;
+     * stopping from it works as usual. Duration and pace need no
+     * separate timers: auto-pause and stationary finish already govern
+     * long walks, and pace only feeds calorie estimates.
+     */
+    private fun autoStartDetectedWorkout() {
+        scope.launch {
+            if (recordingWorkoutId != null) return@launch
+            val startedAt = System.currentTimeMillis()
+            val workoutId = (application as RutaApp).container.workoutRepository
+                .startWorkout(startedAt, "walk")
+            StepService.startWorkout(this@StepService, workoutId, startedAt, "walk")
+        }
     }
 
     // Runtime guard below already checks POST_NOTIFICATIONS; lint's

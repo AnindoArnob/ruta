@@ -82,6 +82,7 @@ fun SettingsContent(
     onAutoPauseChange: (Boolean) -> Unit,
     onVoiceCuesChange: (Boolean) -> Unit,
     onSmartDetectChange: (Boolean) -> Unit,
+    onAutoRecordChange: (Boolean) -> Unit = {},
     onShowMarkerControlsChange: (Boolean) -> Unit,
     onCalibrateClick: () -> Unit = {},
     onShowNowPlayingChange: (Boolean) -> Unit,
@@ -434,6 +435,13 @@ fun SettingsContent(
                 description = "Adım ritminden yürüyüşü fark edip kaydetmeyi önerir.",
                 checked = settings.smartWalkDetectEnabled,
                 onCheckedChange = onSmartDetectChange,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureSwitchRow(
+                title = "Otomatik kayıt",
+                description = "Algılama yürüyüşü fark edince kaydı kendiliğinden başlatır (GPS açılır, kayıt bildirimi görünür). Kapalıyken bildirimle sorar. Akıllı algılama açıkken çalışır.",
+                checked = settings.autoRecordEnabled,
+                onCheckedChange = onAutoRecordChange,
             )
             Spacer(modifier = Modifier.height(12.dp))
             FeatureSwitchRow(
