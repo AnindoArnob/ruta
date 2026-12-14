@@ -163,7 +163,9 @@ fun RutaCircleButton(
         tonalElevation = resolvedTonalElevation,
         shadowElevation = shadowElevation,
         border = resolvedBorder,
-        indication = ripple(bounded = true),
+        // No indication argument: this BOM's clickable Surface takes none.
+        // LocalIndication supplies the bounded ripple, clipped to CircleShape
+        // by Surface itself, which is exactly the shape-clipped press we want.
     ) {
         Box(contentAlignment = Alignment.Center) { glyph() }
     }

@@ -726,7 +726,7 @@ fun StatsContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(activeJourney.fraction)
+                                .fillMaxWidth(activeJourney.fraction.toFloat())
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(RutaCoral),
@@ -777,7 +777,7 @@ fun StatsContent(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(monthlyProgress.fraction)
+                                .fillMaxWidth(monthlyProgress.fraction.toFloat())
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(RutaCoral),
