@@ -340,7 +340,7 @@ fun DHomeContent(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 356.dp)
+                .padding(end = 20.dp, bottom = 374.dp)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onStartWalkClick()
@@ -386,7 +386,7 @@ fun DHomeContent(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .fillMaxWidth()
-                .height(340.dp)
+                .height(358.dp)
                 .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                 .background(RutaSheet),
@@ -560,17 +560,16 @@ private fun BottomNav(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .height(82.dp)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {})
-        NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = onHistoryClick)
-        NavItem(NavIconKind.MAP, "Harita", active = false, onClick = onMapClick)
+        NavItem(NavIconKind.HOME, "Bugün", active = true, onClick = {}, modifier = Modifier.weight(1f))
+        NavItem(NavIconKind.HISTORY, "Geçmiş", active = false, onClick = onHistoryClick, modifier = Modifier.weight(1f))
+        NavItem(NavIconKind.MAP, "Harita", active = false, onClick = onMapClick, modifier = Modifier.weight(1f))
         // Settings lives ONLY on the top-right sliders button (above);
         // this slot is Stats, so there is exactly one way into Settings.
-        NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = onStatsClick)
+        NavItem(NavIconKind.STATS, "İstatistik", active = false, onClick = onStatsClick, modifier = Modifier.weight(1f))
     }
 }
 
@@ -580,32 +579,34 @@ private fun NavItem(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tint = if (active) RutaCoral else RutaMuted
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(vertical = 6.dp),
     ) {
         // Fixed-size indicator pill (transparent when inactive) so the
         // active item never shifts the row height.
         Box(
             modifier = Modifier
-                .size(width = 56.dp, height = 30.dp)
+                .size(width = 64.dp, height = 38.dp)
                 .clip(RoundedCornerShape(50.dp))
-                .background(if (active) RutaCoral.copy(alpha = 0.14f) else Color.Transparent),
+                .background(if (active) RutaCoral.copy(alpha = 0.16f) else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
-            NavGlyph(kind = kind, color = tint, modifier = Modifier.size(21.dp))
+            NavGlyph(kind = kind, color = tint, modifier = Modifier.size(26.dp))
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
-            fontSize = 10.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = tint,
+            maxLines = 1,
         )
     }
 }
@@ -616,7 +617,7 @@ private fun NavGlyph(kind: NavIconKind, color: Color, modifier: Modifier = Modif
     Canvas(modifier = modifier) {
         val s = size.width / 24f
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val stroke = Stroke(width = 1.7f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = 2.0f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (kind) {
             NavIconKind.HOME -> {
                 val house = Path().apply {
@@ -636,8 +637,8 @@ private fun NavGlyph(kind: NavIconKind, color: Color, modifier: Modifier = Modif
             }
             NavIconKind.HISTORY -> {
                 drawCircle(color = color, radius = 7.5f * s, center = o(12f, 12f), style = stroke)
-                drawLine(color, o(12f, 12f), o(12f, 7.8f), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
-                drawLine(color, o(12f, 12f), o(15.4f, 14f), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+                drawLine(color, o(12f, 12f), o(12f, 7.8f), strokeWidth = 2.0f * s, cap = StrokeCap.Round)
+                drawLine(color, o(12f, 12f), o(15.4f, 14f), strokeWidth = 2.0f * s, cap = StrokeCap.Round)
             }
             NavIconKind.MAP -> {
                 val folded = Path().apply {
@@ -685,7 +686,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSliders(color: 
     fun o(x: Float, y: Float) = Offset(x * s, y * s)
     val tracks = listOf(6f to 14f, 12f to 9f, 18f to 16f)
     for ((y, knobX) in tracks) {
-        drawLine(color, o(4f, y), o(20f, y), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+        drawLine(color, o(4f, y), o(20f, y), strokeWidth = 2.0f * s, cap = StrokeCap.Round)
         drawCircle(
             color = Color.White,
             radius = 2.3f * s,
