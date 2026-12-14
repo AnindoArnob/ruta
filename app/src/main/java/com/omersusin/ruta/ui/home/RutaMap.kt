@@ -79,6 +79,7 @@ private val FALLBACK_CENTER = LatLng(39.0, 35.0)
 fun RutaMap(
     nowPoint: LatLng?,
     routePoints: List<LatLng> = emptyList(),
+    routeSegments: List<List<LatLng>> = emptyList(),
     breakPoints: List<LatLng> = emptyList(),
     markerPoints: List<LatLng> = emptyList(),
     fitBoundsPoints: List<LatLng> = emptyList(),
@@ -119,7 +120,7 @@ fun RutaMap(
     var lastMarkerCount by remember(mapView) { mutableIntStateOf(-1) }
     var centeredOnce by remember(mapView) { mutableStateOf(false) }
     var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
-    var lastDrawnRoute by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
+    var lastDrawnSegments by remember(mapView) { mutableStateOf<List<List<LatLng>>?>(null) }
     var lastFittedPoints by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnBreaks by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnMarkers by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
@@ -266,21 +267,26 @@ fun RutaMap(
                     ),
                 )
             }
-            if (routePoints != lastDrawnRoute) {
-                lastDrawnRoute = routePoints
-                val features = if (routePoints.size >= 2) {
-                    listOf(
+            // Multi-segment mode (cumulative map) draws each walk as its
+            // own line; single-route mode wraps [routePoints] as one segment.
+            val effectiveSegments = if (routeSegments.isNotEmpty()) {
+                routeSegments
+            } else {
+                listOf(routePoints)
+            }
+            if (effectiveSegments != lastDrawnSegments) {
+                lastDrawnSegments = effectiveSegments
+                val features = effectiveSegments
+                    .filter { it.size >= 2 }
+                    .map { segment ->
                         Feature.fromGeometry(
                             LineString.fromLngLats(
-                                routePoints.map {
+                                segment.map {
                                     Point.fromLngLat(it.longitude, it.latitude)
                                 },
                             ),
-                        ),
-                    )
-                } else {
-                    emptyList()
-                }
+                        )
+                    }
                 routeSource?.setGeoJson(FeatureCollection.fromFeatures(features))
             }
             val point = nowPoint

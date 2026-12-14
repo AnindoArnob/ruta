@@ -125,6 +125,10 @@ fun HistoryContent(
     useKm: Boolean,
     onWorkoutClick: (Long) -> Unit,
     onBackClick: () -> Unit,
+    allRouteSegments: List<List<LatLng>> = emptyList(),
+    exploredCells: Int = 0,
+    newCellsThisMonth: Int = 0,
+    cumulativeKm: Double = 0.0,
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
 
@@ -139,6 +143,38 @@ fun HistoryContent(
             .padding(top = 12.dp, bottom = 36.dp),
     ) {
         HistoryHeader(title = "Geçmiş", onBackClick = onBackClick)
+
+        // Cumulative personal map: every walk drawn on one map (P2 identity).
+        if (allRouteSegments.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(24.dp))
+            Text("Haritan", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${numberFormat.format(exploredCells.toLong())} alan keşfettin" +
+                    if (newCellsThisMonth > 0) {
+                        " · bu ay ${numberFormat.format(newCellsThisMonth.toLong())} yeni"
+                    } else {
+                        ""
+                    } +
+                    " · toplam ${fmtDistance(cumulativeKm * 1000.0, useKm)}",
+                fontSize = 12.sp,
+                color = RutaMuted,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(RoundedCornerShape(20.dp)),
+            ) {
+                RutaMap(
+                    nowPoint = null,
+                    routeSegments = allRouteSegments,
+                    fitBoundsPoints = allRouteSegments.flatten(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text("Antrenmanlar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
@@ -385,6 +421,8 @@ fun WorkoutDetailContent(
                 key(marker.id) {
                     MarkerRow(
                         marker = marker,
+                        fromStartMinutes = ((marker.startedAtMillis - workout.startedAtMillis) / 60_000L)
+                            .coerceAtLeast(0L),
                         expanded = expandedMarkerId == marker.id,
                         onToggle = {
                             expandedMarkerId = if (expandedMarkerId == marker.id) null else marker.id
@@ -404,6 +442,7 @@ private fun MarkerRow(
     expanded: Boolean,
     onToggle: () -> Unit,
     onNoteSave: (String?) -> Unit,
+    fromStartMinutes: Long = 0L,
 ) {
     var draft by remember(marker.id, marker.note) { mutableStateOf(marker.note ?: "") }
     val photo = remember(marker.photoPath) {
@@ -447,7 +486,8 @@ private fun MarkerRow(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = fmtTime(marker.startedAtMillis),
+                        text = fmtTime(marker.startedAtMillis) +
+                            if (fromStartMinutes > 0) " · +$fromStartMinutes dk" else "",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = RutaInk,

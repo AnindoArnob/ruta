@@ -96,6 +96,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM break_markers WHERE workoutId = :workoutId ORDER BY startedAtMillis ASC")
     suspend fun getMarkersOnce(workoutId: Long): List<BreakMarkerEntity>
 
+    @Query("SELECT * FROM route_points ORDER BY recordedAtMillis ASC")
+    fun observeAllRoutePoints(): Flow<List<RoutePointEntity>>
+
     @Insert
     suspend fun insertRoutePoints(points: List<RoutePointEntity>)
 

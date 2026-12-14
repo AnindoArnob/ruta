@@ -382,6 +382,24 @@ private fun RutaRoot(
         workoutRepository.observeFinishedWorkouts()
     }.collectAsState(initial = emptyList())
 
+    // Cumulative map (P2): every stored point, grouped per workout.
+    val allRoutePointEntities by remember(workoutRepository) {
+        workoutRepository.observeAllRoutePoints()
+    }.collectAsState(initial = emptyList())
+    val allRouteSegments = remember(allRoutePointEntities) {
+        allRoutePointEntities
+            .groupBy { it.workoutId }
+            .values
+            .map { points -> points.sortedBy { it.seq }.map { LatLng(it.latitude, it.longitude) } }
+            .filter { it.size >= 2 }
+    }
+    val cumulativeStats = remember(allRoutePointEntities) {
+        com.omersusin.ruta.data.CumulativeStats.compute(
+            allRoutePointEntities,
+            System.currentTimeMillis(),
+        )
+    }
+
     // Workout detail flows (null until a workout is picked).
     val detailWorkout by remember(selectedWorkoutId, workoutRepository) {
         val id = selectedWorkoutId
@@ -795,6 +813,10 @@ private fun RutaRoot(
                 days = historyDays,
                 workouts = finishedWorkouts,
                 useKm = settings.useKm,
+                allRouteSegments = allRouteSegments,
+                exploredCells = cumulativeStats.exploredCells,
+                newCellsThisMonth = cumulativeStats.newCellsThisMonth,
+                cumulativeKm = cumulativeStats.totalDistanceKm,
                 onWorkoutClick = { workoutId ->
                     selectedWorkoutId = workoutId
                     screen = RutaScreen.WORKOUT_DETAIL

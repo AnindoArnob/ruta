@@ -153,6 +153,9 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
     suspend fun getAllMarkersOnce(workoutId: Long): List<BreakMarkerEntity> =
         workoutDao.getMarkersOnce(workoutId)
 
+    fun observeAllRoutePoints(): Flow<List<RoutePointEntity>> =
+        workoutDao.observeAllRoutePoints()
+
     /**
      * Inserts backup workouts as NEW rows (fresh ids, points/markers
      * remapped). Photo paths are dropped — photos are not in the backup.
