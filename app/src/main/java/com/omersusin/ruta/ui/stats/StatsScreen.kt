@@ -535,7 +535,7 @@ fun StatsContent(
                         } else {
                             0f
                         }
-                        val isCurrentHour = hour == today.hour
+                        val isCurrentHour = hour == java.time.LocalTime.now().hour
                         Box(
                             modifier = Modifier
                                 .weight(1f)

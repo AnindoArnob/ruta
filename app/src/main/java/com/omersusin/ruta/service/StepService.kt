@@ -357,7 +357,7 @@ class StepService : Service(), SensorEventListener {
                         )
                     }
                 }
-                RutaWidgetUpdater.updateAll(applicationContext)
+                scope.launch { RutaWidgetUpdater.updateAll(applicationContext) }
                 scheduleMidnightReset()
             }
             ACTION_STOP_SERVICE -> {
