@@ -57,7 +57,11 @@ object AiInsightsClient {
             id = "gemini",
             displayName = "Gemini",
             baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/",
-            defaultModel = "gemini-2.0-flash",
+            // Device-verified 2026-12-14: gemini-2.0-flash now 404s for
+            // chat on the owner's key, while gemini-flash-latest is in
+            // the live models list. Model names churn; the field stays
+            // editable and the dropdown strips the models/ prefix.
+            defaultModel = "gemini-flash-latest",
             retentionNote = "Gemini ücretsiz katmanı içeriği ürün iyileştirmede kullanabilir; ücretli katman kullanmaz.",
         ),
     )
@@ -205,7 +209,11 @@ object AiInsightsClient {
             val dataArray = root.optJSONArray("data")
             if (dataArray != null) {
                 for (i in 0 until dataArray.length()) {
-                    dataArray.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() }
+                    // Gemini lists ids with a "models/" prefix; the chat
+                    // endpoint expects the bare model name (device finding
+                    // DT-17: prefixed names and stale defaults 404).
+                    dataArray.optJSONObject(i)?.optString("id")
+                        ?.removePrefix("models/")?.takeIf { it.isNotBlank() }
                         ?.let(ids::add)
                 }
             } else {
@@ -286,10 +294,21 @@ object AiInsightsClient {
             throw AiException(status, friendly)
         }
         val root = JSONObject(responseText)
-        return root.getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
-            .trim()
+        // Lenient parsing (DT-17): strict get* chains threw
+        // "No value for content" on provider-shaped error/success
+        // variants and surfaced as a raw JSON exception. Providers
+        // differ (message.content vs legacy text vs reasoning-only),
+        // so walk the shape defensively and fail with a friendly
+        // AiException the Settings status line can show.
+        val choice = root.optJSONArray("choices")?.optJSONObject(0)
+        val content = choice?.optJSONObject("message")?.optString("content")?.trim()
+            ?.ifBlank { null }
+            ?: choice?.optString("text")?.trim()?.ifBlank { null }
+            ?: choice?.optJSONObject("message")?.optString("reasoning_content")?.trim()
+                ?.ifBlank { null }
+        if (content.isNullOrBlank()) {
+            throw AiException(status, "Sağlayıcı beklenmeyen yanıt verdi; Ayarlar'dan güncel bir model adı seçip tekrar dene")
+        }
+        return content
     }
 }

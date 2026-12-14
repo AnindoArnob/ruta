@@ -1345,9 +1345,23 @@ private fun RutaRoot(
             hcAvailable = hcAvailable,
             hcGranted = hcGranted,
             onHcConnectClick = {
-                hcPermissionLauncher.launch(
-                    setOf(HealthPermission.getWritePermission(StepsRecord::class)),
-                )
+                // Device finding DT-18: on this ROM the system permission
+                // controller crash-loops when the Health Connect grant
+                // screen opens. Ruta itself does not crash, but never
+                // launch blind: check availability first and turn any
+                // launch failure into a visible status line.
+                if (!hcAvailable) {
+                    hcStatusText = "Health Connect bu cihazda kullanılamıyor"
+                } else {
+                    try {
+                        hcPermissionLauncher.launch(
+                            setOf(HealthPermission.getWritePermission(StepsRecord::class)),
+                        )
+                    } catch (error: Exception) {
+                        hcStatusText =
+                            "İzin ekranı açılamadı: ${error.message ?: "bilinmeyen hata"}"
+                    }
+                }
             },
             onHcSyncClick = { syncHealthConnect() },
             hcStatusText = hcStatusText,
