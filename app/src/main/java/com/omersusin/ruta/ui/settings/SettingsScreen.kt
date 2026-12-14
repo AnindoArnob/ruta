@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -108,6 +111,8 @@ fun SettingsContent(
     onAiSave: (String, String, String) -> Unit = { _, _, _ -> },
     onAiClear: () -> Unit = {},
     onAiTest: (String, String, String) -> Unit = { _, _, _ -> },
+    aiModels: List<String> = emptyList(),
+    onAiFetchModels: (String, String) -> Unit = { _, _ -> },
 ) {
     val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
     var draftAiProvider by androidx.compose.runtime.remember(aiProvider) {
@@ -121,6 +126,12 @@ fun SettingsContent(
         )
     }
     var draftAiKey by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var modelsMenuExpanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(aiModels) {
+        if (aiModels.isNotEmpty() && draftAiModel.isBlank()) {
+            draftAiModel = aiModels.first()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -608,6 +619,50 @@ fun SettingsContent(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Modelleri getir",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = RutaCoral,
+                    modifier = Modifier
+                        .clickable {
+                            onAiFetchModels(draftAiProvider, draftAiKey.trim())
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                )
+                if (aiModels.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box {
+                        Text(
+                            text = "Listeden seç",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RutaInk,
+                            modifier = Modifier
+                                .clickable { modelsMenuExpanded = true }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                        )
+                        DropdownMenu(
+                            expanded = modelsMenuExpanded,
+                            onDismissRequest = { modelsMenuExpanded = false },
+                            modifier = Modifier.heightIn(max = 320.dp),
+                        ) {
+                            aiModels.take(150).forEach { model ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(model, fontSize = 13.sp, maxLines = 1)
+                                    },
+                                    onClick = {
+                                        draftAiModel = model
+                                        modelsMenuExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             DataActionButton(
                 text = "Kaydet",

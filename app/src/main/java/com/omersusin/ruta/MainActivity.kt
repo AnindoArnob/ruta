@@ -153,6 +153,7 @@ private fun RutaRoot(
     var aiText by remember { mutableStateOf<String?>(null) }
     var aiGenerating by remember { mutableStateOf(false) }
     var aiStatusText by remember { mutableStateOf<String?>(null) }
+    var aiModels by remember { mutableStateOf<List<String>>(emptyList()) }
 
     // Refresh the home widget whenever the app comes to the foreground.
     LaunchedEffect(Unit) {
@@ -742,9 +743,39 @@ private fun RutaRoot(
             }
             settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
             aiStatusText = if (cipher.isBlank()) {
-                "Anahtar boş — önce anahtarını yaz"
+                "Anahtar boş. Önce anahtarını yaz."
             } else {
                 "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
+            }
+            if (cipher.isNotBlank()) fetchAiModels(providerId, keyPlain)
+        }
+    }
+
+    /** Auto-loads the provider model list after key save (and on manual refresh). */
+    fun fetchAiModels(providerId: String, keyPlain: String) {
+        scope.launch {
+            try {
+                val key = keyPlain.ifBlank {
+                    withContext(Dispatchers.IO) {
+                        com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                    } ?: ""
+                }
+                if (key.isBlank()) {
+                    aiStatusText = "Model listesi için önce anahtar yaz veya kaydet"
+                    return@launch
+                }
+                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
+                val models = com.omersusin.ruta.data.AiInsightsClient.fetchModels(provider, key)
+                aiModels = models
+                aiStatusText = if (models.isEmpty()) {
+                    "Model bulunamadı (${provider.displayName})"
+                } else {
+                    "${models.size} model bulundu (${provider.displayName})"
+                }
+            } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
+                aiStatusText = error.message
+            } catch (error: Exception) {
+                aiStatusText = "Model listesi alınamadı: ${error.message ?: "ağ hatası"}"
             }
         }
     }
@@ -1285,6 +1316,8 @@ private fun RutaRoot(
             onAiSave = { provider, model, key -> saveAiConfig(provider, model, key) },
             onAiClear = { clearAiKey() },
             onAiTest = { provider, model, key -> testAiConnection(provider, model, key) },
+            aiModels = aiModels,
+            onAiFetchModels = { provider, key -> fetchAiModels(provider, key) },
             )
         }
     }

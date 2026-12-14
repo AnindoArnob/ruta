@@ -159,6 +159,57 @@ object AiInsightsClient {
         requestChatCompletion(provider, model, apiKey, payloadJson, maxTokens = 350)
     }
 
+    /**
+     * Lists models the key can access (GET {base}/models, verified
+     * against official docs for all three providers; Gemini's OpenAI
+     * compatibility layer returns the same data[].id shape).
+     */
+    suspend fun fetchModels(provider: Provider, apiKey: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val baseUrl = provider.baseUrl.trimEnd('/')
+            val connection = (URL("$baseUrl/models").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                if (apiKey.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $apiKey")
+                }
+            }
+            val status = connection.responseCode
+            val responseText = (if (status in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            })?.bufferedReader()?.use { it.readText() } ?: ""
+            if (status !in 200..299) {
+                val friendly = when (status) {
+                    401, 403 -> "Anahtar geçersiz görünüyor"
+                    404 -> "Bu sağlayıcıda model listesi yok"
+                    else -> "Model listesi alınamadı (HTTP $status)"
+                }
+                throw AiException(status, friendly)
+            }
+            val root = JSONObject(responseText)
+            val ids = mutableListOf<String>()
+            val dataArray = root.optJSONArray("data")
+            if (dataArray != null) {
+                for (i in 0 until dataArray.length()) {
+                    dataArray.optJSONObject(i)?.optString("id")?.takeIf { it.isNotBlank() }
+                        ?.let(ids::add)
+                }
+            } else {
+                val modelsArray = root.optJSONArray("models")
+                if (modelsArray != null) {
+                    for (i in 0 until modelsArray.length()) {
+                        val obj = modelsArray.optJSONObject(i) ?: continue
+                        val raw = obj.optString("id").ifBlank { obj.optString("name") }
+                        raw.removePrefix("models/").takeIf { it.isNotBlank() }?.let(ids::add)
+                    }
+                }
+            }
+            ids.distinct()
+        }
+
     suspend fun testConnection(
         provider: Provider,
         model: String,
