@@ -98,4 +98,5 @@ dependencies {
     // (material-icons-core lacks History/Map/Tune); no icons-library dep.
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
 }
