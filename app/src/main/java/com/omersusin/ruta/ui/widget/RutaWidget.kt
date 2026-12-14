@@ -20,11 +20,11 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.cornerRadius
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -91,14 +91,16 @@ class RutaWidget : GlanceAppWidget() {
         val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         val remaining = (data.goalSteps - data.steps).coerceAtLeast(0L)
-        val wide = LocalSize.current.width >= 170.dp
+        val contentWidth = LocalSize.current.width
+        val wide = contentWidth >= 170.dp
         val track = Color(0xFFEFE9DB)
+        val barInnerWidth = ((contentWidth - 32.dp) * fraction.coerceIn(0.02f, 1f))
+            .coerceAtLeast(6.dp)
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(ColorProvider(RutaSheet))
-                .cornerRadius(24.dp)
                 .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.TopStart,
         ) {
@@ -111,10 +113,9 @@ class RutaWidget : GlanceAppWidget() {
                     Box(
                         modifier = GlanceModifier
                             .height(7.dp)
-                            .fillMaxWidth(0.12f)
-                            .background(ColorProvider(RutaCoral))
-                            .cornerRadius(4.dp),
-                    )
+                            .width(10.dp)
+                            .background(ColorProvider(RutaCoral)),
+                    ) {}
                     Spacer(modifier = GlanceModifier.padding(horizontal = 4.dp))
                     Text(
                         text = if (data.streakDays > 0) {
@@ -156,16 +157,14 @@ class RutaWidget : GlanceAppWidget() {
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .background(ColorProvider(track))
-                            .cornerRadius(3.dp),
+                            .background(ColorProvider(track)),
                     ) {
                         Box(
                             modifier = GlanceModifier
-                                .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                                .width(barInnerWidth)
                                 .height(6.dp)
-                                .background(ColorProvider(RutaCoral))
-                                .cornerRadius(3.dp),
-                        )
+                                .background(ColorProvider(RutaCoral)),
+                        ) {}
                     }
                 }
             }
