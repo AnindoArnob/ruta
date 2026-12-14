@@ -148,14 +148,6 @@ private fun RutaRoot(
         RutaWidgetUpdater.updateAll(context)
     }
 
-    // Opt-in hourly reminder alarm follows its toggle.
-    LaunchedEffect(settings.hourlyReminderEnabled) {
-        if (settings.hourlyReminderEnabled) {
-            HourlyReminderScheduler.schedule(context)
-        } else {
-            HourlyReminderScheduler.cancel(context)
-        }
-    }
     var hasActivityPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -180,6 +172,15 @@ private fun RutaRoot(
     val settings by remember(settingsRepository) {
         settingsRepository.settings
     }.collectAsState(initial = RutaSettings())
+
+    // Opt-in hourly reminder alarm follows its toggle.
+    LaunchedEffect(settings.hourlyReminderEnabled) {
+        if (settings.hourlyReminderEnabled) {
+            HourlyReminderScheduler.schedule(context)
+        } else {
+            HourlyReminderScheduler.cancel(context)
+        }
+    }
 
     val activityPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
