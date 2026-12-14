@@ -16,9 +16,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -119,6 +121,7 @@ private suspend fun fetchTemperatureC(latitude: Double, longitude: Double): Int?
  * when unavailable — never sample data.
  * TODO(streak): the sheet's streak label arrives with streak rules.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DHomeContent(
     stepsToday: Long,
@@ -370,15 +373,14 @@ fun DHomeContent(
                 .fillMaxHeight(bottomStackFraction),
         ) {
             // Intent-mode chips (P4b): walk / dog / indoor / wheelchair.
-            // Scrollable row so large font scales overflow inside the row
-            // instead of pushing chips off screen. Minimum 48dp targets.
-            Box(modifier = Modifier.fillMaxWidth().padding(end = 20.dp)) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            // Minimum 48dp targets.
+            // FlowRow: chips wrap to a second line when font scale makes
+            // them wider than the window, instead of hiding off-screen.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(end = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                     listOf(
                         "walk" to "Yürüyüş",
                         "dog" to "Köpek",
@@ -410,7 +412,6 @@ fun DHomeContent(
                             }
                         }
                     }
-                }
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -494,9 +495,14 @@ fun DHomeContent(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                        // FlowRow: at large font scales the two eyebrows wrap
+                        // onto separate lines instead of colliding (DT-03).
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Eyebrow("Bugünkü adım")
-                            Spacer(modifier = Modifier.weight(1f))
                             Eyebrow("Hedef ${numberFormat.format(goalSteps.toLong())}")
                         }
                         Spacer(modifier = Modifier.height(2.dp))
@@ -710,9 +716,17 @@ private fun NavItem(
             NavGlyph(kind = kind, color = tint, modifier = Modifier.size(26.dp))
         }
         Spacer(modifier = Modifier.height(4.dp))
+        // Label size is capped against font scale: four destinations must
+        // fit compact widths even at 2.0 scale, where a full 24sp
+        // "İstatistik" is wider than its quarter column. Body text
+        // elsewhere scales fully; nav labels trade a little scaling
+        // for never truncating (device finding DT-03 at font 2.0).
+        val fontScale = LocalDensity.current.fontScale
+        val cappedScale = fontScale.coerceAtMost(1.5f)
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            fontSize = (12f / cappedScale).sp,
+            lineHeight = (16f / cappedScale).sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             color = tint,
             maxLines = 1,
