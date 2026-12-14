@@ -14,3 +14,9 @@ captures/
 ruta-release.*
 keystore.properties
 mapping.txt
+
+# Code graph tool outputs (brain/tools/code-map.sh) — regenerated locally
+graphify-out/manifest.json
+graphify-out/cost.json
+graphify-out/cache/
+.archmap/

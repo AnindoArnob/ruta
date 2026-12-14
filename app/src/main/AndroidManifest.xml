@@ -78,7 +78,7 @@
         <!-- Home-screen widget: today's exact step count + goal progress. -->
         <receiver
             android:name=".ui.widget.RutaWidgetReceiver"
-            android:exported="false"
+            android:exported="true"
             android:label="Ruta">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

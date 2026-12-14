@@ -1,0 +1,12 @@
+# Created by brain/tools/code-map.sh — keep secrets and noise out of graphs.
+AGENTS.md
+.opencode/
+node_modules/
+build/
+app/build/
+graphify-out/
+code-map/
+keystore.properties
+*.jks
+*.keystore
+*.p12
