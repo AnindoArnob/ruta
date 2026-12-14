@@ -87,7 +87,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng
 
-/** Notification tap from smart walk detection asks the app to start recording. */
+/**
+ * Notification tap from smart walk detection asks the app to start recording.
+ * Only the non-exported [AutoStartActivity] trampoline may set this.
+ * MainActivity is exported (launcher), so it must never honour this extra
+ * from an incoming intent: any other app could otherwise force-start
+ * precise GPS recording (audit SEC-01, Pass 1).
+ */
 const val EXTRA_AUTO_START_WORKOUT = "ruta.auto_start_workout"
 
 private object PendingAutoStart {
@@ -97,9 +103,7 @@ private object PendingAutoStart {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.getBooleanExtra(EXTRA_AUTO_START_WORKOUT, false) == true) {
-            PendingAutoStart.value.value = true
-        }
+        // Deliberately ignores EXTRA_AUTO_START_WORKOUT. See AutoStartActivity.
         val container = (application as RutaApp).container
         setContent {
             RutaTheme {
@@ -116,9 +120,28 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_AUTO_START_WORKOUT, false)) {
+        // Deliberately ignores EXTRA_AUTO_START_WORKOUT. See AutoStartActivity.
+    }
+}
+
+/**
+ * Non-exported trampoline for our own smart-walk notification.
+ * Other apps cannot launch it (exported=false in the manifest), while
+ * the PendingIntent our service creates can, because the system acts
+ * with the creator's identity. It only forwards to MainActivity.
+ */
+class AutoStartActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START_WORKOUT, false) == true) {
             PendingAutoStart.value.value = true
         }
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+        )
+        finish()
     }
 }
 
@@ -828,6 +851,16 @@ private fun RutaRoot(
                     aiText = insights.firstOrNull()?.body
                     return@launch
                 }
+                // SEC-06 defense in depth: never build or send the payload
+                // without consent for this exact provider and payload
+                // version, even if a caller bypasses the Stats UI gate.
+                val consentValid = settings.aiConsentProvider == settings.aiProvider &&
+                    settings.aiConsentPayloadVersion ==
+                    com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION
+                if (!consentValid) {
+                    aiText = insights.firstOrNull()?.body
+                    return@launch
+                }
                 val payload = com.omersusin.ruta.data.AiInsightsClient.buildPayloadJson(
                     days = allDays,
                     workouts = finishedWorkouts,
@@ -1209,7 +1242,12 @@ private fun RutaRoot(
             aiText = aiText ?: settings.aiCacheText.takeIf { it.isNotBlank() },
             aiGenerating = aiGenerating,
             hasAiKey = settings.aiKeyCipher.isNotBlank(),
-            aiConsentGiven = settings.aiConsentAtMillis > 0L,
+            // SEC-06: consent is valid only for the current provider and
+            // the current payload version. An old timestamp alone no
+            // longer counts (existing installs re-consent once).
+            aiConsentGiven = settings.aiConsentProvider == settings.aiProvider &&
+                settings.aiConsentPayloadVersion ==
+                com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION,
             aiProviderName = com.omersusin.ruta.data.AiInsightsClient
                 .providerById(settings.aiProvider).displayName,
             aiRetentionNote = com.omersusin.ruta.data.AiInsightsClient
@@ -1217,7 +1255,11 @@ private fun RutaRoot(
             onGenerateAiClick = { generateAiInsight() },
             onAiConsent = {
                 scope.launch {
-                    settingsRepository.setAiConsent(System.currentTimeMillis())
+                    settingsRepository.setAiConsent(
+                        settings.aiProvider,
+                        com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION,
+                        System.currentTimeMillis(),
+                    )
                 }
             },
             onOpenAiSettingsClick = { screen = RutaScreen.SETTINGS },

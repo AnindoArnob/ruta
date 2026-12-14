@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SEC-10: cleartext HTTP is never permitted anywhere in the app.
+     All endpoints (map tiles, Open-Meteo, BYOK providers) are HTTPS.
+     Referenced from the manifest application element. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

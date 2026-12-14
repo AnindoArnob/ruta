@@ -251,9 +251,17 @@ fun StatsContent(
                 title = { Text("Veri paylaşımı onayı") },
                 text = {
                     Text(
-                        text = "Son 28 günün günlük adım sayıları ve ortalamaların $aiProviderName'e gönderilir. " +
-                            "Rota ve GPS gönderilmez. $aiRetentionNote " +
-                            "İstediğin an Ayarlar'dan anahtarı silerek vazgeçebilirsin.",
+                        // SEC-03: this text must list the real payload built in
+                        // AiInsightsClient.buildPayloadJson. If the payload
+                        // changes, bump PAYLOAD_VERSION and update this text.
+                        text = "Şu veriler $aiProviderName'e gönderilir: son 28 günün günlük " +
+                            "adım sayıları ve ortalaması, önceki 28 günün ortalaması, son 56 " +
+                            "günün hafta içi ortalamaları, son 90 gündeki yürüyüş sayısı ve " +
+                            "en fazla 10 yürüyüşün mesafe, süre, tempo ve modu. Konum, rota, " +
+                            "notlar, fotoğraflar, boy ve kilo gönderilmez. $aiRetentionNote " +
+                            "Onayın seçili sağlayıcıya bağlıdır; sağlayıcıyı değiştirirsen " +
+                            "yeniden sorulur. İstediğin an Ayarlar'dan anahtarı silerek " +
+                            "vazgeçebilirsin.",
                         fontSize = 13.sp,
                     )
                 },

@@ -58,6 +58,10 @@ data class RutaSettings(
     /** API key ciphertext (Keystore AES-GCM via AiKeyStore); "" = no key. */
     val aiKeyCipher: String = "",
     val aiConsentAtMillis: Long = 0L,
+    /** Provider the consent was given for (SEC-06). Empty = no valid consent. */
+    val aiConsentProvider: String = "",
+    /** Payload version the consent was given for (SEC-06). */
+    val aiConsentPayloadVersion: Int = 0,
     val aiCacheText: String = "",
     val aiCacheHash: String = "",
 )
@@ -93,6 +97,8 @@ class SettingsRepository(context: Context) {
                 aiModel = prefs[Keys.AI_MODEL] ?: "",
                 aiKeyCipher = prefs[Keys.AI_KEY_CIPHER] ?: "",
                 aiConsentAtMillis = prefs[Keys.AI_CONSENT] ?: 0L,
+                aiConsentProvider = prefs[Keys.AI_CONSENT_PROVIDER] ?: "",
+                aiConsentPayloadVersion = prefs[Keys.AI_CONSENT_VERSION] ?: 0,
                 aiCacheText = prefs[Keys.AI_CACHE_TEXT] ?: "",
                 aiCacheHash = prefs[Keys.AI_CACHE_HASH] ?: "",
             )
@@ -157,6 +163,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setAiConfig(provider: String, model: String, keyCipher: String) {
         dataStore.edit {
+            // SEC-06: consent belongs to one provider. Saving a different
+            // provider (different retention terms) invalidates it, so the
+            // consent dialog must be shown again for the new provider.
+            if (it[Keys.AI_PROVIDER] != provider) {
+                it[Keys.AI_CONSENT] = 0L
+                it[Keys.AI_CONSENT_PROVIDER] = ""
+                it[Keys.AI_CONSENT_VERSION] = 0
+            }
             it[Keys.AI_PROVIDER] = provider
             it[Keys.AI_MODEL] = model
             it[Keys.AI_KEY_CIPHER] = keyCipher
@@ -168,11 +182,20 @@ class SettingsRepository(context: Context) {
             it[Keys.AI_KEY_CIPHER] = ""
             it[Keys.AI_CACHE_TEXT] = ""
             it[Keys.AI_CACHE_HASH] = ""
+            // SEC-06: a fresh key (possibly for another provider or account)
+            // must not inherit consent given for the old key.
+            it[Keys.AI_CONSENT] = 0L
+            it[Keys.AI_CONSENT_PROVIDER] = ""
+            it[Keys.AI_CONSENT_VERSION] = 0
         }
     }
 
-    suspend fun setAiConsent(atMillis: Long) {
-        dataStore.edit { it[Keys.AI_CONSENT] = atMillis }
+    suspend fun setAiConsent(provider: String, payloadVersion: Int, atMillis: Long) {
+        dataStore.edit {
+            it[Keys.AI_CONSENT] = atMillis
+            it[Keys.AI_CONSENT_PROVIDER] = provider
+            it[Keys.AI_CONSENT_VERSION] = payloadVersion
+        }
     }
 
     suspend fun setAiCache(text: String, hash: String) {
@@ -215,6 +238,8 @@ class SettingsRepository(context: Context) {
         val AI_MODEL = stringPreferencesKey("ai_model")
         val AI_KEY_CIPHER = stringPreferencesKey("ai_key_cipher")
         val AI_CONSENT = longPreferencesKey("ai_consent_at_millis")
+        val AI_CONSENT_PROVIDER = stringPreferencesKey("ai_consent_provider")
+        val AI_CONSENT_VERSION = intPreferencesKey("ai_consent_payload_version")
         val AI_CACHE_TEXT = stringPreferencesKey("ai_cache_text")
         val AI_CACHE_HASH = stringPreferencesKey("ai_cache_hash")
     }

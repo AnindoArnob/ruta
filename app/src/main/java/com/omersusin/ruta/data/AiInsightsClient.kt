@@ -21,6 +21,14 @@ import org.json.JSONObject
  */
 object AiInsightsClient {
 
+    /**
+     * Bump whenever [buildPayloadJson] sends a different shape or scope.
+     * Consent is stored per provider against this version (SEC-06), so a
+     * payload change forces the consent dialog to show again with text
+     * that matches what is actually sent.
+     */
+    const val PAYLOAD_VERSION = 1
+
     data class Provider(
         val id: String,
         val displayName: String,
@@ -171,6 +179,9 @@ object AiInsightsClient {
                 requestMethod = "GET"
                 connectTimeout = 15_000
                 readTimeout = 20_000
+                // SEC-10: never follow redirects with the bearer key attached.
+                // A 3xx response falls into the status error path below.
+                instanceFollowRedirects = false
                 if (apiKey.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer $apiKey")
                 }
@@ -231,6 +242,8 @@ object AiInsightsClient {
             requestMethod = "POST"
             connectTimeout = 15_000
             readTimeout = 20_000
+            // SEC-10: never follow redirects with the bearer key attached.
+            instanceFollowRedirects = false
             doOutput = true
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")

@@ -86,12 +86,19 @@ import org.maplibre.android.geometry.LatLng
 
 private val ProgressTrack = Color(0xFFEFE9DB)
 
-/** One-shot Open-Meteo temperature for the date pill; null = show date only. */
+/**
+ * One-shot Open-Meteo temperature for the date pill; null = show date only.
+ * SEC-02: coordinates are rounded to 2 decimals (about 1 km) before they
+ * leave the device. Callers key their effects on the rounded cell, so
+ * GPS jitter no longer refetches per fix.
+ */
 private suspend fun fetchTemperatureC(latitude: Double, longitude: Double): Int? =
     runCatching {
         withContext(Dispatchers.IO) {
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$latitude" +
-                "&longitude=$longitude&current=temperature_2m"
+            val roundedLat = String.format(Locale.US, "%.2f", latitude)
+            val roundedLon = String.format(Locale.US, "%.2f", longitude)
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$roundedLat" +
+                "&longitude=$roundedLon&current=temperature_2m"
             val text = URL(url).openStream().bufferedReader().use { it.readText() }
             JSONObject(text).getJSONObject("current").getDouble("temperature_2m").roundToInt()
         }
@@ -153,9 +160,14 @@ fun DHomeContent(
     val dateText = DateTimeFormatter.ofPattern("d MMMM EEEE", Locale.forLanguageTag("tr-TR"))
         .format(LocalDate.now())
     var weatherC by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(nowPoint?.latitude, nowPoint?.longitude) {
-        val point = nowPoint ?: return@LaunchedEffect
-        weatherC = fetchTemperatureC(point.latitude, point.longitude) ?: weatherC
+    // Keyed on the rounded 2-decimal cell (about 1 km): refetch only when
+    // the user actually moves to another cell, not on every GPS fix.
+    val weatherCellLat = nowPoint?.let { (it.latitude * 100).roundToInt() / 100.0 }
+    val weatherCellLon = nowPoint?.let { (it.longitude * 100).roundToInt() / 100.0 }
+    LaunchedEffect(weatherCellLat, weatherCellLon) {
+        val lat = weatherCellLat ?: return@LaunchedEffect
+        val lon = weatherCellLon ?: return@LaunchedEffect
+        weatherC = fetchTemperatureC(lat, lon) ?: weatherC
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

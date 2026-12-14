@@ -27,7 +27,7 @@ import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.EXTRA_AUTO_START_WORKOUT
-import com.omersusin.ruta.MainActivity
+import com.omersusin.ruta.AutoStartActivity
 import com.omersusin.ruta.R
 import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.data.AutoResumeDetector
@@ -539,7 +539,10 @@ class StepService : Service(), SensorEventListener {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
-        val intent = Intent(this, MainActivity::class.java).apply {
+        // SEC-01: target the non-exported trampoline, never the exported
+        // MainActivity. Our own PendingIntent can open AutoStartActivity;
+        // other apps cannot launch it or set the auto-start flag.
+        val intent = Intent(this, AutoStartActivity::class.java).apply {
             putExtra(EXTRA_AUTO_START_WORKOUT, true)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -577,8 +580,13 @@ class StepService : Service(), SensorEventListener {
     private fun fetchWeatherAsync(workoutId: Long, latitude: Double, longitude: Double) {
         scope.launch {
             val result = runCatching {
+                // SEC-02: weather only needs about 1 km precision. Round to
+                // 2 decimals before it leaves the device, formatted with a
+                // dot decimal separator regardless of locale.
+                val roundedLat = String.format(Locale.US, "%.2f", latitude)
+                val roundedLon = String.format(Locale.US, "%.2f", longitude)
                 val url = URL(
-                    "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude" +
+                    "https://api.open-meteo.com/v1/forecast?latitude=$roundedLat&longitude=$roundedLon" +
                         "&current=temperature_2m,relative_humidity_2m,wind_speed_10m",
                 )
                 val connection = (url.openConnection() as HttpURLConnection).apply {
