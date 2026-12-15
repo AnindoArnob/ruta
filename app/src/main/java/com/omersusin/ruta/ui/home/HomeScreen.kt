@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -526,6 +527,7 @@ private fun HomeMapLabels(
     val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val uriHandler = LocalUriHandler.current
+    val locale = LocalConfiguration.current.locales[0]
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -555,7 +557,7 @@ private fun HomeMapLabels(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = dateText.uppercase(Locale.getDefault()),
+                    text = dateText.uppercase(locale),
                     style = labelStyle,
                     color = tokens.ink,
                     maxLines = 1,
@@ -723,6 +725,7 @@ private fun Metric(
     divider: Color = Color.Transparent,
 ) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
     Column(
         modifier = modifier
             .drawBehind {
@@ -738,7 +741,7 @@ private fun Metric(
             .padding(start = startPadding, end = 8.dp),
     ) {
         Text(
-            text = label.uppercase(Locale.getDefault()),
+            text = label.uppercase(locale),
             style = labelStyle,
             color = colors.onSurfaceVariant,
             maxLines = 1,
