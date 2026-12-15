@@ -147,3 +147,15 @@ jobs:
       # Lint last so APK/mapping artifacts exist even if lint findings remain.
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
+
+      # AGP prints only the first lint failure. On red, surface every error
+      # from the SARIF so a fix round is not limited to one finding at a time.
+      - name: Print lint errors
+        if: failure()
+        run: |
+          report=app/build/reports/lint-results-debug.sarif
+          if [ -f "$report" ]; then
+            jq -r '.runs[].results[] | select(.level == "error") | "\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) \(.ruleId) \(.message.text)"' "$report"
+          else
+            echo "no lint SARIF at $report"
+          fi
