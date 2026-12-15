@@ -93,6 +93,18 @@
     <string name="finish_share_duration">%1$d min</string>
     <string name="finish_share_steps">%1$s steps</string>
     <string name="finish_share_empty">No route to share</string>
+    <!-- History, the archive. -->
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_summary_walks">Walks</string>
+    <string name="history_goal_days">%1$d/%2$d</string>
+    <string name="history_density">Step density</string>
+    <string name="history_prev_month">Previous month</string>
+    <string name="history_next_month">Next month</string>
+    <string name="history_open_map">Open map</string>
+    <string name="history_calendar_day">%1$s, %2$s steps</string>
+    <string name="history_duration_min">%1$d min</string>
+    <string name="history_empty_title">No tracks this month.</string>
+    <string name="history_empty_body">Your first walk fills this page.</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_share">Share</string>
 </resources>

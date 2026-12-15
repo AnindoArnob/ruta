@@ -23,7 +23,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -60,7 +62,8 @@ import com.omersusin.ruta.service.StepService
 import com.omersusin.ruta.data.db.WorkoutEntity
 import com.omersusin.ruta.ui.history.CumulativeMapContent
 import com.omersusin.ruta.ui.history.HistoryContent
-import com.omersusin.ruta.ui.history.HistoryDayRow
+import com.omersusin.ruta.ui.components.RutaDestination
+import com.omersusin.ruta.ui.components.RutaNavBar
 import com.omersusin.ruta.ui.history.WorkoutDetailContent
 import com.omersusin.ruta.ui.home.HomeContent
 import com.omersusin.ruta.ui.settings.SettingsContent
@@ -387,6 +390,13 @@ private fun RutaRoot(
     val allDays by remember(stepRepository) {
         stepRepository.observeAllDays()
     }.collectAsState(initial = emptyList())
+    val allStepsByDay = remember(allDays) { allDays.associate { it.epochDay to it.steps } }
+    // History paging is its own state so the archive keeps the month the
+    // owner was reading while Stats may sit on another one.
+    var historyMonthOffset by remember { mutableIntStateOf(0) }
+    val historyMonth = remember(today, historyMonthOffset) {
+        YearMonth.from(today).plusMonths(historyMonthOffset.toLong())
+    }
     // Stats month paging: offset 0 = current month, negative goes back.
     var statsMonthOffset by remember { mutableIntStateOf(0) }
     val yearMonth = remember(today, statsMonthOffset) {
@@ -465,24 +475,6 @@ private fun RutaRoot(
         GeoMath.kmSplitsSeconds(liveRouteEntities)
     }
 
-    // History: last 30 days + finished workouts.
-    val last30Steps by remember(stepRepository, today) {
-        stepRepository.observeStepsBetween(
-            today.minusDays(29).toEpochDay(),
-            today.toEpochDay(),
-        )
-    }.collectAsState(initial = emptyMap())
-    val historyDays = remember(last30Steps, settings.goalSteps, today) {
-        (29 downTo 0).map { offset ->
-            val epochDay = today.minusDays(offset.toLong()).toEpochDay()
-            val steps = last30Steps[epochDay] ?: 0L
-            HistoryDayRow(
-                epochDay = epochDay,
-                steps = steps,
-                goalMet = steps >= settings.goalSteps.toLong(),
-            )
-        }
-    }
     val finishedWorkouts by remember(workoutRepository) {
         workoutRepository.observeFinishedWorkouts()
     }.collectAsState(initial = emptyList())
@@ -1349,18 +1341,34 @@ private fun RutaRoot(
             exit = fadeOut(tween(1)),
         ) {
             HistoryContent(
-                days = historyDays,
+                month = historyMonth,
+                stepsByDay = allStepsByDay,
                 workouts = finishedWorkouts,
+                goalSteps = settings.goalSteps,
+                todayEpochDay = today.toEpochDay(),
                 useKm = settings.useKm,
-                allRouteSegments = allRouteSegments,
-                exploredCells = cumulativeStats.exploredCells,
-                newCellsThisMonth = cumulativeStats.newCellsThisMonth,
-                cumulativeKm = cumulativeStats.totalDistanceKm,
+                onPrevMonthClick = { historyMonthOffset -= 1 },
+                onNextMonthClick = {
+                    if (historyMonth < YearMonth.from(today)) historyMonthOffset += 1
+                },
+                onOpenMapClick = { screen = RutaScreen.MAP },
                 onWorkoutClick = { workoutId ->
                     selectedWorkoutId = workoutId
                     screen = RutaScreen.WORKOUT_DETAIL
                 },
-                onBackClick = { screen = RutaScreen.HOME },
+                onStartWalkClick = { startWorkout(walkMode) },
+                navBar = {
+                    RutaNavBar(
+                        selected = RutaDestination.History,
+                        onSelect = { destination ->
+                            when (destination) {
+                                RutaDestination.Home -> screen = RutaScreen.HOME
+                                RutaDestination.History -> Unit
+                                RutaDestination.Stats -> screen = RutaScreen.STATS
+                            }
+                        },
+                    )
+                },
             )
         }
 
