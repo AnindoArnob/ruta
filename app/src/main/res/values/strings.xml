@@ -1,4 +1,11 @@
-<resources>
-    <string name="app_name">Ruta</string>
-    <string name="widget_description">Bugünkü adımın ve hedef ilerlemen</string>
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <!-- Brand name. Never translate. -->
+    <string name="app_name" translatable="false">Ruta</string>
+
+    <!-- Widget picker description. -->
+    <string name="widget_description">Your steps today and goal progress</string>
+
+    <!-- Notification and auto-start labels. -->
+    <string name="auto_start_label">Ruta tracking</string>
 </resources>

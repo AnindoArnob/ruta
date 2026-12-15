@@ -22,6 +22,11 @@ jobs:
       # cannot silently change what runs with secrets in the job.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      # Fails on a missing translation, an empty value or a placeholder
+      # mismatch before Gradle starts. Keeps Weblate and hand edits safe.
+      - name: Check string resources
+        run: python3 scripts/check-strings.py
+
       - name: Set up JDK 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
