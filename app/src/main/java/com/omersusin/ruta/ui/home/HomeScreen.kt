@@ -790,7 +790,10 @@ private fun WeekStrip(
         Row(modifier = Modifier.fillMaxWidth()) {
             days.forEach { epochDay ->
                 val steps = weekSteps[epochDay] ?: 0L
-                val barHeight = maxBar * (steps.toFloat() / goal).coerceIn(0f, 1f)
+                val proportional = maxBar * (steps.toFloat() / goal).coerceIn(0f, 1f)
+                // A day with real steps always shows at least 3dp; without
+                // the floor a quiet week reads as an empty strip.
+                val barHeight = if (steps > 0) maxOf(proportional, 3.dp) else 0.dp
                 Box(
                     modifier = Modifier.weight(1f).height(maxBar),
                     contentAlignment = Alignment.BottomCenter,

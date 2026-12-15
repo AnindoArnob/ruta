@@ -135,6 +135,11 @@ fun RutaMap(
                 isRotateGesturesEnabled = false
                 isTiltGesturesEnabled = false
                 isCompassEnabled = false
+                // The app draws its own square OpenStreetMap credit above
+                // the panel, so the SDK logo row cannot collide with the
+                // map scale chip. The credit opens the copyright page.
+                isLogoEnabled = false
+                isAttributionEnabled = false
             }
             map.setStyle(LIBERTY_STYLE_URL) { style ->
                 val now = GeoJsonSource(
@@ -146,15 +151,15 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(NOW_HALO_LAYER, NOW_SOURCE).withProperties(
                         PropertyFactory.circleRadius(14f),
-                        PropertyFactory.circleColor("#E8502F"),
-                        PropertyFactory.circleOpacity(0.22f),
+                        PropertyFactory.circleColor("#D9482A"),
+                        PropertyFactory.circleOpacity(0.20f),
                     ),
                 )
                 style.addLayer(
                     CircleLayer(NOW_LAYER, NOW_SOURCE).withProperties(
-                        PropertyFactory.circleRadius(8f),
-                        PropertyFactory.circleColor("#E8502F"),
-                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleRadius(7f),
+                        PropertyFactory.circleColor("#D9482A"),
+                        PropertyFactory.circleStrokeColor("#F1EEE4"),
                         PropertyFactory.circleStrokeWidth(3f),
                     ),
                 )
@@ -166,16 +171,16 @@ fun RutaMap(
                 routeSource = route
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor("#FFFFFF"),
-                        PropertyFactory.lineWidth(7f),
+                        PropertyFactory.lineColor("#F1EEE4"),
+                        PropertyFactory.lineWidth(10f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     ),
                 )
                 style.addLayer(
                     LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor("#E8502F"),
-                        PropertyFactory.lineWidth(4.5f),
+                        PropertyFactory.lineColor("#D9482A"),
+                        PropertyFactory.lineWidth(4f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
                     ),
