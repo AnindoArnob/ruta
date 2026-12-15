@@ -27,6 +27,10 @@ data class WorkoutEntity(
     val windKph: Float? = null,
     /** Intent mode: walk / dog / indoor / wheelchair (P4b). */
     val mode: String = "walk",
+    /** User title; null falls back to the hour and mode auto title. */
+    val title: String? = null,
+    /** One line journal note for the finished walk. */
+    val note: String? = null,
 )
 
 /**

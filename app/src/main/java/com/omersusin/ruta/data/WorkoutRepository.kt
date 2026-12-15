@@ -113,6 +113,13 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.updateMarkerNote(markerId, note)
     }
 
+    suspend fun getWorkoutOnce(workoutId: Long): WorkoutEntity? =
+        workoutDao.getWorkoutOnce(workoutId)
+
+    suspend fun updateWorkoutJournal(workoutId: Long, title: String?, note: String?) {
+        workoutDao.updateWorkoutJournal(workoutId, title, note)
+    }
+
     suspend fun addBreakMarker(
         workoutId: Long,
         latitude: Double,

@@ -72,6 +72,8 @@ import androidx.health.connect.client.records.StepsRecord
 import com.omersusin.ruta.data.HealthConnectWriter
 import com.omersusin.ruta.service.HourlyReminderScheduler
 import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
+import com.omersusin.ruta.ui.workout.FinishContent
+import com.omersusin.ruta.ui.workout.FinishSummary
 import com.omersusin.ruta.ui.workout.LiveWorkoutContent
 import java.io.File
 import java.text.NumberFormat
@@ -146,7 +148,7 @@ class AutoStartActivity : ComponentActivity() {
     }
 }
 
-private enum class RutaScreen { HOME, LIVE, SETTINGS, STATS, HISTORY, WORKOUT_DETAIL, MAP }
+private enum class RutaScreen { HOME, LIVE, FINISH, SETTINGS, STATS, HISTORY, WORKOUT_DETAIL, MAP }
 
 /**
  * Wiring layer: runtime permissions, step service start, Room flows,
@@ -168,6 +170,7 @@ private fun RutaRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
+    var finishSummary by remember { mutableStateOf<FinishSummary?>(null) }
     var calibrating by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
     var dataStatusText by remember { mutableStateOf<String?>(null) }
@@ -657,6 +660,32 @@ private fun RutaRoot(
         }
     }
 
+    // A finish sheet photo becomes a manual marker on the saved walk at its
+    // last fix, so History detail already knows how to show and export it.
+    val finishCameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview(),
+    ) { bitmap: Bitmap? ->
+        val summary = finishSummary
+        if (bitmap != null && summary != null) {
+            scope.launch {
+                val photoPath = withContext(Dispatchers.IO) {
+                    val dir = File(context.filesDir, "photos").apply { mkdirs() }
+                    val file = File(dir, "finish_${System.currentTimeMillis()}.jpg")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    file.absolutePath
+                }
+                val point = summary.routePoints.lastOrNull() ?: return@launch
+                workoutRepository.addManualMarker(
+                    workoutId = summary.workoutId,
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    atMillis = System.currentTimeMillis(),
+                    photoPath = photoPath,
+                )
+            }
+        }
+    }
+
     // --- Data export/import (P1-B): files the user keeps ---
 
     fun shareExportFile(file: java.io.File, mimeType: String, chooserTitle: String) {
@@ -1017,26 +1046,109 @@ private fun RutaRoot(
             calibrating = false
             val snapshot = StepService.liveState.value
             val workoutId = snapshot.workoutId
-            if (workoutId != null) {
-                // First real GPS walk calibrates stride when never set.
-                if (!settings.strideCalibrated &&
-                    snapshot.distanceMeters >= 200.0 &&
-                    snapshot.steps >= 200L
-                ) {
-                    val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
-                    settingsRepository.setStrideMeters(stride)
-                }
-                workoutRepository.finishWorkout(
-                    workoutId = workoutId,
-                    endedAtMillis = System.currentTimeMillis(),
-                    distanceMeters = snapshot.distanceMeters,
-                    durationSeconds = snapshot.movingSeconds,
-                    totalDurationSeconds = snapshot.totalSeconds,
-                    steps = snapshot.steps,
-                )
+            if (workoutId == null) {
                 StepService.stopWorkout(context)
+                screen = RutaScreen.HOME
+                return@launch
             }
-            screen = RutaScreen.HOME
+            val endedAt = System.currentTimeMillis()
+            // First real GPS walk calibrates stride when never set.
+            if (!settings.strideCalibrated &&
+                snapshot.distanceMeters >= 200.0 &&
+                snapshot.steps >= 200L
+            ) {
+                val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
+                settingsRepository.setStrideMeters(stride)
+            }
+            workoutRepository.finishWorkout(
+                workoutId = workoutId,
+                endedAtMillis = endedAt,
+                distanceMeters = snapshot.distanceMeters,
+                durationSeconds = snapshot.movingSeconds,
+                totalDurationSeconds = snapshot.totalSeconds,
+                steps = snapshot.steps,
+            )
+            val workout = workoutRepository.getWorkoutOnce(workoutId)
+            val route = workoutRepository.getRoutePointsOnce(workoutId)
+            val summary = FinishSummary(
+                workoutId = workoutId,
+                startedAtMillis = workout?.startedAtMillis
+                    ?: (endedAt - snapshot.totalSeconds * 1000L),
+                endedAtMillis = workout?.endedAtMillis ?: endedAt,
+                steps = snapshot.steps,
+                distanceMeters = snapshot.distanceMeters,
+                movingSeconds = snapshot.movingSeconds,
+                totalSeconds = snapshot.totalSeconds,
+                splitsSeconds = GeoMath.kmSplitsSeconds(route),
+                routePoints = route.map { LatLng(it.latitude, it.longitude) },
+                title = workout?.title,
+                note = workout?.note,
+                mode = workout?.mode ?: snapshot.mode,
+            )
+            StepService.stopWorkout(context)
+            finishSummary = summary
+            screen = RutaScreen.FINISH
+        }
+    }
+
+    fun shareFinish(summary: FinishSummary) {
+        if (summary.routePoints.size < 2) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.finish_share_empty),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        scope.launch {
+            val locale = context.resources.configuration.locales[0]
+            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(
+                Instant.ofEpochMilli(summary.startedAtMillis)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate(),
+            )
+            val distance = if (settings.useKm) {
+                summary.distanceMeters / 1000.0
+            } else {
+                summary.distanceMeters / 1609.344
+            }
+            val distanceText = String.format(
+                locale,
+                "%.1f %s",
+                distance,
+                if (settings.useKm) "km" else "mi",
+            )
+            val durationText = context.getString(
+                R.string.finish_share_duration,
+                summary.movingSeconds / 60,
+            )
+            val stepsText = context.getString(
+                R.string.finish_share_steps,
+                NumberFormat.getInstance(locale).format(summary.steps),
+            )
+            val file = withContext(Dispatchers.IO) {
+                ShareCardGenerator.generate(
+                    context = context,
+                    points = summary.routePoints,
+                    dateText = dateText,
+                    distanceText = distanceText,
+                    durationText = durationText,
+                    stepsText = stepsText,
+                )
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(
+                Intent.createChooser(intent, context.getString(R.string.common_share)),
+            )
         }
     }
 
@@ -1077,6 +1189,7 @@ private fun RutaRoot(
     BackHandler(enabled = screen != RutaScreen.HOME) {
         // Leaving the live screen does not stop recording; the service
         // keeps the workout alive and the home pill offers to return.
+        if (screen == RutaScreen.FINISH) finishSummary = null
         screen = if (screen == RutaScreen.WORKOUT_DETAIL) {
             RutaScreen.HISTORY
         } else {
@@ -1163,6 +1276,56 @@ private fun RutaRoot(
             nowPlaying = nowPlaying,
             showNowPlaying = settings.showNowPlaying && nowPlayingAccessGranted,
             )
+        }
+
+        AnimatedVisibility(
+            visible = screen == RutaScreen.FINISH,
+            enter = fadeIn(tween(250)),
+            exit = fadeOut(tween(1)),
+        ) {
+            val summary = finishSummary
+            if (summary != null) {
+                FinishContent(
+                    summary = summary,
+                    useKm = settings.useKm,
+                    onClose = {
+                        finishSummary = null
+                        screen = RutaScreen.HOME
+                    },
+                    onDone = {
+                        finishSummary = null
+                        screen = RutaScreen.HOME
+                    },
+                    onTitleSave = { title ->
+                        val current = finishSummary
+                        finishSummary = current?.copy(title = title)
+                        if (current != null) {
+                            scope.launch {
+                                workoutRepository.updateWorkoutJournal(
+                                    current.workoutId,
+                                    title,
+                                    current.note,
+                                )
+                            }
+                        }
+                    },
+                    onNoteSave = { note ->
+                        val current = finishSummary
+                        finishSummary = current?.copy(note = note)
+                        if (current != null) {
+                            scope.launch {
+                                workoutRepository.updateWorkoutJournal(
+                                    current.workoutId,
+                                    current.title,
+                                    note,
+                                )
+                            }
+                        }
+                    },
+                    onAddPhoto = { finishCameraLauncher.launch(null) },
+                    onShare = { shareFinish(summary) },
+                )
+            }
         }
 
         AnimatedVisibility(

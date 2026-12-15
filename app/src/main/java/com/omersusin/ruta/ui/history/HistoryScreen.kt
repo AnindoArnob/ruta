@@ -218,7 +218,8 @@ fun HistoryContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = autoWalkTitle(workout.startedAtMillis, workout.mode),
+                                text = workout.title?.takeIf { it.isNotBlank() }
+                                    ?: autoWalkTitle(workout.startedAtMillis, workout.mode),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RutaInk,

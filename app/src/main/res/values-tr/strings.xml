@@ -59,4 +59,33 @@
     <string name="live_finish">Bitir, basılı tut</string>
     <string name="live_recenter">Konumuma dön</string>
     <string name="live_calibration">Kalibrasyon %1$d / 100 m</string>
+    <!-- Finish, the receipt. -->
+    <string name="finish_saved">Kaydedildi %1$s</string>
+    <string name="finish_close">Kapat</string>
+    <string name="finish_edit_title">Yürüyüş adını düzenle</string>
+    <string name="finish_per_km">Km başına</string>
+    <string name="finish_remainder">Son %1$s %2$s · %3$s</string>
+    <string name="finish_note">Yol notu</string>
+    <string name="finish_note_placeholder">Bir cümle bırak</string>
+    <string name="finish_add_photo">Fotoğraf ekle</string>
+    <string name="finish_share">Yürüyüşü paylaş</string>
+    <string name="finish_done">Bitti</string>
+    <string name="finish_title_dialog">Yürüyüş adı</string>
+    <string name="finish_save">Kaydet</string>
+    <string name="finish_steps">Adım</string>
+    <string name="finish_distance">Mesafe</string>
+    <string name="finish_duration">Süre</string>
+    <string name="finish_pace">Tempo</string>
+    <string name="finish_title_morning">Sabah turu</string>
+    <string name="finish_title_noon">Öğle turu</string>
+    <string name="finish_title_evening">Akşam turu</string>
+    <string name="finish_title_night">Gece turu</string>
+    <string name="finish_title_dog">Köpek turu</string>
+    <string name="finish_title_indoor">İç mekân turu</string>
+    <string name="finish_title_wheelchair">Tekerlekli sandalye turu</string>
+    <string name="finish_share_duration">%1$d dk</string>
+    <string name="finish_share_steps">%1$s adım</string>
+    <string name="finish_share_empty">Paylaşılacak rota yok</string>
+    <string name="common_cancel">Vazgeç</string>
+    <string name="common_share">Paylaş</string>
 </resources>

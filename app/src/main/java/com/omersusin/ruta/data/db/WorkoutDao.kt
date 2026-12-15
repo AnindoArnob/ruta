@@ -47,6 +47,19 @@ interface WorkoutDao {
         windKph: Float?,
     )
 
+    @Query(
+        """
+        UPDATE workouts
+        SET title = :title,
+            note = :note
+        WHERE id = :workoutId
+        """,
+    )
+    suspend fun updateWorkoutJournal(workoutId: Long, title: String?, note: String?)
+
+    @Query("SELECT * FROM workouts WHERE id = :workoutId")
+    suspend fun getWorkoutOnce(workoutId: Long): WorkoutEntity?
+
     @Query("DELETE FROM workouts WHERE id = :workoutId")
     suspend fun deleteWorkout(workoutId: Long)
 
