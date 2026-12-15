@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.omersusin.ruta.data.Calibration
@@ -176,6 +177,9 @@ private fun RutaRoot(
     // Read the locale through Compose, not Context resources, so a language
     // change recomposes the share card instead of using a stale config.
     val locale = LocalConfiguration.current.locales[0]
+    // Resource reads go through LocalResources so a configuration change
+    // recomposes callers instead of serving a stale string.
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var finishSummary by remember { mutableStateOf<FinishSummary?>(null) }
@@ -1091,7 +1095,7 @@ private fun RutaRoot(
         if (summary.routePoints.size < 2) {
             Toast.makeText(
                 context,
-                context.getString(R.string.finish_share_empty),
+                resources.getString(R.string.finish_share_empty),
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -1113,11 +1117,11 @@ private fun RutaRoot(
                 distance,
                 if (settings.useKm) "km" else "mi",
             )
-            val durationText = context.getString(
+            val durationText = resources.getString(
                 R.string.finish_share_duration,
                 summary.movingSeconds / 60,
             )
-            val stepsText = context.getString(
+            val stepsText = resources.getString(
                 R.string.finish_share_steps,
                 NumberFormat.getInstance(locale).format(summary.steps),
             )
@@ -1142,7 +1146,7 @@ private fun RutaRoot(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(
-                Intent.createChooser(intent, context.getString(R.string.common_share)),
+                Intent.createChooser(intent, resources.getString(R.string.common_share)),
             )
         }
     }
