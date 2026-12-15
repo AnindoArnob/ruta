@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -172,6 +173,9 @@ private fun RutaRoot(
     statsRepository: StatsRepository,
 ) {
     val context = LocalContext.current
+    // Read the locale through Compose, not Context resources, so a language
+    // change recomposes the share card instead of using a stale config.
+    val locale = LocalConfiguration.current.locales[0]
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
     var finishSummary by remember { mutableStateOf<FinishSummary?>(null) }
@@ -1045,13 +1049,12 @@ private fun RutaRoot(
                 return@launch
             }
             val endedAt = System.currentTimeMillis()
-            // First real GPS walk calibrates stride when never set.
-            if (!settings.strideCalibrated &&
-                snapshot.distanceMeters >= 200.0 &&
-                snapshot.steps >= 200L
-            ) {
-                val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
-                settingsRepository.setStrideMeters(stride)
+            // First real GPS walk calibrates stride when never set, but only
+            // through the same step policy and stride bounds as the guided walk.
+            if (!settings.strideCalibrated && snapshot.steps >= Calibration.TARGET_STEPS) {
+                Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
+                    settingsRepository.setStrideMeters(stride)
+                }
             }
             workoutRepository.finishWorkout(
                 workoutId = workoutId,
@@ -1094,7 +1097,6 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val locale = context.resources.configuration.locales[0]
             val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(
                 Instant.ofEpochMilli(summary.startedAtMillis)
                     .atZone(ZoneId.systemDefault())
