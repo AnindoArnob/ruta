@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
+import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.service.LiveWorkoutState
 import com.omersusin.ruta.service.NowPlayingUiState
 import com.omersusin.ruta.ui.components.RutaHaptic
@@ -81,6 +82,7 @@ import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
 import com.omersusin.ruta.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 import java.text.NumberFormat
@@ -368,7 +370,8 @@ fun LiveWorkoutContent(
                         Text(
                             text = stringResource(
                                 R.string.live_calibration,
-                                state.distanceMeters.roundToInt(),
+                                state.steps.coerceAtMost(Calibration.TARGET_STEPS),
+                                Calibration.TARGET_STEPS,
                             ),
                             style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onBackground,
@@ -866,6 +869,9 @@ private fun FinishControl(
 ) {
     val progress = remember { Animatable(0f) }
     var completed by remember { mutableStateOf(false) }
+    // Animatable calls are ordinary suspend functions, but the pointer
+    // scope is @RestrictsSuspension, so they run on the composition scope.
+    var animationJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     Box(
@@ -904,8 +910,9 @@ private fun FinishControl(
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         completed = false
-                        progress.snapTo(0f)
-                        val hold = scope.launch {
+                        animationJob?.cancel()
+                        animationJob = scope.launch {
+                            progress.snapTo(0f)
                             progress.animateTo(
                                 targetValue = 1f,
                                 animationSpec = tween(600, easing = LinearEasing),
@@ -918,8 +925,10 @@ private fun FinishControl(
                         }
                         waitForUpOrCancellation()
                         if (!completed) {
-                            hold.cancel()
-                            progress.animateTo(0f, tween(120))
+                            animationJob?.cancel()
+                            animationJob = scope.launch {
+                                progress.animateTo(0f, tween(120))
+                            }
                         }
                     }
                 },

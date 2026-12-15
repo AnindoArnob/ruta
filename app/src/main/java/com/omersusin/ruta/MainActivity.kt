@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.RutaSettings
 import com.omersusin.ruta.data.SettingsRepository
@@ -1157,8 +1158,7 @@ private fun RutaRoot(
         scope.launch {
             val snapshot = StepService.liveState.value
             val workoutId = snapshot.workoutId
-            if (snapshot.steps >= 50L && snapshot.distanceMeters > 0.0) {
-                val stride = (snapshot.distanceMeters / snapshot.steps).toFloat()
+            Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
                 settingsRepository.setStrideMeters(stride)
             }
             if (workoutId != null) {
@@ -1179,9 +1179,9 @@ private fun RutaRoot(
         }
     }
 
-    // Calibration walk auto-finishes at 100 m.
-    LaunchedEffect(liveState.distanceMeters, calibrating) {
-        if (calibrating && liveState.distanceMeters >= 100.0) {
+    // Calibration closes on the step policy, never on a fixed distance.
+    LaunchedEffect(liveState.steps, liveState.distanceMeters, calibrating) {
+        if (calibrating && Calibration.isComplete(liveState.steps, liveState.distanceMeters)) {
             finishCalibration()
         }
     }

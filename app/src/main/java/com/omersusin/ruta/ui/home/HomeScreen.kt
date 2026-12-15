@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
+import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.data.DistanceUnits
 import com.omersusin.ruta.ui.components.RutaButton
 import com.omersusin.ruta.ui.components.RutaDestination
@@ -232,7 +233,10 @@ fun HomeContent(
                 ) {
                     MessageCard(
                         title = stringResource(R.string.home_calibration_title),
-                        body = stringResource(R.string.home_calibration_body),
+                        body = stringResource(
+                            R.string.home_calibration_body,
+                            Calibration.TARGET_STEPS,
+                        ),
                         actionLabel = stringResource(R.string.home_calibration_start),
                         onAction = onCalibrateClick,
                         secondaryLabel = stringResource(R.string.home_calibration_skip),

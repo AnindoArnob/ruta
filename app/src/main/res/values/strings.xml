@@ -34,7 +34,7 @@
     <string name="home_permission_body">Ruta needs activity access to count steps in the background.</string>
     <string name="home_allow">Allow</string>
     <string name="home_calibration_title">Calibrate your stride</string>
-    <string name="home_calibration_body">Walk 100 metres and Ruta saves your stride.</string>
+    <string name="home_calibration_body">Walk %1$d steps and Ruta saves your stride.</string>
     <string name="home_calibration_start">Start</string>
     <string name="home_calibration_skip">Skip</string>
     <string name="common_close">Close</string>
@@ -65,7 +65,7 @@
     <string name="live_resume">Resume</string>
     <string name="live_finish">Finish, hold</string>
     <string name="live_recenter">Recenter</string>
-    <string name="live_calibration">Calibration %1$d / 100 m</string>
+    <string name="live_calibration">Calibration %1$d / %2$d steps</string>
     <!-- Finish, the receipt. -->
     <string name="finish_saved">Saved %1$s</string>
     <string name="finish_close">Close</string>

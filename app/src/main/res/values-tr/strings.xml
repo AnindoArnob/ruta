@@ -28,7 +28,7 @@
     <string name="home_permission_body">Arka planda adım saymak için aktivite izni gerekiyor.</string>
     <string name="home_allow">İzin ver</string>
     <string name="home_calibration_title">Adım boyunu kalibre edelim</string>
-    <string name="home_calibration_body">100 metre yürü; adım boyun otomatik saklansın.</string>
+    <string name="home_calibration_body">%1$d adım yürü; adım boyun otomatik saklansın.</string>
     <string name="home_calibration_start">Başlat</string>
     <string name="home_calibration_skip">Geç</string>
     <string name="common_close">Kapat</string>
@@ -58,7 +58,7 @@
     <string name="live_resume">Sürdür</string>
     <string name="live_finish">Bitir, basılı tut</string>
     <string name="live_recenter">Konumuma dön</string>
-    <string name="live_calibration">Kalibrasyon %1$d / 100 m</string>
+    <string name="live_calibration">Kalibrasyon %1$d / %2$d adım</string>
     <!-- Finish, the receipt. -->
     <string name="finish_saved">Kaydedildi %1$s</string>
     <string name="finish_close">Kapat</string>
