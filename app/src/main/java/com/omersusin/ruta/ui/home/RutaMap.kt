@@ -253,9 +253,9 @@ fun RutaMap(
         modifier = Modifier.fillMaxSize(),
         update = {
             if (fitBoundsPoints.size >= 2 && fitBoundsPoints != lastFittedPoints) {
-                lastFittedPoints = fitBoundsPoints
                 val map = libreMap
                 if (map != null && styleLoaded) {
+                    lastFittedPoints = fitBoundsPoints
                     val boundsBuilder = LatLngBounds.Builder()
                     fitBoundsPoints.forEach { boundsBuilder.include(it) }
                     map.moveCamera(
@@ -264,24 +264,30 @@ fun RutaMap(
                 }
             }
             if (markerPoints != lastDrawnMarkers) {
-                lastDrawnMarkers = markerPoints
-                markerSource?.setGeoJson(
-                    FeatureCollection.fromFeatures(
-                        markerPoints.map {
-                            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
-                        },
-                    ),
-                )
+                val source = markerSource
+                if (source != null) {
+                    lastDrawnMarkers = markerPoints
+                    source.setGeoJson(
+                        FeatureCollection.fromFeatures(
+                            markerPoints.map {
+                                Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
+                            },
+                        ),
+                    )
+                }
             }
             if (breakPoints != lastDrawnBreaks) {
-                lastDrawnBreaks = breakPoints
-                breakSource?.setGeoJson(
-                    FeatureCollection.fromFeatures(
-                        breakPoints.map {
-                            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
-                        },
-                    ),
-                )
+                val source = breakSource
+                if (source != null) {
+                    lastDrawnBreaks = breakPoints
+                    source.setGeoJson(
+                        FeatureCollection.fromFeatures(
+                            breakPoints.map {
+                                Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
+                            },
+                        ),
+                    )
+                }
             }
             // Multi-segment mode (cumulative map) draws each walk as its
             // own line; single-route mode wraps [routePoints] as one segment.
@@ -291,19 +297,22 @@ fun RutaMap(
                 listOf(routePoints)
             }
             if (effectiveSegments != lastDrawnSegments) {
-                lastDrawnSegments = effectiveSegments
-                val features = effectiveSegments
-                    .filter { it.size >= 2 }
-                    .map { segment ->
-                        Feature.fromGeometry(
-                            LineString.fromLngLats(
-                                segment.map {
-                                    Point.fromLngLat(it.longitude, it.latitude)
-                                },
-                            ),
-                        )
-                    }
-                routeSource?.setGeoJson(FeatureCollection.fromFeatures(features))
+                val source = routeSource
+                if (source != null) {
+                    lastDrawnSegments = effectiveSegments
+                    val features = effectiveSegments
+                        .filter { it.size >= 2 }
+                        .map { segment ->
+                            Feature.fromGeometry(
+                                LineString.fromLngLats(
+                                    segment.map {
+                                        Point.fromLngLat(it.longitude, it.latitude)
+                                    },
+                                ),
+                            )
+                        }
+                    source.setGeoJson(FeatureCollection.fromFeatures(features))
+                }
             }
             val point = nowPoint
             if (point != null) {
