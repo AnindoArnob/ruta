@@ -1,6 +1,10 @@
 package com.omersusin.ruta.ui.home
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -179,6 +184,12 @@ fun HomeContent(
     } else {
         0f
     }
+    val remainingSteps = (goalSteps - stepsToday).coerceAtLeast(0L)
+    val goalPercent = if (goalSteps > 0) {
+        (stepsToday * 100.0 / goalSteps).roundToInt().coerceAtLeast(0)
+    } else {
+        0
+    }
 
     var weatherC by remember { mutableStateOf<Int?>(null) }
     val weatherLat = nowPoint?.let { (it.latitude * 100).roundToInt() / 100.0 }
@@ -311,11 +322,37 @@ fun HomeContent(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    GoalRule(
+                    StepRuler(
                         fraction = fraction,
                         track = tokens.line,
                         ink = colors.onBackground,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (remainingSteps == 0L) {
+                                stringResource(R.string.home_goal_reached)
+                            } else {
+                                stringResource(
+                                    R.string.home_steps_left,
+                                    integerFormat.format(remainingSteps),
+                                )
+                            },
+                            style = labelStyle.copy(letterSpacing = 0.sp),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(R.string.home_percent, goalPercent),
+                            style = labelStyle.copy(letterSpacing = 0.sp),
+                            color = colors.onBackground,
+                            maxLines = 1,
+                        )
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(
                         modifier = Modifier
@@ -634,32 +671,41 @@ private fun HomeMapLabels(
     }
 }
 
+/**
+ * Goal progress as a 60 tick ruler. Ticks fill from left to right, major
+ * marks every five ticks read as a measuring scale, and the goal tick is
+ * full height. The fill animates so a step landing feels like the needle
+ * moving, not a bar jumping.
+ */
 @Composable
-private fun GoalRule(fraction: Float, track: Color, ink: Color) {
-    Box(modifier = Modifier.fillMaxWidth().height(12.dp)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .align(Alignment.Center)
-                .background(track),
-        )
-        if (fraction > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(2.dp)
-                    .align(Alignment.CenterStart)
-                    .background(ink),
+private fun StepRuler(fraction: Float, track: Color, ink: Color) {
+    val animated by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "stepRulerFill",
+    )
+    Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
+        val tickCount = 60
+        val barWidth = 1.5.dp.toPx()
+        val step = (size.width - barWidth) / (tickCount - 1)
+        val fillTick = animated * (tickCount - 1)
+        for (index in 0 until tickCount) {
+            val x = index * step + barWidth / 2f
+            val heightFraction = when {
+                index == tickCount - 1 -> 1f
+                index % 5 == 0 -> 0.62f
+                else -> 0.38f
+            }
+            val barHeight = size.height * heightFraction
+            val filled = index <= fillTick + 0.001f
+            drawLine(
+                color = if (filled) ink else track,
+                start = Offset(x, size.height),
+                end = Offset(x, size.height - barHeight),
+                strokeWidth = barWidth,
+                cap = StrokeCap.Round,
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(2.dp)
-                .height(12.dp)
-                .background(ink),
-        )
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -355,56 +356,58 @@ fun FinishContent(
                     }
                     Spacer(Modifier.height(6.dp))
                     val fast = shownSplits.minOrNull() ?: 0L
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawBehind {
-                                val stroke = 1.dp.toPx()
-                                drawLine(
-                                    color = tokens.line,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
-                                )
-                            }
-                            .padding(bottom = 1.dp),
-                    ) {
-                        shownSplits.forEachIndexed { index, seconds ->
-                            Column(
+                    val slow = shownSplits.maxOrNull() ?: fast
+                    shownSplits.forEachIndexed { index, seconds ->
+                        val speed = if (slow == fast) {
+                            1f
+                        } else {
+                            (slow - seconds).toFloat() / (slow - fast)
+                        }
+                        val fill = 0.34f + 0.66f * speed.coerceIn(0f, 1f)
+                        val isFast = seconds == fast
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = (splitStart + index + 1).toString(),
+                                style = labelStyle,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.width(18.dp),
+                            )
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .drawBehind {
-                                        if (index > 0) {
-                                            drawLine(
-                                                color = tokens.line,
-                                                start = Offset(0f, 0f),
-                                                end = Offset(0f, size.height),
-                                                strokeWidth = 1.dp.toPx(),
-                                            )
-                                        }
-                                    }
-                                    .padding(
-                                        start = if (index == 0) 0.dp else 14.dp,
-                                        top = 7.dp,
-                                        bottom = 8.dp,
-                                    ),
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(tokens.line),
                             ) {
-                                Text(
-                                    text = (splitStart + index + 1).toString(),
-                                    style = labelStyle,
-                                    color = colors.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = formatPace(seconds.toDouble()),
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = dataSize(15f),
-                                    lineHeight = dataSize(18f),
-                                    color = if (seconds == fast) tokens.paceFast else colors.onBackground,
-                                    maxLines = 1,
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fill)
+                                        .fillMaxHeight()
+                                        .background(
+                                            if (isFast) {
+                                                tokens.paceFast
+                                            } else {
+                                                colors.onBackground.copy(alpha = 0.28f)
+                                            },
+                                        ),
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = formatPace(seconds.toDouble()),
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = dataSize(13f),
+                                lineHeight = dataSize(16f),
+                                color = if (isFast) tokens.paceFast else colors.onBackground,
+                                maxLines = 1,
+                            )
                         }
                     }
                     if (showRemainder) {

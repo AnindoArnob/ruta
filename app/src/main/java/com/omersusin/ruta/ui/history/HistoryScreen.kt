@@ -71,11 +71,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 import com.omersusin.ruta.data.CalorieEstimator
+import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.db.BreakMarkerEntity
+import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.data.db.WorkoutEntity
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.components.RutaButton
@@ -211,6 +214,7 @@ fun HistoryContent(
     month: YearMonth,
     stepsByDay: Map<Long, Long>,
     workouts: List<WorkoutEntity>,
+    routePoints: List<RoutePointEntity> = emptyList(),
     goalSteps: Int,
     todayEpochDay: Long,
     useKm: Boolean,
@@ -264,6 +268,17 @@ fun HistoryContent(
                     .toLocalDate()
             }
             .toSortedMap(compareByDescending { it })
+    }
+    val routePointsByWorkout = remember(monthWorkouts, routePoints) {
+        val monthIds = monthWorkouts.mapTo(HashSet()) { it.id }
+        routePoints
+            .asSequence()
+            .filter { it.workoutId in monthIds }
+            .groupBy { it.workoutId }
+            .mapValues { (_, points) ->
+                GeoMath.simplified(points, 20.0)
+                    .map { LatLng(it.latitude, it.longitude) }
+            }
     }
     val monthLabel = remember(month, locale) {
         month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).uppercase(locale)
@@ -357,6 +372,7 @@ fun HistoryContent(
                 DayGroup(
                     date = date,
                     workouts = dayWorkouts,
+                    routePointsByWorkout = routePointsByWorkout,
                     today = today,
                     useKm = useKm,
                     locale = locale,
@@ -765,6 +781,7 @@ private fun LegendSwatches(styles: HistoryStyles) {
 private fun DayGroup(
     date: LocalDate,
     workouts: List<WorkoutEntity>,
+    routePointsByWorkout: Map<Long, List<LatLng>>,
     today: LocalDate,
     useKm: Boolean,
     locale: Locale,
@@ -811,6 +828,7 @@ private fun DayGroup(
             workouts.forEach { workout ->
                 WalkRow(
                     workout = workout,
+                    routePoints = routePointsByWorkout[workout.id].orEmpty(),
                     useKm = useKm,
                     locale = locale,
                     numberFormat = numberFormat,
@@ -826,6 +844,7 @@ private fun DayGroup(
 @Composable
 private fun WalkRow(
     workout: WorkoutEntity,
+    routePoints: List<LatLng>,
     useKm: Boolean,
     locale: Locale,
     numberFormat: NumberFormat,
@@ -844,25 +863,22 @@ private fun WalkRow(
     val metaText = "${fmtDistance(workout.distanceMeters, useKm, locale)} · $durationText"
     val title = workout.title?.takeIf { it.isNotBlank() }
         ?: stringResource(autoTitleRes(workout))
-    val timeWidth = if (fontScale >= 1.6f) 64.dp else 40.dp
+    val stepLabel = stringResource(R.string.home_steps_unit).uppercase(locale)
+    val thumbSize = if (fontScale >= 1.6f) 40.dp else 44.dp
+    val rowMeta = "$timeText · $metaText"
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 57.dp)
+            .heightIn(min = 66.dp)
             .clickable(role = Role.Button) {
                 haptics(RutaHaptic.Light)
                 onClick()
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = timeText,
-            style = styles.label.copy(letterSpacing = 0.sp),
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.width(timeWidth),
-        )
+        RouteThumbnail(points = routePoints, dimension = thumbSize)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -872,27 +888,109 @@ private fun WalkRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = metaText,
+                text = rowMeta,
                 style = styles.meta,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = numberFormat.format(workout.steps),
-            style = styles.steps,
-            color = colors.onBackground,
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = numberFormat.format(workout.steps),
+                style = styles.steps,
+                color = colors.onBackground,
+                maxLines = 1,
+            )
+            Text(
+                text = stepLabel,
+                style = styles.label.copy(letterSpacing = 0.sp),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         RutaIcon(
             key = RutaIconKey.Next,
             contentDescription = null,
-            size = 16.dp,
+            size = 14.dp,
             tint = colors.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * A real route, drawn small. The archive shows what the walk actually
+ * looked like, so a row can be recognised without opening it. Walks
+ * without a GPS fix fall back to the mode icon, never to a fake map.
+ */
+@Composable
+private fun RouteThumbnail(points: List<LatLng>, dimension: Dp) {
+    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
+    val shape = RoundedCornerShape(RutaRadii.xs)
+    Box(
+        modifier = Modifier
+            .size(dimension)
+            .clip(shape)
+            .background(tokens.paper)
+            .border(1.dp, tokens.line, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (points.size >= 2) {
+            Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+                val minLat = points.minOf { it.latitude }
+                val maxLat = points.maxOf { it.latitude }
+                val minLon = points.minOf { it.longitude }
+                val maxLon = points.maxOf { it.longitude }
+                val latSpan = (maxLat - minLat).coerceAtLeast(1e-5)
+                val lonSpan = (maxLon - minLon).coerceAtLeast(1e-5)
+                val span = maxOf(latSpan, lonSpan)
+                val contentWidth = (lonSpan / span * size.width).toFloat()
+                val contentHeight = (latSpan / span * size.height).toFloat()
+                val offsetX = (size.width - contentWidth) / 2f
+                val offsetY = (size.height - contentHeight) / 2f
+                fun x(lon: Double) =
+                    offsetX + ((lon - minLon) / lonSpan * contentWidth).toFloat()
+                fun y(lat: Double) =
+                    offsetY + ((maxLat - lat) / latSpan * contentHeight).toFloat()
+                val first = points.first()
+                val last = points.last()
+                val path = Path().apply {
+                    moveTo(x(first.longitude), y(first.latitude))
+                    for (index in 1 until points.size) {
+                        lineTo(x(points[index].longitude), y(points[index].latitude))
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = tokens.coral,
+                    style = Stroke(
+                        width = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+                drawCircle(
+                    color = tokens.coral,
+                    radius = 2.2.dp.toPx(),
+                    center = Offset(x(first.longitude), y(first.latitude)),
+                )
+                drawCircle(
+                    color = colors.onBackground,
+                    radius = 2.dp.toPx(),
+                    center = Offset(x(last.longitude), y(last.latitude)),
+                )
+            }
+        } else {
+            RutaIcon(
+                key = RutaIconKey.Footsteps,
+                contentDescription = null,
+                size = 18.dp,
+                tint = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 

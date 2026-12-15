@@ -1350,6 +1350,7 @@ private fun RutaRoot(
                 month = historyMonth,
                 stepsByDay = allStepsByDay,
                 workouts = finishedWorkouts,
+                routePoints = allRoutePointEntities,
                 goalSteps = settings.goalSteps,
                 todayEpochDay = today.toEpochDay(),
                 useKm = settings.useKm,

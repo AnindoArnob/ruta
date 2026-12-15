@@ -23,6 +23,9 @@
     <string name="home_duration">Time</string>
     <string name="home_pace">Pace</string>
     <string name="home_last_seven_days">7 days</string>
+    <string name="home_steps_left">%1$s steps left</string>
+    <string name="home_goal_reached">Goal reached</string>
+    <string name="home_percent">%1$d%%</string>
     <string name="home_minutes_unit">min</string>
     <string name="home_mode">Mode</string>
     <string name="home_mode_title">Mode</string>

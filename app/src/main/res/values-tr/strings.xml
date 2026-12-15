@@ -17,6 +17,9 @@
     <string name="home_duration">Süre</string>
     <string name="home_pace">Tempo</string>
     <string name="home_last_seven_days">7 gün</string>
+    <string name="home_steps_left">%1$s adım kaldı</string>
+    <string name="home_goal_reached">Hedef tamam</string>
+    <string name="home_percent">%%%1$d</string>
     <string name="home_minutes_unit">dk</string>
     <string name="home_mode">Mod</string>
     <string name="home_mode_title">Mod</string>

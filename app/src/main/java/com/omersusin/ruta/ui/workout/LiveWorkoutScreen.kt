@@ -762,11 +762,15 @@ private fun MusicStrip(
     line: Color,
 ) {
     val coverSize = if (LocalDensity.current.fontScale >= 1.5f) 44.dp else 34.dp
+    val shape = RoundedCornerShape(RutaRadii.md)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(role = Role.Button, onClick = onMusicClick),
+            .clip(shape)
+            .border(1.dp, line, shape)
+            .clickable(role = Role.Button, onClick = onMusicClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val artwork = nowPlaying.artwork
