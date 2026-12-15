@@ -41,7 +41,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -526,7 +525,6 @@ private fun HomeMapLabels(
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
-    val uriHandler = LocalUriHandler.current
     val locale = LocalConfiguration.current.locales[0]
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -619,67 +617,15 @@ private fun HomeMapLabels(
             }
         }
 
-        Column(
+        MapScaleChip(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 10.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(tokens.paper)
-                .padding(horizontal = 7.dp, vertical = 5.dp),
-        ) {
-            Text(
-                text = "100 m",
-                fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
-                color = colors.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            Box(
-                Modifier
-                    .width(33.dp)
-                    .height(5.dp)
-                    .drawBehind {
-                        val stroke = 1.dp.toPx()
-                        drawLine(
-                            color = tokens.muted,
-                            start = Offset(0f, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = stroke,
-                        )
-                        drawLine(
-                            color = tokens.muted,
-                            start = Offset(size.width, 0f),
-                            end = Offset(size.width, size.height),
-                            strokeWidth = stroke,
-                        )
-                        drawLine(
-                            color = tokens.muted,
-                            start = Offset(0f, size.height - stroke / 2f),
-                            end = Offset(size.width, size.height - stroke / 2f),
-                            strokeWidth = stroke,
-                        )
-                    },
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.map_attribution),
-            fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
-            color = colors.onSurfaceVariant,
+                .padding(start = 16.dp, bottom = 10.dp),
+        )
+        MapAttributionChip(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 10.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(tokens.paper)
-                .clickable {
-                    runCatching {
-                        uriHandler.openUri("https://www.openstreetmap.org/copyright")
-                    }
-                }
-                .padding(horizontal = 7.dp, vertical = 4.dp),
+                .padding(end = 12.dp, bottom = 10.dp),
         )
     }
 }
