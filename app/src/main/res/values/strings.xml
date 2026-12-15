@@ -8,4 +8,41 @@
 
     <!-- Notification and auto-start labels. -->
     <string name="auto_start_label">Ruta tracking</string>
+
+    <!-- Bottom navigation. -->
+    <string name="nav_home">Today</string>
+    <string name="nav_history">History</string>
+    <string name="nav_stats">Stats</string>
+
+    <!-- Home, the ledger. -->
+    <string name="home_today">Today</string>
+    <string name="home_streak">Streak %1$d days</string>
+    <string name="home_goal">Goal</string>
+    <string name="home_steps_unit">steps</string>
+    <string name="home_distance">Distance</string>
+    <string name="home_duration">Time</string>
+    <string name="home_pace">Pace</string>
+    <string name="home_last_seven_days">7 days</string>
+    <string name="home_minutes_unit">min</string>
+    <string name="home_mode">Mode</string>
+    <string name="home_mode_title">Mode</string>
+    <string name="home_mode_selected">Selected</string>
+    <string name="home_start_walk">Start walk</string>
+    <string name="home_recording">Walk in progress</string>
+    <string name="home_settings_description">Settings</string>
+    <string name="home_permission_title">Step access needed</string>
+    <string name="home_permission_body">Ruta needs activity access to count steps in the background.</string>
+    <string name="home_allow">Allow</string>
+    <string name="home_calibration_title">Calibrate your stride</string>
+    <string name="home_calibration_body">Walk 100 metres and Ruta saves your stride.</string>
+    <string name="home_calibration_start">Start</string>
+    <string name="home_calibration_skip">Skip</string>
+    <string name="common_close">Close</string>
+    <string name="map_attribution" translatable="false">© OpenStreetMap</string>
+
+    <!-- Walk modes. -->
+    <string name="mode_walk">Walk</string>
+    <string name="mode_dog">Dog</string>
+    <string name="mode_indoor">Indoor</string>
+    <string name="mode_wheelchair">Wheelchair</string>
 </resources>

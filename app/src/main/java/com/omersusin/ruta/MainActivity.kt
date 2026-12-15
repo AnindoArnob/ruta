@@ -61,7 +61,7 @@ import com.omersusin.ruta.ui.history.CumulativeMapContent
 import com.omersusin.ruta.ui.history.HistoryContent
 import com.omersusin.ruta.ui.history.HistoryDayRow
 import com.omersusin.ruta.ui.history.WorkoutDetailContent
-import com.omersusin.ruta.ui.home.DHomeContent
+import com.omersusin.ruta.ui.home.HomeContent
 import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
 import com.omersusin.ruta.ui.stats.StatsContent
@@ -1090,47 +1090,44 @@ private fun RutaRoot(
             enter = fadeIn(tween(250)),
             exit = fadeOut(tween(1)),
         ) {
-            DHomeContent(
-            stepsToday = todaySteps,
-            weekSteps = weekSteps,
-            mondayEpochDay = monday.toEpochDay(),
-            todayEpochDay = today.toEpochDay(),
-            nowPoint = nowPoint,
-            routePoints = latestRoutePoints,
-            breakPoints = latestBreakPoints,
-            markerPoints = latestMarkerPoints,
-            isRecording = liveState.isRecording,
-            startPillText = if (liveState.isRecording) "Yürüyüş sürüyor" else "Yürüyüşe başla",
-            showCalibrationBanner =
-                !settings.strideCalibrated && !settings.calibrationBannerDismissed,
-            showActivityPermissionBanner = !hasActivityPermission,
-            onGrantActivityClick = {
-                activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-            },
-            onCalibrateClick = {
-                calibrating = true
-                startWorkout()
-            },
-            onCalibrateDismiss = {
-                scope.launch { settingsRepository.setCalibrationBannerDismissed() }
-            },
-            goalSteps = settings.goalSteps,
-            useKm = settings.useKm,
-            strideMeters = settings.strideMeters,
-            onSettingsClick = { screen = RutaScreen.SETTINGS },
-            onStatsClick = { screen = RutaScreen.STATS },
-            onHistoryClick = { screen = RutaScreen.HISTORY },
-            onMapClick = { screen = RutaScreen.MAP },
-            sundayLetter = sundayLetter,
-            onStartWalkClick = {
-                if (liveState.isRecording) {
-                    screen = RutaScreen.LIVE
-                } else {
-                    startWorkout(walkMode)
-                }
-            },
-            selectedWalkMode = walkMode,
-            onWalkModeSelected = { walkMode = it },
+            HomeContent(
+                stepsToday = todaySteps,
+                goalSteps = settings.goalSteps,
+                weekSteps = weekSteps,
+                todayEpochDay = today.toEpochDay(),
+                streakDays = stats?.streakDays ?: 0,
+                nowPoint = nowPoint,
+                routePoints = latestRoutePoints,
+                breakPoints = latestBreakPoints,
+                markerPoints = latestMarkerPoints,
+                isRecording = liveState.isRecording,
+                selectedWalkMode = walkMode,
+                onWalkModeSelected = { walkMode = it },
+                onSettingsClick = { screen = RutaScreen.SETTINGS },
+                onStartWalkClick = {
+                    if (liveState.isRecording) {
+                        screen = RutaScreen.LIVE
+                    } else {
+                        startWorkout(walkMode)
+                    }
+                },
+                onOpenHistory = { screen = RutaScreen.HISTORY },
+                onOpenStats = { screen = RutaScreen.STATS },
+                showActivityPermissionBanner = !hasActivityPermission,
+                onGrantActivityClick = {
+                    activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                },
+                showCalibrationBanner =
+                    !settings.strideCalibrated && !settings.calibrationBannerDismissed,
+                onCalibrateClick = {
+                    calibrating = true
+                    startWorkout()
+                },
+                onCalibrateDismiss = {
+                    scope.launch { settingsRepository.setCalibrationBannerDismissed() }
+                },
+                useKm = settings.useKm,
+                strideMeters = settings.strideMeters,
             )
         }
 

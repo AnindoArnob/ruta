@@ -63,8 +63,9 @@ Rules:
   a token.
 - Hero scales with font scale but caps at 1.3x container width with
   `autoSize` down to 40sp. Labels wrap before they truncate.
-- At font scale 2.0, metric columns stack to one column. Nav labels stay on
-  one line and the bar grows taller.
+- At font scale 2.0 numbers stop at 1.35x and labels at 14, so the Home
+  metric columns stay three across. Nav labels stay on one line, stop at
+  13sp, and the bar grows taller.
 - No third family, no italic, no letter spacing below -1.5.
 
 ## 4. Space and layout
@@ -162,7 +163,7 @@ shadow:
 
 1. Row: label BUGUN left, streak right.
 2. Hero steps 56 left, "adim" 15 muted baseline, goal 10.000 mono right.
-3. 2dp goal rule, coral fill, ink tick at goal.
+3. 2dp goal rule, ink fill, 2dp ink tick at goal.
 4. Three mono columns: mesafe, sure, tempo, separated by 1dp lines.
 5. Rolling 7 GUN strip, seven thin bars, today coral, no circles.
 6. Mode row: MOD label left, current mode and chevron right. One row, not

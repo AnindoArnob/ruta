@@ -2,4 +2,40 @@
 <resources>
     <string name="widget_description">Bugünkü adımın ve hedef ilerlemen</string>
     <string name="auto_start_label">Ruta takip</string>
+
+    <!-- Bottom navigation. -->
+    <string name="nav_home">Bugün</string>
+    <string name="nav_history">Geçmiş</string>
+    <string name="nav_stats">İstatistik</string>
+
+    <!-- Home, the ledger. -->
+    <string name="home_today">Bugün</string>
+    <string name="home_streak">Seri %1$d gün</string>
+    <string name="home_goal">Hedef</string>
+    <string name="home_steps_unit">adım</string>
+    <string name="home_distance">Mesafe</string>
+    <string name="home_duration">Süre</string>
+    <string name="home_pace">Tempo</string>
+    <string name="home_last_seven_days">7 gün</string>
+    <string name="home_minutes_unit">dk</string>
+    <string name="home_mode">Mod</string>
+    <string name="home_mode_title">Mod</string>
+    <string name="home_mode_selected">Seçili</string>
+    <string name="home_start_walk">Yürüyüşe başla</string>
+    <string name="home_recording">Yürüyüş sürüyor</string>
+    <string name="home_settings_description">Ayarlar</string>
+    <string name="home_permission_title">Adım izni gerekli</string>
+    <string name="home_permission_body">Arka planda adım saymak için aktivite izni gerekiyor.</string>
+    <string name="home_allow">İzin ver</string>
+    <string name="home_calibration_title">Adım boyunu kalibre edelim</string>
+    <string name="home_calibration_body">100 metre yürü; adım boyun otomatik saklansın.</string>
+    <string name="home_calibration_start">Başlat</string>
+    <string name="home_calibration_skip">Geç</string>
+    <string name="common_close">Kapat</string>
+
+    <!-- Walk modes. -->
+    <string name="mode_walk">Yürüyüş</string>
+    <string name="mode_dog">Köpek</string>
+    <string name="mode_indoor">İç mekân</string>
+    <string name="mode_wheelchair">Tekerlekli sandalye</string>
 </resources>

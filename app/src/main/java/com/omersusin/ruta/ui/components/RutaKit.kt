@@ -37,9 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -50,12 +52,22 @@ import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaType
 import com.omersusin.ruta.ui.theme.rememberReducedMotion
 
-private val ButtonText = RutaType.body.copy(
-    fontWeight = FontWeight.Bold,
-    fontSize = 18.sp,
-    lineHeight = 22.sp,
-    letterSpacing = (-0.2).sp,
-)
+/**
+ * Button label: 18 bold at 1x, grows to 24 at most so the longest Turkish
+ * action still fits on one line at font scale 2.
+ */
+@Composable
+private fun buttonTextStyle(): TextStyle {
+    val fontScale = LocalDensity.current.fontScale
+    val scale = fontScale.coerceAtMost(1.35f)
+    val size = minOf(18f * scale, 24f) / fontScale
+    return RutaType.body.copy(
+        fontWeight = FontWeight.Bold,
+        fontSize = size.sp,
+        lineHeight = (size + 4f).sp,
+        letterSpacing = (-0.2).sp,
+    )
+}
 
 private val ChipText = RutaType.small.copy(
     fontWeight = FontWeight.Medium,
@@ -119,6 +131,7 @@ fun RutaButton(
         ),
         label = "rutaButtonPress",
     )
+    val labelStyle = buttonTextStyle()
     val shape = RoundedCornerShape(RutaRadii.md)
     Box(
         modifier = modifier
@@ -154,7 +167,7 @@ fun RutaButton(
             }
             Text(
                 text = text,
-                style = ButtonText,
+                style = labelStyle,
                 color = content,
                 textAlign = TextAlign.Center,
             )
