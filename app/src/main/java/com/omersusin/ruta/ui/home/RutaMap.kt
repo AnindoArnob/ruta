@@ -72,8 +72,9 @@ private val FALLBACK_CENTER = LatLng(39.0, 35.0)
  * Shows a coral "now" dot (with halo) at [nowPoint] and draws [routePoints]
  * as a coral line with a white casing. With [followLocation] the camera
  * follows every fix (live workout); otherwise it centers on the first fix
- * only and then leaves the camera alone. Attribution is shown by the SDK
- * itself, as OpenFreeMap/OSM require.
+ * only and then leaves the camera alone. [recenterSignal] bumps the camera
+ * back onto [nowPoint] with the 320ms route timing; the app draws its own
+ * square OSM credit above the panel.
  */
 @Composable
 fun RutaMap(
@@ -84,6 +85,7 @@ fun RutaMap(
     markerPoints: List<LatLng> = emptyList(),
     fitBoundsPoints: List<LatLng> = emptyList(),
     followLocation: Boolean = false,
+    recenterSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -127,6 +129,15 @@ fun RutaMap(
     val currentNowPoint by rememberUpdatedState(nowPoint)
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
     var showLoadError by remember(mapView) { mutableStateOf(false) }
+
+    LaunchedEffect(recenterSignal) {
+        if (recenterSignal == 0) return@LaunchedEffect
+        val point = currentNowPoint ?: return@LaunchedEffect
+        libreMap?.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(point, 15.0),
+            320,
+        )
+    }
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->

@@ -45,4 +45,25 @@
     <string name="mode_dog">Dog</string>
     <string name="mode_indoor">Indoor</string>
     <string name="mode_wheelchair">Wheelchair</string>
+    <!-- Live, the cockpit. -->
+    <string name="live_gps_accuracy">GPS ±%1$d m</string>
+    <string name="live_today_walk">Today's walk</string>
+    <string name="live_recording">Recording</string>
+    <string name="live_paused">Paused</string>
+    <string name="live_waiting_location">Waiting for location</string>
+    <string name="live_last_km">Last km</string>
+    <string name="live_steps">Steps</string>
+    <string name="live_time">Time</string>
+    <string name="live_pace">Pace</string>
+    <string name="live_km_splits">Pace per km</string>
+    <string name="live_best">Best %1$s</string>
+    <string name="live_marker">Marker</string>
+    <string name="live_photo">Photo</string>
+    <string name="live_interval">Interval</string>
+    <string name="live_interval_on">Interval on</string>
+    <string name="live_pause">Pause</string>
+    <string name="live_resume">Resume</string>
+    <string name="live_finish">Finish, hold</string>
+    <string name="live_recenter">Recenter</string>
+    <string name="live_calibration">Calibration %1$d / 100 m</string>
 </resources>

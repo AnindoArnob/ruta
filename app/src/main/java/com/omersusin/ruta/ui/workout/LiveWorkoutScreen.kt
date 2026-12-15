@@ -1,92 +1,95 @@
 package com.omersusin.ruta.ui.workout
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omersusin.ruta.data.CalorieEstimator
+import com.omersusin.ruta.R
 import com.omersusin.ruta.service.LiveWorkoutState
-import com.omersusin.ruta.service.NowPlayingListenerService
 import com.omersusin.ruta.service.NowPlayingUiState
+import com.omersusin.ruta.ui.components.RutaHaptic
+import com.omersusin.ruta.ui.components.RutaIcon
+import com.omersusin.ruta.ui.components.RutaIconKey
+import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.home.MapAttributionChip
+import com.omersusin.ruta.ui.home.MapScaleChip
 import com.omersusin.ruta.ui.home.RutaMap
-import androidx.compose.material3.MaterialTheme
-import com.omersusin.ruta.ui.components.Eyebrow
-import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.theme.JetBrainsMono
-import com.omersusin.ruta.ui.theme.RutaCoral
-import com.omersusin.ruta.ui.theme.RutaFrost
-import com.omersusin.ruta.ui.theme.RutaHairline
-import com.omersusin.ruta.ui.theme.RutaInk
-import com.omersusin.ruta.ui.theme.RutaMuted
-import com.omersusin.ruta.ui.theme.RutaSheet
-import com.omersusin.ruta.ui.theme.RutaTheme
-import java.text.NumberFormat
-import java.util.Locale
+import com.omersusin.ruta.ui.theme.RutaRadii
+import com.omersusin.ruta.ui.theme.RutaThemeTokens
+import com.omersusin.ruta.ui.theme.RutaType
+import com.omersusin.ruta.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
+import java.text.NumberFormat
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * Live workout screen (design D, right mockup): full-screen map following
- * the user, floating stats panel, circular pause/resume, outlined finish.
- *
- * TODO(live-polish): pace-colored route segments (mockup legend) need
- * per-segment speed from stored point timestamps — the data is recorded,
- * the coloring is a later pass.
+ * Live, the cockpit. Map on top, one square panel below. The only coral
+ * job on the panel is the finish control; the route and the live dot are
+ * the pair allowed with it.
  */
 @Composable
 fun LiveWorkoutContent(
@@ -110,752 +113,841 @@ fun LiveWorkoutContent(
     nowPlaying: NowPlayingUiState = NowPlayingUiState(),
     showNowPlaying: Boolean = false,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
-    // Indoor mode: GPS distance is fiction indoors; stride×steps is honest.
+    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
+    val haptics = rememberRutaHaptics()
+    val locale = LocalConfiguration.current.locales[0]
+    val decimalFormat = remember(locale) {
+        NumberFormat.getInstance(locale).apply {
+            minimumFractionDigits = 1
+            maximumFractionDigits = 1
+        }
+    }
+    val integerFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val fontScale = LocalDensity.current.fontScale
+    val dataScale = fontScale.coerceAtMost(1.35f)
+    val labelScale = min(11f * fontScale, 14f) / fontScale
+
+    fun dataSize(base: Float): TextUnit = (base * dataScale / fontScale).sp
+    fun capped(base: Float, max: Float): TextUnit = (min(base * fontScale, max) / fontScale).sp
+
+    val labelStyle = RutaType.label.copy(
+        fontSize = labelScale.sp,
+        lineHeight = (labelScale + 3f).sp,
+    )
+    val dataStyle = RutaType.data.copy(
+        fontSize = dataSize(18f),
+        lineHeight = dataSize(21f),
+    )
+    val heroStyle = RutaType.dataLg.copy(
+        fontSize = dataSize(44f),
+        lineHeight = dataSize(42f),
+    )
+
+    // Indoor distance is stride times steps; GPS metres are fiction indoors.
     val effectiveDistanceMeters = if (state.mode == "indoor") {
         state.steps * strideMeters.toDouble()
     } else {
         state.distanceMeters
     }
-    val distanceKm = effectiveDistanceMeters / 1000.0
-    val displayDistance = if (useKm) distanceKm else effectiveDistanceMeters / 1609.344
-    val effectiveSeconds = state.movingSeconds
-    val paceSecondsPerKm = if (effectiveDistanceMeters >= 100.0 && effectiveSeconds > 0L) {
-        effectiveSeconds / (effectiveDistanceMeters / 1000.0)
+    val displayDistance = if (useKm) {
+        effectiveDistanceMeters / 1000.0
+    } else {
+        effectiveDistanceMeters / 1609.344
+    }
+    val distanceText = if (displayDistance >= 0.05) {
+        decimalFormat.format(displayDistance)
+    } else {
+        "0"
+    }
+    val distanceUnit = if (useKm) "km" else "mi"
+    val seconds = state.movingSeconds
+    val paceSeconds = if (effectiveDistanceMeters >= 100.0 && seconds > 0L) {
+        seconds / (effectiveDistanceMeters / 1000.0)
     } else {
         null
     }
-    val paceText = paceSecondsPerKm?.let { pace ->
-        formatPace(if (useKm) pace else pace * 1.609344)
-    } ?: "—"
-    val kcal = CalorieEstimator.estimateWalkKcal(
-        distanceMeters = effectiveDistanceMeters,
-        weightKg = weightKg,
-        paceSecondsPerKm = paceSecondsPerKm,
-        temperatureC = state.temperatureC,
-        humidityPercent = state.humidityPercent,
-    )
-    var musicExpanded by remember { mutableStateOf(false) }
-    var intervalOn by remember { mutableStateOf(false) }
-    val intervalFastPhase = (state.movingSeconds % 360L) < 180L
-    LaunchedEffect(intervalOn, intervalFastPhase) {
-        if (intervalOn) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+    val paceText = paceSeconds?.let { formatPace(if (useKm) it else it * 1.609344) } ?: "0′00″"
+
+    val waiting = nowPoint == null && state.distanceMeters < 1.0
+    val tagLabel = when {
+        waiting -> stringResource(R.string.live_waiting_location)
+        state.isPaused -> stringResource(R.string.live_paused)
+        else -> stringResource(R.string.live_recording)
     }
+    val reduced = rememberReducedMotion()
+    val pulseTransition = rememberInfiniteTransition(label = "liveDotPulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "liveDotAlpha",
+    )
+    val live = !state.isPaused && !waiting
+    val dotAlpha = if (reduced || !live) 1f else pulseAlpha
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        RutaMap(
-            nowPoint = nowPoint,
-            routePoints = routePoints,
-            breakPoints = breakPoints,
-            markerPoints = markerPoints,
-            followLocation = true,
-            modifier = Modifier.fillMaxSize(),
-        )
+    var intervalOn by remember { mutableStateOf(false) }
+    var recenterSignal by remember { mutableStateOf(0) }
 
-        // Top row: back | recording chip | music slot. When the music pill
-        // expands the chip slides left (the weight spacer absorbs the growth
-        // with animateContentSize) and the player sits beside it, same row.
-        // Collapsed, the slot is just the album-cover circle (or the note
-        // button that opens the music app when nothing is loaded). A paused
-        // song keeps its session alive here — play resumes from the pill.
-        val hasMusicSession = showNowPlaying &&
-            (nowPlaying.isPlaying || nowPlaying.title.isNotBlank() || nowPlaying.artwork != null)
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 380f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RutaCircleButton(onClick = onBackClick, size = 44.dp) {
-                BackChevronIcon(modifier = Modifier.size(20.dp), color = RutaInk)
-            }
-            Spacer(modifier = Modifier.weight(1f))
+    val hasMusicSession = showNowPlaying &&
+        (nowPlaying.isPlaying || nowPlaying.title.isNotBlank() || nowPlaying.artwork != null)
 
-            // Recording chip: slides left as the music pill expands; while
-            // expanded it sheds its label (dot + timer only) so both fit
-            // one row without the pill running off the right edge.
-            val chipCompact = musicExpanded && hasMusicSession
-            Surface(
-                shape = RoundedCornerShape(50.dp),
-                color = RutaFrost,
-                shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, RutaHairline),
-            ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val panelMaxHeight = maxHeight * 0.70f
+        Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                RutaMap(
+                    nowPoint = nowPoint,
+                    routePoints = routePoints,
+                    breakPoints = breakPoints,
+                    markerPoints = markerPoints,
+                    followLocation = true,
+                    recenterSignal = recenterSignal,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
                 Row(
-                    modifier = Modifier.padding(
-                        horizontal = if (chipCompact) 12.dp else 16.dp,
-                        vertical = 12.dp,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (state.isPaused) RutaMuted else RutaCoral),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (!chipCompact) {
-                        Text(
-                            text = if (state.isPaused) {
-                                "DURAKLATILDI"
-                            } else {
-                                when (state.mode) {
-                                    "dog" -> "KÖPEK TURU"
-                                    "indoor" -> "İÇ MEKÂN"
-                                    "wheelchair" -> "TEKERLEKLİ SANDALYE"
-                                    else -> "KAYIT"
-                                }
-                            },
-                            fontSize = 9.sp,
-                            letterSpacing = 1.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = RutaInk,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(
-                        text = formatElapsed(state.movingSeconds),
-                        fontSize = 12.sp,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        color = RutaInk,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Music slot.
-            if (musicExpanded && hasMusicSession) {
-                Surface(
-                    shape = RoundedCornerShape(50.dp),
-                    color = RutaSheet,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, RutaHairline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(RutaRadii.sm))
+                            .background(tokens.paper)
+                            .border(1.dp, tokens.ink, RoundedCornerShape(RutaRadii.sm))
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
-                                .background(RutaCoral)
-                                .clickable { musicExpanded = false },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val artwork = nowPlaying.artwork
-                            if (artwork != null) {
-                                Image(
-                                    bitmap = artwork.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                MusicNoteIcon(color = Color.White, modifier = Modifier.padding(6.dp))
-                            }
-                        }
-                        // No title column: cover + transports only (the
-                        // original ask). Title text squeezed the row and
-                        // pushed the next button off-screen.
-                        Spacer(modifier = Modifier.width(6.dp))
-                        TransportButton(onClick = { NowPlayingListenerService.skipToPrevious() }) {
-                            SkipGlyph(previous = true, color = RutaInk)
-                        }
-                        TransportButton(
-                            onClick = {
-                                if (nowPlaying.isPlaying) {
-                                    NowPlayingListenerService.pause()
-                                } else {
-                                    NowPlayingListenerService.play()
-                                }
-                            },
-                        ) {
-                            if (nowPlaying.isPlaying) {
-                                PauseGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
-                            } else {
-                                PlayGlyph(color = RutaInk, modifier = Modifier.padding(7.dp))
-                            }
-                        }
-                        TransportButton(onClick = { NowPlayingListenerService.skipToNext() }) {
-                            SkipGlyph(previous = false, color = RutaInk)
+                                .background(
+                                    if (live) tokens.coral.copy(alpha = dotAlpha)
+                                    else colors.onSurfaceVariant,
+                                ),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = tagLabel.uppercase(locale),
+                            style = labelStyle,
+                            color = tokens.ink,
+                            maxLines = 1,
+                        )
+                        if (!waiting) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = formatElapsed(seconds),
+                                style = dataStyle,
+                                color = tokens.ink,
+                                maxLines = 1,
+                            )
                         }
                     }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable {
-                            if (hasMusicSession) musicExpanded = true else onMusicClick()
-                        },
-                    shape = CircleShape,
-                    color = if (hasMusicSession && nowPlaying.artwork == null) RutaCoral else RutaFrost,
-                    shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, RutaHairline),
-                ) {
-                    val artwork = if (hasMusicSession) nowPlaying.artwork else null
-                    if (artwork != null) {
-                        Image(
-                            bitmap = artwork.asImageBitmap(),
+                    Spacer(Modifier.weight(1f))
+                    val recenterLabel = stringResource(R.string.live_recenter)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(RutaRadii.sm))
+                            .background(tokens.paper)
+                            .border(1.dp, tokens.ink, RoundedCornerShape(RutaRadii.sm))
+                            .semantics { contentDescription = recenterLabel }
+                            .clickable(role = Role.Button) { recenterSignal += 1 },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RutaIcon(
+                            key = RutaIconKey.Target,
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        MusicNoteIcon(
-                            modifier = Modifier.padding(11.dp),
-                            color = if (hasMusicSession) Color.White else RutaInk,
+                            size = 20.dp,
+                            tint = tokens.ink,
                         )
                     }
                 }
-            }
-        }
 
-        // Marker tools float on the map under the top row (secondary
-        // controls off the panel, so pause/finish own the panel row).
-        if (showMarkerControls) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 20.dp, top = 66.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                RutaCircleButton(onClick = onMarkerClick, size = 52.dp) {
-                    PinGlyph(color = RutaInk)
-                }
-                RutaCircleButton(onClick = onCameraClick, size = 52.dp) {
-                    CameraGlyph(color = RutaInk)
-                }
+                MapScaleChip(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 10.dp),
+                )
+                MapAttributionChip(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 10.dp),
+                )
             }
-        }
 
-        // Floating stats panel: hero distance, quiet supporting stats.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .shadow(16.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .background(RutaSheet)
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.ink))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = panelMaxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 12.dp),
                 ) {
-                    Column {
-                        Eyebrow("Mesafe")
-                        Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.live_today_walk).uppercase(locale),
+                            style = labelStyle,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        val accuracy = state.accuracyMeters
+                        if (accuracy != null && !waiting) {
+                            Text(
+                                text = stringResource(
+                                    R.string.live_gps_accuracy,
+                                    accuracy.roundToInt(),
+                                ),
+                                fontFamily = JetBrainsMono,
+                                fontSize = labelStyle.fontSize,
+                                lineHeight = labelStyle.lineHeight,
+                                color = tokens.paceFast,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = String.format(
-                                    Locale.forLanguageTag("tr-TR"),
-                                    "%.2f",
-                                    displayDistance,
-                                ),
-                                style = MaterialTheme.typography.displayMedium,
-                                color = RutaInk,
+                                text = distanceText,
+                                style = heroStyle,
+                                color = colors.onBackground,
+                                maxLines = 1,
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(Modifier.width(9.dp))
                             Text(
-                                text = if (useKm) "km" else "mi",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = RutaMuted,
-                                modifier = Modifier.padding(bottom = 8.dp),
+                                text = distanceUnit,
+                                style = RutaType.body.copy(
+                                    fontSize = capped(15f, 18f),
+                                    lineHeight = capped(20f, 24f),
+                                ),
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 7.dp),
                             )
                         }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Eyebrow("Süre")
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = formatElapsed(state.movingSeconds),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = JetBrainsMono,
-                            color = RutaInk,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = RutaHairline)
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Eyebrow("Tempo")
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "${paceText}${if (useKm) "/km" else "/mi"}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = JetBrainsMono,
-                            color = RutaInk,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(36.dp)
-                            .background(RutaHairline),
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Eyebrow("Adım")
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = numberFormat.format(state.steps),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = JetBrainsMono,
-                            color = RutaInk,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(36.dp)
-                            .background(RutaHairline),
-                    )
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Eyebrow("Kalori")
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "$kcal kcal",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = JetBrainsMono,
-                            color = RutaInk,
-                        )
-                    }
-                }
-                if (state.totalSeconds > state.movingSeconds) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "toplam ${formatElapsed(state.totalSeconds)} (molalar dahil)",
-                        fontSize = 11.sp,
-                        color = RutaMuted,
-                    )
-                }
-                if (splitsSeconds.isNotEmpty() && useKm) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        splitsSeconds.forEachIndexed { index, seconds ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                        Spacer(Modifier.weight(1f))
+                        val lastSplit = splitsSeconds.lastOrNull()
+                        if (lastSplit != null) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.padding(bottom = 4.dp),
                             ) {
                                 Text(
-                                    text = "${index + 1}. km · ${formatPace(seconds.toDouble())}",
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMono,
-                                    color = RutaInk,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    text = stringResource(R.string.live_last_km).uppercase(locale),
+                                    style = labelStyle,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = formatPace(lastSplit.toDouble()),
+                                    style = dataStyle,
+                                    color = colors.onBackground,
                                 )
                             }
                         }
                     }
-                }
-                // Interval walking toggle (Japanese 3dk hızlı / 3dk sakin):
-                // phase follows moving time; a tick marks each switch.
-                Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clickable { intervalOn = !intervalOn },
-                        shape = RoundedCornerShape(50.dp),
-                        color = if (intervalOn) RutaInk else Color.Transparent,
-                    ) {
-                        Box(
-                            modifier = if (intervalOn) {
-                                Modifier
-                            } else {
-                                Modifier.border(
-                                    1.dp,
-                                    RutaInk.copy(alpha = 0.35f),
-                                    RoundedCornerShape(50.dp),
-                                )
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (intervalOn) "Aralıklı açık" else "Aralıklı 3/3",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (intervalOn) Color.White else RutaInk,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 13.dp),
-                            )
-                        }
-                    }
-                    if (intervalOn) {
-                        Spacer(modifier = Modifier.width(10.dp))
+                    if (calibrating) {
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (intervalFastPhase) "Hızlı tempo" else "Sakin tempo",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (intervalFastPhase) RutaCoral else RutaMuted,
+                            text = stringResource(
+                                R.string.live_calibration,
+                                state.distanceMeters.roundToInt(),
+                            ),
+                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onBackground,
                         )
                     }
-                }
-                if (state.isPaused) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Hareket edince kayıt otomatik devam eder",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaCoral,
-                    )
-                }
-                if (calibrating) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Kalibrasyon: 100 m yürü (${state.distanceMeters.toInt()} m)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaCoral,
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = RutaHairline)
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Pause/resume: one coral pill (glyph + label together).
-                    // The old circle + free-floating label squeezed Bitir
-                    // into wrapping (two weight() spacers competing).
-                    Surface(
+                    Spacer(Modifier.height(12.dp))
+                    Row(
                         modifier = Modifier
-                            .height(64.dp)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onPauseResumeClick()
-                            },
-                        shape = RoundedCornerShape(50.dp),
-                        color = RutaCoral,
-                        shadowElevation = 8.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                AnimatedContent(
-                                    targetState = state.isPaused,
-                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                    label = "pausePlayIcon",
-                                ) { paused ->
-                                    if (paused) {
-                                        PlayGlyph(color = Color.White, iconSize = 28.dp)
-                                    } else {
-                                        PauseGlyph(color = Color.White, iconSize = 28.dp)
-                                    }
-                                }
+                            .fillMaxWidth()
+                            .drawBehind {
+                                val stroke = 1.dp.toPx()
+                                drawLine(
+                                    color = tokens.line,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = stroke,
+                                )
+                                drawLine(
+                                    color = tokens.line,
+                                    start = Offset(0f, size.height - stroke / 2f),
+                                    end = Offset(size.width, size.height - stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = if (state.isPaused) "Devam et" else "Duraklat",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(64.dp)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onFinishClick()
-                            },
-                        shape = RoundedCornerShape(50.dp),
-                        color = Color.Transparent,
+                            .padding(vertical = 7.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .border(1.5.dp, RutaInk, RoundedCornerShape(50.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "Bitir",
-                                fontSize = 16.sp,
+                        LiveMetric(
+                            label = stringResource(R.string.live_steps),
+                            value = integerFormat.format(state.steps),
+                            labelStyle = labelStyle,
+                            dataStyle = dataStyle,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LiveMetric(
+                            label = stringResource(R.string.live_time),
+                            value = formatElapsed(seconds),
+                            labelStyle = labelStyle,
+                            dataStyle = dataStyle,
+                            modifier = Modifier.weight(1f),
+                            startPadding = 12.dp,
+                            divider = tokens.line,
+                        )
+                        LiveMetric(
+                            label = stringResource(R.string.live_pace),
+                            value = paceText,
+                            labelStyle = labelStyle,
+                            dataStyle = dataStyle,
+                            modifier = Modifier.weight(1f),
+                            startPadding = 12.dp,
+                            divider = tokens.line,
+                        )
+                    }
+
+                    if (useKm && splitsSeconds.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Splits(
+                            splitsSeconds = splitsSeconds,
+                            labelStyle = labelStyle,
+                            ink = colors.onBackground,
+                            muted = colors.onSurfaceVariant,
+                            line = tokens.line,
+                            fast = tokens.paceFast,
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    ToolsRow(
+                        showMarker = showMarkerControls,
+                        intervalOn = intervalOn,
+                        onMarkerClick = onMarkerClick,
+                        onCameraClick = onCameraClick,
+                        onIntervalClick = {
+                            haptics(RutaHaptic.Light)
+                            intervalOn = !intervalOn
+                        },
+                        labelStyle = RutaType.body.copy(
+                            fontSize = capped(12.5f, 15f),
+                            lineHeight = capped(17f, 20f),
+                        ),
+                        ink = colors.onBackground,
+                        muted = colors.onSurfaceVariant,
+                        line = tokens.line,
+                    )
+
+                    if (hasMusicSession) {
+                        MusicStrip(
+                            nowPlaying = nowPlaying,
+                            onMusicClick = onMusicClick,
+                            titleStyle = RutaType.body.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                color = RutaInk,
-                                maxLines = 1,
+                                fontSize = capped(13f, 16f),
+                                lineHeight = capped(16f, 19f),
+                            ),
+                            artistStyle = RutaType.small.copy(
+                                fontSize = capped(11f, 14f),
+                                lineHeight = capped(14f, 17f),
+                            ),
+                            ink = colors.onBackground,
+                            muted = colors.onSurfaceVariant,
+                            line = tokens.line,
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ControlColumn(
+                            label = stringResource(
+                                if (state.isPaused) R.string.live_resume else R.string.live_pause,
+                            ),
+                            labelStyle = RutaType.label.copy(
+                                fontSize = capped(11f, 20f),
+                                lineHeight = capped(14f, 23f),
+                            ),
+                            muted = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, tokens.ink, CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        haptics(RutaHaptic.Light)
+                                        onPauseResumeClick()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RutaIcon(
+                                    key = if (state.isPaused) RutaIconKey.Play else RutaIconKey.Pause,
+                                    contentDescription = null,
+                                    size = 22.dp,
+                                    tint = tokens.ink,
+                                )
+                            }
+                        }
+                        ControlColumn(
+                            label = stringResource(R.string.live_finish),
+                            labelStyle = RutaType.label.copy(
+                                fontSize = capped(11f, 20f),
+                                lineHeight = capped(14f, 23f),
+                            ),
+                            muted = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            FinishControl(
+                                onFinishClick = onFinishClick,
+                                haptics = haptics,
+                                coral = tokens.coral,
+                                line = tokens.line,
+                                label = stringResource(R.string.live_finish),
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveMetric(
+    label: String,
+    value: String,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    dataStyle: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier,
+    startPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    divider: Color = Color.Transparent,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .drawBehind {
+                if (divider != Color.Transparent) {
+                    drawLine(
+                        color = divider,
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
+            }
+            .padding(start = startPadding, end = 8.dp),
+    ) {
+        Text(
+            text = label.uppercase(LocalConfiguration.current.locales[0]),
+            style = labelStyle,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = value,
+            style = dataStyle,
+            color = colors.onBackground,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun Splits(
+    splitsSeconds: List<Long>,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    ink: Color,
+    muted: Color,
+    line: Color,
+    fast: Color,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val fontScale = LocalDensity.current.fontScale
+    val shown = splitsSeconds.takeLast(4)
+    val best = shown.minOrNull() ?: return
+    val worst = shown.maxOrNull() ?: best
+    val maxBar = 35.dp
+    val splitLabelStyle = androidx.compose.ui.text.TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Medium,
+        fontSize = (min(10.5f * fontScale, 13f) / fontScale).sp,
+        lineHeight = (min(12.5f * fontScale, 16f) / fontScale).sp,
+        fontFeatureSettings = "tnum",
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Baseline,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.live_km_splits).uppercase(locale),
+                style = labelStyle,
+                color = muted,
+            )
+            Text(
+                text = stringResource(R.string.live_best, formatPace(best.toDouble()))
+                    .uppercase(locale),
+                style = labelStyle,
+                color = fast,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(38.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            shown.forEach { seconds ->
+                val ratio = seconds.toFloat() / worst.coerceAtLeast(1L)
+                Box(
+                    modifier = Modifier.weight(1f).height(38.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(9.dp)
+                            .height(maxOf(maxBar * ratio, 4.dp))
+                            .background(if (seconds == best) fast else ink.copy(alpha = 0.30f)),
+                    )
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+        Spacer(Modifier.height(5.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            shown.forEach { seconds ->
+                Text(
+                    text = formatPace(seconds.toDouble()),
+                    style = splitLabelStyle,
+                    color = if (seconds == best) fast else muted,
+                    fontWeight = if (seconds == best) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolsRow(
+    showMarker: Boolean,
+    intervalOn: Boolean,
+    onMarkerClick: () -> Unit,
+    onCameraClick: () -> Unit,
+    onIntervalClick: () -> Unit,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    ink: Color,
+    muted: Color,
+    line: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                drawLine(
+                    color = line,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = stroke,
+                )
+                drawLine(
+                    color = line,
+                    start = Offset(0f, size.height - stroke / 2f),
+                    end = Offset(size.width, size.height - stroke / 2f),
+                    strokeWidth = stroke,
+                )
+            },
+    ) {
+        val cells = buildList {
+            if (showMarker) {
+                add(
+                    Triple(
+                        RutaIconKey.Pin,
+                        R.string.live_marker,
+                        onMarkerClick,
+                    ),
+                )
+            }
+            add(Triple(RutaIconKey.Camera, R.string.live_photo, onCameraClick))
+            add(Triple(RutaIconKey.Route, R.string.live_interval, onIntervalClick))
+        }
+        cells.forEachIndexed { index, (icon, labelRes, action) ->
+            val isInterval = icon == RutaIconKey.Route
+            val on = isInterval && intervalOn
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .clickable(role = Role.Button, onClick = action)
+                    .drawBehind {
+                        if (index > 0) {
+                            drawLine(
+                                color = line,
+                                start = Offset(0f, 8.dp.toPx()),
+                                end = Offset(0f, size.height - 8.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                        if (on) {
+                            drawLine(
+                                color = ink,
+                                start = Offset(size.width * 0.2f, size.height - 2.dp.toPx()),
+                                end = Offset(size.width * 0.8f, size.height - 2.dp.toPx()),
+                                strokeWidth = 2.dp.toPx(),
+                            )
+                        }
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                RutaIcon(
+                    key = icon,
+                    contentDescription = if (on) {
+                        stringResource(R.string.live_interval_on)
+                    } else {
+                        null
+                    },
+                    size = 20.dp,
+                    tint = if (on) ink else muted,
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = stringResource(labelRes),
+                    style = labelStyle,
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicStrip(
+    nowPlaying: NowPlayingUiState,
+    onMusicClick: () -> Unit,
+    titleStyle: androidx.compose.ui.text.TextStyle,
+    artistStyle: androidx.compose.ui.text.TextStyle,
+    ink: Color,
+    muted: Color,
+    line: Color,
+) {
+    val coverSize = if (LocalDensity.current.fontScale >= 1.5f) 44.dp else 34.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(role = Role.Button, onClick = onMusicClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val artwork = nowPlaying.artwork
+        Box(
+            modifier = Modifier
+                .size(coverSize)
+                .clip(RoundedCornerShape(RutaRadii.xs))
+                .background(Color.Transparent)
+                .border(1.dp, line, RoundedCornerShape(RutaRadii.xs)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                RutaIcon(
+                    key = RutaIconKey.Music,
+                    contentDescription = null,
+                    size = 22.dp,
+                    tint = ink,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = nowPlaying.title,
+                style = titleStyle,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (nowPlaying.artist.isNotBlank()) {
+                Text(
+                    text = nowPlaying.artist,
+                    style = artistStyle,
+                    color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        RutaIcon(
+            key = if (nowPlaying.isPlaying) RutaIconKey.Pause else RutaIconKey.Play,
+            contentDescription = null,
+            size = 18.dp,
+            tint = ink,
+        )
+        Spacer(Modifier.width(14.dp))
+        RutaIcon(
+            key = RutaIconKey.Next,
+            contentDescription = null,
+            size = 18.dp,
+            tint = ink,
+        )
+    }
+}
+
+@Composable
+private fun ControlColumn(
+    label: String,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    muted: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.height(70.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = label,
+            style = labelStyle,
+            color = muted,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun FinishControl(
+    onFinishClick: () -> Unit,
+    haptics: (RutaHaptic) -> Unit,
+    coral: Color,
+    line: Color,
+    label: String,
+) {
+    val progress = remember { Animatable(0f) }
+    var completed by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier = Modifier
+            .size(62.dp)
+            .drawBehind {
+                if (progress.value > 0f) {
+                    drawArc(
+                        color = coral,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress.value,
+                        useCenter = false,
+                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                        style = Stroke(
+                            width = with(density) { 2.dp.toPx() },
+                            cap = StrokeCap.Round,
+                        ),
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(coral)
+                .semantics {
+                    onClick(label = label) {
+                        onFinishClick()
+                        true
+                    }
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        completed = false
+                        progress.snapTo(0f)
+                        val hold = scope.launch {
+                            progress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(600, easing = LinearEasing),
+                            )
+                            if (progress.value >= 1f) {
+                                completed = true
+                                haptics(RutaHaptic.Heavy)
+                                onFinishClick()
+                            }
+                        }
+                        waitForUpOrCancellation()
+                        if (!completed) {
+                            hold.cancel()
+                            progress.animateTo(0f, tween(120))
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            RutaIcon(
+                key = RutaIconKey.Stop,
+                contentDescription = null,
+                size = 22.dp,
+                tint = Color.White,
+            )
         }
     }
 }
 
 private fun formatElapsed(totalSeconds: Long): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
+    val seconds = totalSeconds.coerceAtLeast(0L)
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val remainder = seconds % 60
     return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
+        "%d:%02d:%02d".format(hours, minutes, remainder)
     } else {
-        "%02d:%02d".format(minutes, seconds)
+        "%d:%02d".format(minutes, remainder)
     }
 }
 
-private fun formatPace(secondsPerKm: Double): String {
-    val minutes = secondsPerKm.toInt() / 60
-    val seconds = (secondsPerKm.toInt() % 60).toString().padStart(2, '0')
-    return "$minutes'$seconds\""
-}
-
-@Composable
-private fun TransportButton(
-    onClick: () -> Unit,
-    glyph: @Composable () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        glyph()
-    }
-}
-
-@Composable
-private fun SkipGlyph(previous: Boolean, color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(20.dp)) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val triangle = Path().apply {
-            if (previous) {
-                moveTo(o(17f, 6f).x, o(17f, 6f).y)
-                lineTo(o(17f, 18f).x, o(17f, 18f).y)
-                lineTo(o(8f, 12f).x, o(8f, 12f).y)
-            } else {
-                moveTo(o(7f, 6f).x, o(7f, 6f).y)
-                lineTo(o(7f, 18f).x, o(7f, 18f).y)
-                lineTo(o(16f, 12f).x, o(16f, 12f).y)
-            }
-            close()
-        }
-        drawPath(triangle, color = color)
-        val barX = if (previous) 6.5f else 17.5f
-        drawLine(
-            color = color,
-            start = o(barX, 6f),
-            end = o(barX, 18f),
-            strokeWidth = 2f * s,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
-@Composable
-private fun MusicNoteIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        // Beam joining the two stems.
-        val beam = Path().apply {
-            moveTo(o(9f, 5f).x, o(9f, 5f).y)
-            lineTo(o(17f, 3.2f).x, o(17f, 3.2f).y)
-            lineTo(o(17f, 5.4f).x, o(17f, 5.4f).y)
-            lineTo(o(9f, 7.2f).x, o(9f, 7.2f).y)
-            close()
-        }
-        drawPath(beam, color = color)
-        // Stems.
-        drawLine(color, o(9f, 6f), o(9f, 17f), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
-        drawLine(color, o(17f, 4.2f), o(17f, 15f), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
-        // Note heads.
-        drawOval(
-            color = color,
-            topLeft = Offset((4.8f) * s, (16.2f) * s),
-            size = androidx.compose.ui.geometry.Size(4.6f * s, 3.6f * s),
-        )
-        drawOval(
-            color = color,
-            topLeft = Offset((12.8f) * s, (14.2f) * s),
-            size = androidx.compose.ui.geometry.Size(4.6f * s, 3.6f * s),
-        )
-    }
-}
-
-@Composable
-private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val chevron = Path().apply {
-            moveTo(o(14f, 5f).x, o(14f, 5f).y)
-            lineTo(o(7f, 12f).x, o(7f, 12f).y)
-            lineTo(o(14f, 19f).x, o(14f, 19f).y)
-        }
-        drawPath(
-            chevron,
-            color = color,
-            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
-}
-
-@Composable
-private fun PauseGlyph(
-    color: Color,
-    modifier: Modifier = Modifier,
-    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
-) {
-    Canvas(modifier = modifier.size(iconSize)) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val bar = Path().apply {
-            moveTo(o(7f, 5f).x, o(7f, 5f).y)
-            lineTo(o(10.5f, 5f).x, o(10.5f, 5f).y)
-            lineTo(o(10.5f, 19f).x, o(10.5f, 19f).y)
-            lineTo(o(7f, 19f).x, o(7f, 19f).y)
-            close()
-            moveTo(o(13.5f, 5f).x, o(13.5f, 5f).y)
-            lineTo(o(17f, 5f).x, o(17f, 5f).y)
-            lineTo(o(17f, 19f).x, o(17f, 19f).y)
-            lineTo(o(13.5f, 19f).x, o(13.5f, 19f).y)
-            close()
-        }
-        drawPath(bar, color = color)
-    }
-}
-
-@Composable
-private fun PlayGlyph(
-    color: Color,
-    modifier: Modifier = Modifier,
-    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
-) {
-    Canvas(modifier = modifier.size(iconSize)) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val triangle = Path().apply {
-            moveTo(o(8f, 5f).x, o(8f, 5f).y)
-            lineTo(o(19f, 12f).x, o(19f, 12f).y)
-            lineTo(o(8f, 19f).x, o(8f, 19f).y)
-            close()
-        }
-        drawPath(triangle, color = color)
-    }
-}
-
-@Composable
-private fun PinGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(22.dp)) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val pin = Path().apply {
-            moveTo(o(12f, 3f).x, o(12f, 3f).y)
-            cubicTo(o(7.2f, 3f).x, o(7.2f, 3f).y, o(5f, 6.6f).x, o(5f, 6.6f).y, o(5f, 10.2f).x, o(5f, 10.2f).y)
-            cubicTo(o(5f, 15.5f).x, o(5f, 15.5f).y, o(12f, 21f).x, o(12f, 21f).y, o(12f, 21f).x, o(12f, 21f).y)
-            cubicTo(o(12f, 21f).x, o(12f, 21f).y, o(19f, 15.5f).x, o(19f, 15.5f).y, o(19f, 10.2f).x, o(19f, 10.2f).y)
-            cubicTo(o(19f, 6.6f).x, o(19f, 6.6f).y, o(16.8f, 3f).x, o(16.8f, 3f).y, o(12f, 3f).x, o(12f, 3f).y)
-            close()
-        }
-        drawPath(
-            pin,
-            color = color,
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        drawCircle(color = color, radius = 2.2f * s, center = o(12f, 10f), style = Stroke(width = 1.8f * s))
-    }
-}
-
-@Composable
-private fun CameraGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(22.dp)) {
-        val s = size.width / 24f
-        val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(3f * s, 7.5f * s),
-            size = androidx.compose.ui.geometry.Size(18f * s, 12f * s),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * s, 2.5f * s),
-            style = stroke,
-        )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(8f * s, 4.8f * s),
-            size = androidx.compose.ui.geometry.Size(8f * s, 3f * s),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2f * s, 1.2f * s),
-            style = stroke,
-        )
-        drawCircle(
-            color = color,
-            radius = 3.2f * s,
-            center = Offset(12f * s, 13.5f * s),
-            style = stroke,
-        )
-        drawCircle(color = color, radius = 1f * s, center = Offset(18.4f * s, 9.8f * s))
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun LiveWorkoutContentPreview() {
-    RutaTheme {
-        LiveWorkoutContent(
-            routePoints = listOf(
-                LatLng(41.0082, 28.9784),
-                LatLng(41.0120, 28.9850),
-                LatLng(41.0180, 28.9900),
-            ),
-            nowPoint = LatLng(41.0180, 28.9900),
-            state = LiveWorkoutState(
-                workoutId = 1L,
-                isRecording = true,
-                distanceMeters = 4200.0,
-                elapsedSeconds = 2892L,
-                steps = 5680L,
-            ),
-            splitsSeconds = listOf(648L, 675L, 702L, 725L),
-            onPauseResumeClick = {},
-            onFinishClick = {},
-            onBackClick = {},
-        )
-    }
+private fun formatPace(secondsPerUnit: Double): String {
+    if (secondsPerUnit <= 0.0 || !secondsPerUnit.isFinite()) return "0′00″"
+    val total = secondsPerUnit.roundToInt()
+    return "${total / 60}′${(total % 60).toString().padStart(2, '0')}″"
 }

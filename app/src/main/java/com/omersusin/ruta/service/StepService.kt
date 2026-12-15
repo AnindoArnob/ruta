@@ -64,6 +64,8 @@ data class LiveWorkoutState(
     /** [totalSeconds] minus auto-detected breaks (when auto-pause is on). */
     val movingSeconds: Long = 0L,
     val steps: Long = 0L,
+    /** Last accepted fix accuracy in metres, for the live GPS tag. */
+    val accuracyMeters: Float? = null,
     val temperatureC: Float? = null,
     val humidityPercent: Int? = null,
     /** Intent mode of the current workout (walk/dog/indoor/wheelchair). */
@@ -108,6 +110,7 @@ class StepService : Service(), SensorEventListener {
     // Break detection (Pacer-style): sustained stop opens a marker,
     // moving again closes it. Manual pause opens/closes it too.
     private val stationaryTracker = StationaryTracker()
+    private var lastAccuracyMeters: Float? = null
     private var lastFixLatitude: Double? = null
     private var lastFixLongitude: Double? = null
     private var lastFixTimeMillis: Long = 0L
@@ -168,6 +171,7 @@ class StepService : Service(), SensorEventListener {
                 MAX_ACCURACY_METERS
             }
             if (location.accuracy > maxAccuracy) return
+            lastAccuracyMeters = location.accuracy
             if (liveState.value.isPaused) {
                 handlePausedFix(location, atMillis)
                 return
@@ -736,6 +740,7 @@ class StepService : Service(), SensorEventListener {
         workoutHumidityPercent = null
         workoutWindKph = null
         stepWindow.clear()
+        lastAccuracyMeters = null
         lastFixLatitude = null
         lastFixLongitude = null
         lastFixTimeMillis = 0L
@@ -804,6 +809,7 @@ class StepService : Service(), SensorEventListener {
         workoutWindKph = null
         stepWindow.clear()
         breakDropInFlight = false
+        lastAccuracyMeters = null
         lastFixLatitude = null
         lastFixLongitude = null
         lastFixTimeMillis = 0L
@@ -848,6 +854,7 @@ class StepService : Service(), SensorEventListener {
             totalSeconds = total,
             movingSeconds = movingSecondsNow(now),
             steps = workoutSteps,
+            accuracyMeters = lastAccuracyMeters,
             temperatureC = workoutTemperatureC,
             humidityPercent = workoutHumidityPercent,
             mode = workoutMode,
