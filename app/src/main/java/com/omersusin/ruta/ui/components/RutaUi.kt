@@ -123,7 +123,7 @@ fun RutaCircleButton(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     color: Color = RutaFrost,
-    shadowElevation: Dp = RutaElevations.Level2,
+    shadowElevation: Dp = RutaElevations.Flat,
     contentDescription: String? = null,
     tone: RutaCircleButtonTone = RutaCircleButtonTone.Frost,
     glyph: @Composable () -> Unit,
@@ -134,9 +134,9 @@ fun RutaCircleButton(
         RutaCircleButtonTone.Filled -> MaterialTheme.colorScheme.primary
     }
     val resolvedTonalElevation = if (tone == RutaCircleButtonTone.Tonal) {
-        RutaElevations.Level1
+        RutaElevations.Flat
     } else {
-        RutaElevations.Level0
+        RutaElevations.Flat
     }
     val resolvedBorder = if (tone == RutaCircleButtonTone.Filled) {
         null

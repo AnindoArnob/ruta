@@ -4,8 +4,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -17,8 +19,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 
-// Design D v3 tokens (see DESIGN.md in repo root: read it before UI work).
-// Screens must consume these, never scatter hardcoded colors/sizes.
+// Design v4 tokens. Source of truth: DESIGN.md in the repo root.
+// Screens consume these or MaterialTheme roles, never raw values.
+//
+// Seven color roles, light and dark:
+// ink, paper, surface, line, muted, coral, data.
+// Bright coral is for fills and graphics. Text coral is coralText.
+
+val RutaInk = Color(0xFF151A21)
+val RutaPaper = Color(0xFFF1EEE4)
+val RutaSurface = Color(0xFFFAF8F0)
+val RutaLine = Color(0xFFD9D2C0)
+val RutaMuted = Color(0xFF5E645D)
+val RutaCoral = Color(0xFFD9482A)
+val RutaCoralText = Color(0xFFB33518)
+val RutaDataFast = Color(0xFF2C7A4B)
+val RutaDataSlow = Color(0xFF9A6516)
+
+// Legacy names kept so the current screens compile while they migrate.
+// New code should read MaterialTheme.colorScheme or RutaThemeTokens.
+val RutaCoralDeep = RutaCoralText
+val RutaPaceFast = RutaDataFast
+val RutaPaceSlow = RutaDataSlow
+val RutaHairline = RutaLine
+val RutaSheet = RutaSurface
+
+/**
+ * Translucent sheet fill for labels floating on the map. v4 keeps the
+ * map label opaque paper; this token remains for the old map chrome
+ * until its pass replaces it.
+ */
+val RutaFrost = Color(0xF2FAF8F0)
+
+// Dark counterparts, used by RutaTheme(darkTheme = true).
+val RutaInkDark = Color(0xFFEDEAE0)
+val RutaPaperDark = Color(0xFF12161C)
+val RutaSurfaceDark = Color(0xFF1A2028)
+val RutaLineDark = Color(0xFF2D353F)
+val RutaMutedDark = Color(0xFF99A093)
+val RutaCoralDark = Color(0xFFE8603F)
+val RutaCoralTextDark = Color(0xFFF07B5D)
+val RutaDataFastDark = Color(0xFF6FC08A)
+val RutaDataSlowDark = Color(0xFFE0B05A)
+
 val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_regular, FontWeight.Normal),
     Font(R.font.instrument_sans_medium, FontWeight.Medium),
@@ -31,55 +74,121 @@ val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
 )
 
-val RutaInk = Color(0xFF171D26)
-val RutaCoral = Color(0xFFE8502F)
-val RutaCoralDeep = Color(0xFFC73E22)
-val RutaPaceFast = Color(0xFF2E9E5B)
-val RutaPaceSlow = Color(0xFFE9A13B)
-val RutaMuted = Color(0xFF6E7680)
-val RutaHairline = Color(0xFFE3DDCE)
-val RutaPaper = Color(0xFFF4F1EA)
-val RutaSheet = Color(0xFFFFFEF9)
+/** The eight type steps. Every text call names one of these. */
+object RutaType {
+    val hero = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 56.sp,
+        lineHeight = 52.sp,
+        letterSpacing = (-1.5).sp,
+        fontFeatureSettings = "tnum",
+    )
+    val title = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.4).sp,
+    )
+    val heading = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+    )
+    val body = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
+    )
+    val small = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    )
+    val dataLg = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Medium,
+        fontSize = 40.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-1).sp,
+        fontFeatureSettings = "tnum",
+    )
+    val data = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Medium,
+        fontSize = 18.sp,
+        lineHeight = 21.sp,
+        fontFeatureSettings = "tnum",
+    )
+    val label = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.9.sp,
+        fontFeatureSettings = "tnum",
+    )
+}
 
-/**
- * Translucent sheet fill for chips floating on the map: RutaSheet at
- * about 95 percent alpha, paired with a hairline border by call sites.
- * This token is a plain translucent fill only. No backdrop blur is
- * applied and nothing behind the chip is frosted. Modifier.blur blurs
- * the composable itself (surface blur), not the content behind it, so
- * it must not be used to promise a frosted glass backdrop for this fill.
- */
-val RutaFrost = Color(0xF2FFFEF9)
-
-/** Tokens Material 3 roles don't cover (page paper, pace, chart inks). */
+/** Tokens Material 3 roles do not cover (paper, coral text, pace inks). */
 @Immutable
 data class RutaExtendedColors(
+    val ink: Color = RutaInk,
     val paper: Color = RutaPaper,
-    val sheet: Color = RutaSheet,
-    val coralDeep: Color = RutaCoralDeep,
-    val paceFast: Color = RutaPaceFast,
-    val paceSlow: Color = RutaPaceSlow,
-    val markerAmber: Color = RutaPaceSlow,
+    val surface: Color = RutaSurface,
+    val line: Color = RutaLine,
+    val muted: Color = RutaMuted,
+    val coral: Color = RutaCoral,
+    val coralText: Color = RutaCoralText,
+    val paceFast: Color = RutaDataFast,
+    val paceSlow: Color = RutaDataSlow,
+    val markerAmber: Color = RutaDataSlow,
     val markerViolet: Color = Color(0xFF7C3AED),
+) {
+    val sheet: Color get() = surface
+    val coralDeep: Color get() = coralText
+}
+
+val RutaLightExtended = RutaExtendedColors()
+
+val RutaDarkExtended = RutaExtendedColors(
+    ink = RutaInkDark,
+    paper = RutaPaperDark,
+    surface = RutaSurfaceDark,
+    line = RutaLineDark,
+    muted = RutaMutedDark,
+    coral = RutaCoralDark,
+    coralText = RutaCoralTextDark,
+    paceFast = RutaDataFastDark,
+    paceSlow = RutaDataSlowDark,
+    markerAmber = RutaDataSlowDark,
+    markerViolet = Color(0xFFB9A0FA),
 )
 
-val LocalRutaExtended = staticCompositionLocalOf { RutaExtendedColors() }
+val LocalRutaExtended = staticCompositionLocalOf { RutaLightExtended }
+
+/** Five shape roles. Panels are square and draw their own corners. */
+object RutaRadii {
+    val none = 0.dp
+    val xs = 3.dp
+    val sm = 6.dp
+    val md = 8.dp
+    val dialog = 16.dp
+}
 
 /**
- * Material 3 elevation levels 0 to 5: 0, 1, 3, 6, 8, 12 dp.
- * Resting UI uses Levels 0 to 3 only. Separation at rest comes from
- * the tonal surfaceContainer colour roles, shadows are the exception.
- * Surface tonalElevation and shadowElevation are separate parameters:
- * tonal elevation tints the surface colour, shadow elevation draws
- * the shadow. Never substitute one for the other.
+ * Elevation levels: flat, chip (1dp) and overlay (8dp). Resting UI is
+ * flat. Shadows are the exception, lines do the separating.
  */
 object RutaElevations {
-    val Level0 = 0.dp
-    val Level1 = 1.dp
-    val Level2 = 3.dp
-    val Level3 = 6.dp
-    val Level4 = 8.dp
-    val Level5 = 12.dp
+    val Flat = 0.dp
+    val Chip = 1.dp
+    val Overlay = 8.dp
 }
 
 object RutaThemeTokens {
@@ -87,84 +196,36 @@ object RutaThemeTokens {
         @Composable get() = LocalRutaExtended.current
 }
 
-// Real hierarchy: display ≫ headline ≫ title ≫ body; numbers tabular.
 private val RutaTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Bold,
-        fontSize = 56.sp,
-        lineHeight = 58.sp,
-        letterSpacing = (-1).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    displayMedium = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Bold,
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
-        letterSpacing = (-0.5).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.5).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.3).sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-    ),
+    displayLarge = RutaType.hero,
+    displayMedium = RutaType.dataLg,
+    displaySmall = RutaType.title,
+    headlineLarge = RutaType.title,
+    headlineMedium = RutaType.heading,
+    headlineSmall = RutaType.heading,
+    titleLarge = RutaType.heading,
     titleMedium = TextStyle(
         fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
-    bodyLarge = TextStyle(
+    titleSmall = TextStyle(
         fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
-        fontFeatureSettings = "tnum",
+        lineHeight = 18.sp,
     ),
-    bodySmall = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
+    bodyLarge = RutaType.body,
+    bodyMedium = RutaType.small,
+    bodySmall = RutaType.small,
     labelLarge = TextStyle(
         fontFamily = InstrumentSans,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
     ),
-    labelMedium = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 1.2.sp,
-    ),
+    labelMedium = RutaType.label,
     labelSmall = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Medium,
@@ -174,49 +235,102 @@ private val RutaTypography = Typography(
     ),
 )
 
+private val RutaShapes = Shapes(
+    extraSmall = RoundedCornerShape(RutaRadii.xs),
+    small = RoundedCornerShape(RutaRadii.sm),
+    medium = RoundedCornerShape(RutaRadii.md),
+    large = RoundedCornerShape(RutaRadii.dialog),
+    extraLarge = RoundedCornerShape(RutaRadii.dialog),
+)
+
 private val RutaLightColors = lightColorScheme(
     primary = RutaCoral,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFBE0D4),
+    primaryContainer = Color(0xFFF7D9CF),
     onPrimaryContainer = RutaInk,
-    secondary = RutaPaceSlow,
+    secondary = RutaDataSlow,
     onSecondary = RutaInk,
-    secondaryContainer = Color(0xFFFBEBCE),
-    tertiary = RutaPaceFast,
+    secondaryContainer = Color(0xFFF3E4C8),
+    onSecondaryContainer = RutaInk,
+    tertiary = RutaDataFast,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD7EBDD),
+    onTertiaryContainer = RutaInk,
     background = RutaPaper,
     onBackground = RutaInk,
-    surface = RutaSheet,
+    surface = RutaSurface,
     onSurface = RutaInk,
-    surfaceVariant = Color(0xFFF1ECE0),
+    surfaceVariant = Color(0xFFEDE7D9),
     onSurfaceVariant = RutaMuted,
-    surfaceContainerLow = Color(0xFFFBF8F1),
-    surfaceContainer = Color(0xFFF1ECE0),
-    surfaceContainerHigh = Color(0xFFE7E0CE),
-    outline = RutaHairline,
-    outlineVariant = Color(0xFFECE6D8),
+    surfaceContainerLowest = Color(0xFFF7F4EB),
+    surfaceContainerLow = Color(0xFFF7F4EB),
+    surfaceContainer = Color(0xFFEDE8DC),
+    surfaceContainerHigh = Color(0xFFE5DFD0),
+    surfaceContainerHighest = Color(0xFFDDD6C5),
+    outline = RutaLine,
+    outlineVariant = Color(0xFFE6E0D2),
+    error = RutaCoralText,
+    onError = Color.White,
+    errorContainer = Color(0xFFF7D9CF),
+    onErrorContainer = RutaCoralText,
+    inverseSurface = RutaInk,
+    inverseOnSurface = RutaPaper,
+    inversePrimary = RutaCoralTextDark,
+    scrim = Color.Black,
 )
 
-// Shape by role (DESIGN.md): small is chips at 12dp, medium is cards
-// at 20dp, large is panels at 28dp, extraLarge matches the 32dp sheet
-// token for stock Material 3 sheets and dialogs. Never one radius
-// everywhere. Screens still draw the floating sheet and live panel
-// with explicit shapes, these tokens serve stock components and any
-// surface that asks MaterialTheme.shapes for its role.
-private val RutaShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+private val RutaDarkColors = darkColorScheme(
+    primary = RutaCoralDark,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF4A2118),
+    onPrimaryContainer = Color(0xFFF7B7A5),
+    secondary = RutaDataSlowDark,
+    onSecondary = Color(0xFF1A100C),
+    secondaryContainer = Color(0xFF3A2E18),
+    onSecondaryContainer = Color(0xFFF0D9AE),
+    tertiary = RutaDataFastDark,
+    onTertiary = Color(0xFF08130C),
+    tertiaryContainer = Color(0xFF163323),
+    onTertiaryContainer = Color(0xFFBFE6CD),
+    background = RutaPaperDark,
+    onBackground = RutaInkDark,
+    surface = RutaSurfaceDark,
+    onSurface = RutaInkDark,
+    surfaceVariant = RutaLineDark,
+    onSurfaceVariant = RutaMutedDark,
+    surfaceContainerLowest = Color(0xFF0E1116),
+    surfaceContainerLow = Color(0xFF161B22),
+    surfaceContainer = Color(0xFF1E242C),
+    surfaceContainerHigh = Color(0xFF262E37),
+    surfaceContainerHighest = Color(0xFF303945),
+    outline = RutaLineDark,
+    outlineVariant = Color(0xFF232C35),
+    error = RutaCoralTextDark,
+    onError = Color(0xFF1A100C),
+    errorContainer = Color(0xFF4A2118),
+    onErrorContainer = Color(0xFFF7B7A5),
+    inverseSurface = RutaInkDark,
+    inverseOnSurface = RutaSurfaceDark,
+    inversePrimary = RutaCoralText,
+    scrim = Color.Black,
 )
 
+/**
+ * v4 light and dark schemes. The app stays on the approved light page
+ * until the six surfaces are migrated to theme reads; previews and the
+ * screenshot harness pass darkTheme = true. Flip the default when the
+ * shell migration lands.
+ */
 @Composable
-fun RutaTheme(content: @Composable () -> Unit) {
-    androidx.compose.runtime.CompositionLocalProvider(
-        LocalRutaExtended provides RutaExtendedColors(),
+fun RutaTheme(
+    darkTheme: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalRutaExtended provides if (darkTheme) RutaDarkExtended else RutaLightExtended,
     ) {
         MaterialTheme(
-            colorScheme = RutaLightColors,
+            colorScheme = if (darkTheme) RutaDarkColors else RutaLightColors,
             shapes = RutaShapes,
             typography = RutaTypography,
             content = content,
