@@ -1195,59 +1195,35 @@ fun WorkoutDetailContent(
         HistoryHeader(title = "Yürüyüş detayı", onBackClick = onBackClick)
 
         Spacer(modifier = Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val dateLine: @Composable () -> Unit = {
             Text(
                 text = fmtDateTime(workout.startedAtMillis),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = RutaInk,
-                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                modifier = Modifier
-                    .height(38.dp)
-                    .clickable(onClick = onExportGpxClick),
-                shape = RoundedCornerShape(50.dp),
-                color = RutaInk,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "GPX paylaş",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                modifier = Modifier
-                    .height(38.dp)
-                    .clickable(onClick = onExportKmlClick),
-                shape = RoundedCornerShape(50.dp),
-                color = Color.Transparent,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(1.2.dp, RutaInk.copy(alpha = 0.4f), RoundedCornerShape(50.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "KML paylaş",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaInk,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                }
+        }
+        // The KML button used to fill the row, starving the date down to one
+        // character per line. The date now owns its own line at every font
+        // scale and the share actions sit under it, so the header cannot
+        // collapse again.
+        Column(modifier = Modifier.fillMaxWidth()) {
+            dateLine()
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailShareButton(
+                    label = "GPX paylaş",
+                    container = RutaInk,
+                    content = Color.White,
+                    onClick = onExportGpxClick,
+                )
+                DetailShareButton(
+                    label = "KML paylaş",
+                    container = Color.Transparent,
+                    content = RutaInk,
+                    outlined = true,
+                    onClick = onExportKmlClick,
+                )
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -1615,5 +1591,45 @@ private fun HistoryContentPreview() {
             onWorkoutClick = {},
             onStartWalkClick = {},
         )
+    }
+}
+
+/** Round share action in the detail header. Height stays a 48dp target. */
+@Composable
+private fun DetailShareButton(
+    label: String,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+    outlined: Boolean = false,
+) {
+    val shape = RoundedCornerShape(50.dp)
+    Surface(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        shape = shape,
+        color = container,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(
+                    if (outlined) {
+                        Modifier.border(1.2.dp, RutaInk.copy(alpha = 0.4f), shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+                maxLines = 1,
+            )
+        }
     }
 }
