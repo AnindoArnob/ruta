@@ -44,7 +44,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -145,7 +145,7 @@ fun StatsContent(
         val value = if (useKm) km else km / 1.609344
         return "${decimalFormat.format(value)} ${if (useKm) "km" else "mi"}"
     }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val today = LocalDate.now()
     val todayEpochDay = today.toEpochDay()
     var period by remember { mutableStateOf(StatsPeriod.MONTH) }
@@ -599,9 +599,9 @@ fun StatsContent(
                     text = equivalenceSentence(
                         totalKm = lifetimeKm,
                         first = stringResource(R.string.stats_equiv_first),
-                        bridgePct = { context.getString(R.string.stats_equiv_bridge_pct, it) },
+                        bridgePct = { resources.getString(R.string.stats_equiv_bridge_pct, it) },
                         timesSentence = { times, landmark ->
-                            context.getString(R.string.stats_equiv_times, times, landmark)
+                            resources.getString(R.string.stats_equiv_times, times, landmark)
                         },
                         bridge = stringResource(R.string.stats_landmark_bridge),
                         marathon = stringResource(R.string.stats_landmark_marathon),
