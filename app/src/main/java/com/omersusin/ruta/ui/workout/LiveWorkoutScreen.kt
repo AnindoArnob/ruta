@@ -481,7 +481,7 @@ private fun Splits(splitsSeconds: List<Long>) {
     val splitLabelStyle = RutaType.label.copy(
         fontSize = (min(10.5f * fontScale, 14f) / fontScale).sp,
         lineHeight = (min(12.5f * fontScale, 16f) / fontScale).sp,
-        letterSpacing = 0f,
+        letterSpacing = 0.sp,
     )
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
