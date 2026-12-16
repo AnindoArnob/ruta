@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate RutaIcons.kt from the Lucide ICONS map used by the v4 prototypes.
+"""Generate RutaIcons.kt from the Lucide ICONS map used by the v5 prototype.
 
 Lucide is ISC licensed, 24x24 grid, 2 stroke, round caps and joins.
 The prototype stores each icon as inner SVG markup. This script converts
@@ -7,7 +7,7 @@ circle, line, rect and path nodes into one path string per icon, then
 writes a Compose file with an ImageVector cache.
 
 Usage:
-    python3 scripts/gen-lucide-icons.py ~/ruta-design/v4/proto.js
+    python3 scripts/gen-lucide-icons.py design/reference/proto.js
 
 The generated file is committed. Re-run only when the icon set changes.
 """
@@ -84,7 +84,7 @@ def to_path(markup: str) -> str:
 
 
 def enum_name(key: str) -> str:
-    name = "".join(word.capitalize() for word in key.split("-"))
+    name = "".join(word[:1].upper() + word[1:] for word in key.split("-"))
     if name[0].isdigit():
         name = "N" + name
     return name
@@ -100,8 +100,8 @@ def main() -> None:
         match = re.match(r"\s*'?([a-zA-Z-]+)'?:\s*'((?:[^'\\]|\\.)*)',?\s*$", line)
         if match:
             icons[match.group(1)] = match.group(2)
-    if len(icons) != 42:
-        raise SystemExit(f"expected 42 icons, found {len(icons)}")
+    if len(icons) < 42:
+        raise SystemExit(f"expected at least 42 icons, found {len(icons)}")
 
     entries = []
     for key, markup in icons.items():
@@ -132,7 +132,7 @@ import androidx.compose.ui.unit.dp
 // One global set for the whole app. Canvas stays for route geometry,
 // the live dot and charts only.
 
-/** The 42 approved icons: 28 UI, 14 weather. */
+/** The v5 approved icon set: Lucide, 24x24, 2 stroke. */
 enum class RutaIconKey {{
 {names},
 }}

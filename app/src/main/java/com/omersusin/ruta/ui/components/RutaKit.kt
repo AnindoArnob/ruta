@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -59,13 +60,11 @@ import com.omersusin.ruta.ui.theme.rememberReducedMotion
 @Composable
 private fun buttonTextStyle(): TextStyle {
     val fontScale = LocalDensity.current.fontScale
-    val scale = fontScale.coerceAtMost(1.35f)
-    val size = minOf(18f * scale, 24f) / fontScale
-    return RutaType.body.copy(
-        fontWeight = FontWeight.Bold,
+    val scale = fontScale.coerceAtMost(1.3f)
+    val size = minOf(19f * scale, 24f) / fontScale
+    return RutaType.button.copy(
         fontSize = size.sp,
-        lineHeight = (size + 4f).sp,
-        letterSpacing = (-0.2).sp,
+        lineHeight = (size + 2f).sp,
     )
 }
 
@@ -132,12 +131,19 @@ fun RutaButton(
         label = "rutaButtonPress",
     )
     val labelStyle = buttonTextStyle()
-    val shape = RoundedCornerShape(RutaRadii.md)
+    val shape = RoundedCornerShape(RutaRadii.lg)
     Box(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.widthIn(min = 96.dp))
             .defaultMinSize(minHeight = 56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(
+                if (variant == RutaButtonVariant.Primary && enabled) {
+                    Modifier.shadow(4.dp, shape, clip = false)
+                } else {
+                    Modifier
+                },
+            )
             .clip(shape)
             .background(container)
             .then(

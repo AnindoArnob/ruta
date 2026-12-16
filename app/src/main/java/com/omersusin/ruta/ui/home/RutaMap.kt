@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,14 +18,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.omersusin.ruta.ui.theme.RutaInk
-import com.omersusin.ruta.ui.theme.RutaMuted
+import com.omersusin.ruta.R
+import com.omersusin.ruta.ui.components.RutaButton
+import com.omersusin.ruta.ui.components.RutaButtonVariant
+import com.omersusin.ruta.ui.components.RutaCard
+import com.omersusin.ruta.ui.theme.RutaThemeTokens
+import com.omersusin.ruta.ui.theme.RutaType
 import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,6 +63,12 @@ private const val BREAK_SOURCE = "ruta-breaks"
 private const val BREAK_LAYER = "ruta-breaks-layer"
 private const val MARKER_SOURCE = "ruta-markers"
 private const val MARKER_LAYER = "ruta-markers-layer"
+
+// Map palette from design/tokens.json (light map style; the route is coral).
+private const val MAP_ROUTE = "#D9482A"
+private const val MAP_ROUTE_UNDER = "#F1EEE4"
+private const val MAP_AMBER = "#915D12"
+private const val MAP_MARKER = "#7C3AED"
 
 // Fallback camera until the first GPS fix (roughly Türkiye center, zoomed out).
 private val FALLBACK_CENTER = LatLng(39.0, 35.0)
@@ -162,15 +169,15 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(NOW_HALO_LAYER, NOW_SOURCE).withProperties(
                         PropertyFactory.circleRadius(14f),
-                        PropertyFactory.circleColor("#D9482A"),
+                        PropertyFactory.circleColor(MAP_ROUTE),
                         PropertyFactory.circleOpacity(0.20f),
                     ),
                 )
                 style.addLayer(
                     CircleLayer(NOW_LAYER, NOW_SOURCE).withProperties(
                         PropertyFactory.circleRadius(7f),
-                        PropertyFactory.circleColor("#D9482A"),
-                        PropertyFactory.circleStrokeColor("#F1EEE4"),
+                        PropertyFactory.circleColor(MAP_ROUTE),
+                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
                         PropertyFactory.circleStrokeWidth(3f),
                     ),
                 )
@@ -182,7 +189,7 @@ fun RutaMap(
                 routeSource = route
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor("#F1EEE4"),
+                        PropertyFactory.lineColor(MAP_ROUTE_UNDER),
                         PropertyFactory.lineWidth(10f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -190,7 +197,7 @@ fun RutaMap(
                 )
                 style.addLayer(
                     LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor("#D9482A"),
+                        PropertyFactory.lineColor(MAP_ROUTE),
                         PropertyFactory.lineWidth(4f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -205,8 +212,8 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(BREAK_LAYER, BREAK_SOURCE).withProperties(
                         PropertyFactory.circleRadius(9f),
-                        PropertyFactory.circleColor("#E9A13B"),
-                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleColor(MAP_AMBER),
+                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
                         PropertyFactory.circleStrokeWidth(2.5f),
                     ),
                 )
@@ -219,8 +226,8 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(MARKER_LAYER, MARKER_SOURCE).withProperties(
                         PropertyFactory.circleRadius(9f),
-                        PropertyFactory.circleColor("#7C3AED"),
-                        PropertyFactory.circleStrokeColor("#FFFFFF"),
+                        PropertyFactory.circleColor(MAP_MARKER),
+                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
                         PropertyFactory.circleStrokeWidth(2.5f),
                     ),
                 )
@@ -335,34 +342,36 @@ fun RutaMap(
     )
 
         if (showLoadError && !styleLoaded) {
-            Surface(
+            val tokens = RutaThemeTokens.extended
+            RutaCard(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 32.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                color = Color.White,
-                shadowElevation = 4.dp,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Harita yüklenemedi",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = RutaInk,
+                        text = stringResource(R.string.map_load_error_title),
+                        style = RutaType.heading,
+                        color = tokens.ink,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Bağlantını kontrol edip tekrar dene.",
-                        fontSize = 12.sp,
-                        color = RutaMuted,
+                        text = stringResource(R.string.map_load_error_body),
+                        style = RutaType.small,
+                        color = tokens.muted,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = { retryKey++ }) {
-                        Text(text = "Tekrar dene")
-                    }
+                    RutaButton(
+                        text = stringResource(R.string.map_retry),
+                        onClick = { retryKey++ },
+                        variant = RutaButtonVariant.Ink,
+                        fillWidth = false,
+                    )
                 }
             }
         }

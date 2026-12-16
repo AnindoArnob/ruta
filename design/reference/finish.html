@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=393, initial-scale=1">
+<title>Ruta · Bitiş</title>
+<script>(function(q){var d=document.documentElement;if(q.indexOf("dark")>=0)d.dataset.theme="dark";if(q.indexOf("fs=2")>=0)d.dataset.fs="2";if(q.indexOf("full")>=0)d.dataset.full="1";})(location.search);</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .finmap { height: 330px; flex: 0 0 330px; }
+  .close { position: absolute; right: 16px; top: 32px; }
+  .fsheet { flex: 1; min-height: 0; }
+  .fsheet .inner { padding: 18px 24px 0; }
+  .fbody { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  .fbody::-webkit-scrollbar { width: 0; }
+  html[data-fs="2"] .finmap { height: 250px; flex: 0 0 250px; }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="screen">
+    <div class="map finmap" data-map="finish">
+      <div class="scrim-top"></div>
+      <div class="status onmap"><span>14:50</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"><i></i></span></span></div>
+      <div class="iconbtn close" data-icon="x" data-size="19" role="button" aria-label="Kapat"></div>
+      <div class="stamp"><span data-icon="check" data-size="14"></span>KAYDEDİLDİ 14:50</div>
+      <div class="map-scale"><span>100 m</span><span class="bar" style="width:38px"></span></div>
+      <div class="map-attr">© OpenStreetMap</div>
+    </div>
+
+    <div class="sheet fsheet">
+      <div class="inner">
+        <div class="fbody">
+          <div class="row finmeta" style="justify-content:space-between">
+            <span class="t-label muted">15 Aralık Salı</span>
+            <span class="t-label">Moda · Kadıköy</span>
+          </div>
+          <div class="row" style="align-items:center; gap:2px; margin-top: 2px;">
+            <div class="t-title">Sahil turu</div>
+            <div class="titlebtn" data-icon="pencil" data-size="18" role="button" aria-label="Yürüyüş adını düzenle"></div>
+          </div>
+          <div class="t-small muted" style="margin-top: -6px;">14:02 – 14:50</div>
+
+          <div class="t-hero" style="margin-top: 12px;">4,2<span class="t-suffix">km</span></div>
+
+          <div class="trio" style="margin-top: 14px;">
+            <div><div class="k t-label"><span data-icon="footsteps" data-size="13"></span>Adım</div><div class="v t-data">5.680</div></div>
+            <div><div class="k t-label"><span data-icon="timer" data-size="13"></span>Süre</div><div class="v t-data">48:12</div></div>
+            <div><div class="k t-label"><span data-icon="gauge" data-size="13"></span>Tempo</div><div class="v t-data">11′29″</div></div>
+          </div>
+
+          <div class="row splithead" style="justify-content:space-between; margin-top: 16px;">
+            <span class="t-label muted">Kilometre temposu</span>
+            <span class="t-label muted">Km başına</span>
+          </div>
+          <div class="srows">
+            <div class="sr best"><span class="n">1</span><span class="tr"><i style="width:100%"></i></span><span class="p">10′12″</span></div>
+            <div class="sr"><span class="n">2</span><span class="tr"><i style="width:88.7%"></i></span><span class="p">11′30″</span></div>
+            <div class="sr"><span class="n">3</span><span class="tr"><i style="width:85.4%"></i></span><span class="p">11′57″</span></div>
+            <div class="sr"><span class="n">4</span><span class="tr"><i style="width:83.3%"></i></span><span class="p">12′15″</span></div>
+          </div>
+          <div class="splitnote">Son 0,2 km · 2′18″</div>
+
+          <div class="notebox">
+            <span class="ph t-small">Yol notu ekle</span>
+            <span class="ic"><span class="nbtn" data-icon="camera" data-size="19" role="button" aria-label="Fotoğraf ekle"></span><span class="nbtn" data-icon="pencil" data-size="19" role="button" aria-label="Not yaz"></span></span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <div class="sq" data-icon="share" data-size="21" role="button" aria-label="Paylaş"></div>
+          <button class="btn">Bitti</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="proto.js"></script>
+</body>
+</html>

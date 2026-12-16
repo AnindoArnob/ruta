@@ -1,13 +1,8 @@
 package com.omersusin.ruta.ui.home
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,11 +20,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,21 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
@@ -62,11 +45,23 @@ import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.data.DistanceUnits
 import com.omersusin.ruta.ui.components.RutaButton
 import com.omersusin.ruta.ui.components.RutaDestination
+import com.omersusin.ruta.ui.components.RutaGlassIconButton
+import com.omersusin.ruta.ui.components.RutaGoalCaption
+import com.omersusin.ruta.ui.components.RutaGoalRuler
 import com.omersusin.ruta.ui.components.RutaHaptic
 import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
+import com.omersusin.ruta.ui.components.RutaLabel
+import com.omersusin.ruta.ui.components.RutaMapGlassPill
+import com.omersusin.ruta.ui.components.RutaModeButton
 import com.omersusin.ruta.ui.components.RutaNavBar
+import com.omersusin.ruta.ui.components.RutaSheet
+import com.omersusin.ruta.ui.components.RutaStreakPill
+import com.omersusin.ruta.ui.components.RutaTrio
+import com.omersusin.ruta.ui.components.RutaTrioItem
+import com.omersusin.ruta.ui.components.RutaWeekStrip
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.theme.InstrumentSans
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
@@ -96,10 +91,17 @@ private val ModeKeys = listOf(
     "wheelchair" to R.string.mode_wheelchair,
 )
 
+private fun modeIcon(key: String): RutaIconKey = when (key) {
+    "dog" -> RutaIconKey.Dog
+    "indoor" -> RutaIconKey.House
+    "wheelchair" -> RutaIconKey.Heartpulse
+    else -> RutaIconKey.Footsteps
+}
+
 /**
- * Home, the ledger. Map on top, one square panel below, three destinations
- * in the nav. One coral job: the start button, plus today in the week strip
- * and the route on the map, which the rules allow as a pair.
+ * Home, the ledger (v5 pattern A): map on top, rounded sheet overlapping it
+ * by 28dp, one hero step number, the 51 tick goal ruler, trio card, week
+ * strip and the start action with the mode selector. Nav stays in the sheet.
  */
 @Composable
 fun HomeContent(
@@ -127,7 +129,6 @@ fun HomeContent(
     useKm: Boolean,
     strideMeters: Float,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
     val locale = remember { Locale.getDefault() }
@@ -142,23 +143,25 @@ fun HomeContent(
     val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMMM EEEE", locale) }
 
     val fontScale = LocalDensity.current.fontScale
-    // Data type grows to 1.35x like the approved font scale 2 sheet, then
-    // stops. Labels stop at 14. Body text keeps scaling with the system.
     val dataScale = fontScale.coerceAtMost(1.35f)
     val metricsScale = min(11f * fontScale, 14f) / fontScale
-
-    fun dataSize(base: Float): TextUnit = (base * dataScale / fontScale).sp
+    val heroScale = min(fontScale, 1.25f)
+    val heroStyle = RutaType.hero.copy(
+        fontSize = (64f * heroScale / fontScale).sp,
+        lineHeight = (58f * heroScale / fontScale).sp,
+        letterSpacing = (-2.6 * heroScale / fontScale).sp,
+    )
+    val suffixStyle = RutaType.suffix.copy(
+        fontSize = (17f * dataScale / fontScale).sp,
+        lineHeight = (20f * dataScale / fontScale).sp,
+    )
+    val dataStyle = RutaType.data.copy(
+        fontSize = (18f * dataScale / fontScale).sp,
+        lineHeight = (21f * dataScale / fontScale).sp,
+    )
     val labelStyle = RutaType.label.copy(
         fontSize = metricsScale.sp,
         lineHeight = (metricsScale + 3f).sp,
-    )
-    val dataStyle = RutaType.data.copy(
-        fontSize = dataSize(18f),
-        lineHeight = dataSize(21f),
-    )
-    val heroStyle = RutaType.hero.copy(
-        fontSize = dataSize(56f),
-        lineHeight = dataSize(52f),
     )
 
     val distanceMeters = DistanceUnits.estimatedMeters(stepsToday, strideMeters)
@@ -177,7 +180,7 @@ fun HomeContent(
     val paceText = if (paceSeconds > 0) {
         "${paceSeconds / 60}′${(paceSeconds % 60).toString().padStart(2, '0')}″"
     } else {
-        "—"
+        "-"
     }
     val fraction = if (goalSteps > 0) {
         (stepsToday.toFloat() / goalSteps).coerceIn(0f, 1f)
@@ -201,6 +204,11 @@ fun HomeContent(
     }
 
     var modeDialogOpen by remember { mutableStateOf(false) }
+    val modeLabel = stringResource(
+        ModeKeys.firstOrNull { it.first == selectedWalkMode }?.second ?: R.string.mode_walk,
+    )
+    val modeA11y = stringResource(R.string.home_mode_a11y, modeLabel)
+    val dateText = dateFormat.format(LocalDate.ofEpochDay(todayEpochDay))
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val panelMaxHeight = maxHeight * 0.62f
@@ -215,11 +223,9 @@ fun HomeContent(
                     modifier = Modifier.fillMaxSize(),
                 )
                 HomeMapLabels(
-                    dateText = dateFormat.format(LocalDate.ofEpochDay(todayEpochDay)),
+                    dateText = dateText,
                     weatherC = weatherC,
                     onSettingsClick = onSettingsClick,
-                    labelStyle = labelStyle,
-                    dataStyle = dataStyle,
                 )
                 AnimatedMessage(
                     visible = showActivityPermissionBanner,
@@ -256,84 +262,69 @@ fun HomeContent(
                 }
             }
 
-            Column(modifier = Modifier.fillMaxWidth().background(tokens.paper)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.ink))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = panelMaxHeight)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+            RutaSheet {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = panelMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 12.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.home_today).uppercase(locale),
-                            style = labelStyle,
-                            color = colors.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (streakDays > 0) {
-                            Text(
-                                text = stringResource(R.string.home_streak, streakDays)
-                                    .uppercase(locale),
-                                style = labelStyle,
-                                color = colors.onBackground,
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        Text(
-                            text = integerFormat.format(stepsToday),
-                            style = heroStyle,
-                            color = colors.onBackground,
-                            maxLines = 1,
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            text = stringResource(R.string.home_steps_unit),
-                            style = RutaType.body,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 9.dp),
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.padding(bottom = 5.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Text(
+                                text = stringResource(R.string.home_today).uppercase(locale),
+                                style = labelStyle,
+                                color = tokens.muted,
+                            )
+                            Spacer(Modifier.weight(1f))
                             Text(
                                 text = stringResource(R.string.home_goal).uppercase(locale),
                                 style = labelStyle,
-                                color = colors.onSurfaceVariant,
+                                color = tokens.muted,
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = integerFormat.format(goalSteps.toLong()),
-                                style = dataStyle,
-                                color = colors.onBackground,
+                                style = RutaType.data.copy(
+                                    fontSize = (14f * dataScale / fontScale).sp,
+                                    lineHeight = (17f * dataScale / fontScale).sp,
+                                ),
+                                color = tokens.ink,
+                                maxLines = 1,
                             )
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    StepRuler(
-                        fraction = fraction,
-                        track = tokens.line,
-                        ink = colors.onBackground,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (remainingSteps == 0L) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            Text(
+                                text = integerFormat.format(stepsToday),
+                                style = heroStyle,
+                                color = tokens.ink,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.home_steps_unit),
+                                style = suffixStyle,
+                                color = tokens.muted,
+                                maxLines = 1,
+                                modifier = Modifier.padding(bottom = (if (fontScale < 1.8f) 8.dp else 2.dp)),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        RutaGoalRuler(
+                            fraction = fraction,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        RutaGoalCaption(
+                            remainingText = if (remainingSteps == 0L) {
                                 stringResource(R.string.home_goal_reached)
                             } else {
                                 stringResource(
@@ -341,164 +332,107 @@ fun HomeContent(
                                     integerFormat.format(remainingSteps),
                                 )
                             },
-                            style = labelStyle.copy(letterSpacing = 0.sp),
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
+                            percentText = stringResource(R.string.home_percent, goalPercent),
                         )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = stringResource(R.string.home_percent, goalPercent),
-                            style = labelStyle.copy(letterSpacing = 0.sp),
-                            color = colors.onBackground,
-                            maxLines = 1,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .drawBehind {
-                                val stroke = 1.dp.toPx()
-                                drawLine(
-                                    color = tokens.line,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = stroke,
-                                )
-                                drawLine(
-                                    color = tokens.line,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
-                                )
-                            }
-                            .padding(vertical = 7.dp),
-                    ) {
-                        Metric(
-                            label = stringResource(R.string.home_distance),
-                            value = decimalFormat.format(distanceValue),
-                            unit = distanceUnit,
-                            labelStyle = labelStyle,
-                            dataStyle = dataStyle,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Metric(
-                            label = stringResource(R.string.home_duration),
-                            value = minutes.toString(),
-                            unit = stringResource(R.string.home_minutes_unit),
-                            labelStyle = labelStyle,
-                            dataStyle = dataStyle,
-                            modifier = Modifier.weight(1f),
-                            startPadding = 12.dp,
-                            divider = tokens.line,
-                        )
-                        Metric(
-                            label = stringResource(R.string.home_pace),
-                            value = paceText,
-                            unit = null,
-                            labelStyle = labelStyle,
-                            dataStyle = dataStyle,
-                            modifier = Modifier.weight(1f),
-                            startPadding = 12.dp,
-                            divider = tokens.line,
-                        )
-                    }
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        text = stringResource(R.string.home_last_seven_days).uppercase(locale),
-                        style = labelStyle,
-                        color = colors.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    WeekStrip(
-                        weekSteps = weekSteps,
-                        todayEpochDay = todayEpochDay,
-                        goalSteps = goalSteps,
-                        dayFormat = dayFormat,
-                        labelStyle = labelStyle.copy(
-                            fontSize = (min(10.5f * fontScale, 13f) / fontScale).sp,
-                            letterSpacing = 0.sp,
-                        ),
-                        ink = colors.onBackground,
-                        muted = colors.onSurfaceVariant,
-                        coral = tokens.coral,
-                        coralText = tokens.coralText,
-                        line = tokens.line,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.line))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button) { modeDialogOpen = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_mode).uppercase(locale),
-                            style = labelStyle,
-                            color = colors.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(
-                                ModeKeys.firstOrNull { it.first == selectedWalkMode }?.second
-                                    ?: R.string.mode_walk,
+                        Spacer(Modifier.height(12.dp))
+                        RutaTrio(
+                            items = listOf(
+                                RutaTrioItem(
+                                    icon = RutaIconKey.Route,
+                                    label = stringResource(R.string.home_distance),
+                                    value = decimalFormat.format(distanceValue),
+                                    unit = distanceUnit,
+                                ),
+                                RutaTrioItem(
+                                    icon = RutaIconKey.Timer,
+                                    label = stringResource(R.string.home_duration),
+                                    value = minutes.toString(),
+                                    unit = stringResource(R.string.home_minutes_unit),
+                                ),
+                                RutaTrioItem(
+                                    icon = RutaIconKey.Gauge,
+                                    label = stringResource(R.string.home_pace),
+                                    value = paceText,
+                                ),
                             ),
-                            style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
-                        RutaIcon(
-                            key = RutaIconKey.Next,
-                            contentDescription = null,
-                            size = 16.dp,
-                            tint = colors.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    RutaButton(
-                        text = stringResource(
-                            if (isRecording) R.string.home_recording else R.string.home_start_walk,
-                        ),
-                        onClick = {
-                            haptics(if (isRecording) RutaHaptic.Light else RutaHaptic.Double)
-                            onStartWalkClick()
-                        },
-                        leading = {
-                            RutaIcon(
-                                key = RutaIconKey.Play,
-                                contentDescription = null,
-                                size = 18.dp,
-                                tint = colors.onPrimary,
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_last_seven_days).uppercase(locale),
+                                style = labelStyle,
+                                color = tokens.muted,
                             )
+                            Spacer(Modifier.weight(1f))
+                            if (streakDays > 0) {
+                                RutaStreakPill(days = streakDays)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        RutaWeekStrip(
+                            weekSteps = weekSteps,
+                            todayEpochDay = todayEpochDay,
+                            goalSteps = goalSteps,
+                            dayFormat = dayFormat,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RutaModeButton(
+                                icon = modeIcon(selectedWalkMode),
+                                label = modeLabel,
+                                contentDescription = modeA11y,
+                                onClick = { modeDialogOpen = true },
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            RutaButton(
+                                text = stringResource(
+                                    if (isRecording) R.string.home_recording else R.string.home_start_walk,
+                                ),
+                                onClick = {
+                                    haptics(if (isRecording) RutaHaptic.Light else RutaHaptic.Double)
+                                    onStartWalkClick()
+                                },
+                                modifier = Modifier.weight(1f),
+                                leading = {
+                                    RutaIcon(
+                                        key = RutaIconKey.Play,
+                                        contentDescription = null,
+                                        size = 18.dp,
+                                        tint = tokens.paper,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    RutaNavBar(
+                        selected = RutaDestination.Home,
+                        onSelect = { destination ->
+                            when (destination) {
+                                RutaDestination.Home -> Unit
+                                RutaDestination.History -> onOpenHistory()
+                                RutaDestination.Stats -> onOpenStats()
+                            }
                         },
                     )
                 }
             }
-
-            RutaNavBar(
-                selected = RutaDestination.Home,
-                onSelect = { destination ->
-                    when (destination) {
-                        RutaDestination.Home -> Unit
-                        RutaDestination.History -> onOpenHistory()
-                        RutaDestination.Stats -> onOpenStats()
-                    }
-                },
-            )
         }
     }
 
     if (modeDialogOpen) {
         AlertDialog(
             onDismissRequest = { modeDialogOpen = false },
-            shape = RoundedCornerShape(RutaRadii.dialog),
-            containerColor = tokens.paper,
-            titleContentColor = colors.onBackground,
-            textContentColor = colors.onBackground,
+            shape = RoundedCornerShape(RutaRadii.xl),
+            containerColor = tokens.surface,
+            titleContentColor = tokens.ink,
+            textContentColor = tokens.ink,
             title = {
                 Text(
                     text = stringResource(R.string.home_mode_title),
@@ -528,7 +462,7 @@ fun HomeContent(
                             Text(
                                 text = stringResource(labelRes),
                                 style = RutaType.body,
-                                color = colors.onBackground,
+                                color = tokens.ink,
                                 modifier = Modifier.weight(1f),
                             )
                             if (selected) {
@@ -536,7 +470,7 @@ fun HomeContent(
                                     key = RutaIconKey.Check,
                                     contentDescription = stringResource(R.string.home_mode_selected),
                                     size = 20.dp,
-                                    tint = colors.onBackground,
+                                    tint = tokens.ink,
                                 )
                             }
                         }
@@ -547,8 +481,8 @@ fun HomeContent(
                 TextButton(onClick = { modeDialogOpen = false }) {
                     Text(
                         text = stringResource(R.string.common_close),
-                        color = colors.onBackground,
-                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.ink,
+                        style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
                     )
                 }
             },
@@ -561,12 +495,10 @@ private fun HomeMapLabels(
     dateText: String,
     weatherC: Int?,
     onSettingsClick: () -> Unit,
-    labelStyle: androidx.compose.ui.text.TextStyle,
-    dataStyle: androidx.compose.ui.text.TextStyle,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val locale = LocalConfiguration.current.locales[0]
+    val settings = stringResource(R.string.home_settings_description)
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -575,39 +507,22 @@ private fun HomeMapLabels(
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            Row(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(RutaRadii.sm))
-                    .background(tokens.paper)
-                    .drawBehind {
-                        val stroke = 1.dp.toPx()
-                        drawRect(
-                            color = tokens.ink,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                            size = androidx.compose.ui.geometry.Size(
-                                size.width - stroke,
-                                size.height - stroke,
-                            ),
-                            topLeft = Offset(stroke / 2f, stroke / 2f),
-                        )
-                    }
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            RutaMapGlassPill {
                 Text(
                     text = dateText.uppercase(locale),
-                    style = labelStyle,
+                    style = RutaType.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
                     color = tokens.ink,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(112.dp),
                 )
                 if (weatherC != null) {
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier
                             .width(1.dp)
-                            .height(12.dp)
-                            .background(tokens.line),
+                            .height(14.dp)
+                            .background(tokens.lineStrong),
                     )
                     Spacer(Modifier.width(8.dp))
                     RutaIcon(
@@ -619,210 +534,32 @@ private fun HomeMapLabels(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "$weatherC°",
-                        style = dataStyle,
+                        fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        lineHeight = 17.sp,
                         color = tokens.ink,
                         maxLines = 1,
                     )
                 }
             }
             Spacer(Modifier.weight(1f))
-            val settings = stringResource(R.string.home_settings_description)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(RutaRadii.sm))
-                    .background(tokens.paper)
-                    .drawBehind {
-                        val stroke = 1.dp.toPx()
-                        drawRect(
-                            color = tokens.ink,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                            size = androidx.compose.ui.geometry.Size(
-                                size.width - stroke,
-                                size.height - stroke,
-                            ),
-                            topLeft = Offset(stroke / 2f, stroke / 2f),
-                        )
-                    }
-                    .semantics { contentDescription = settings }
-                    .clickable(role = Role.Button, onClick = onSettingsClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                RutaIcon(
-                    key = RutaIconKey.Sliders,
-                    contentDescription = null,
-                    size = 20.dp,
-                    tint = tokens.ink,
-                )
-            }
+            RutaGlassIconButton(
+                icon = RutaIconKey.Sliders,
+                contentDescription = settings,
+                onClick = onSettingsClick,
+            )
         }
-
         MapScaleChip(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 10.dp),
+                .padding(start = 16.dp, bottom = 38.dp),
         )
         MapAttributionChip(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 10.dp),
+                .padding(end = 12.dp, bottom = 38.dp),
         )
-    }
-}
-
-/**
- * Goal progress as a 60 tick ruler. Ticks fill from left to right, major
- * marks every five ticks read as a measuring scale, and the goal tick is
- * full height. The fill animates so a step landing feels like the needle
- * moving, not a bar jumping.
- */
-@Composable
-private fun StepRuler(fraction: Float, track: Color, ink: Color) {
-    val animated by animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-        label = "stepRulerFill",
-    )
-    Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
-        val tickCount = 60
-        val barWidth = 1.5.dp.toPx()
-        val step = (size.width - barWidth) / (tickCount - 1)
-        val fillTick = animated * (tickCount - 1)
-        for (index in 0 until tickCount) {
-            val x = index * step + barWidth / 2f
-            val heightFraction = when {
-                index == tickCount - 1 -> 1f
-                index % 5 == 0 -> 0.62f
-                else -> 0.38f
-            }
-            val barHeight = size.height * heightFraction
-            val filled = index <= fillTick + 0.001f
-            drawLine(
-                color = if (filled) ink else track,
-                start = Offset(x, size.height),
-                end = Offset(x, size.height - barHeight),
-                strokeWidth = barWidth,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Metric(
-    label: String,
-    value: String,
-    unit: String?,
-    labelStyle: androidx.compose.ui.text.TextStyle,
-    dataStyle: androidx.compose.ui.text.TextStyle,
-    modifier: Modifier = Modifier,
-    startPadding: Dp = 0.dp,
-    divider: Color = Color.Transparent,
-) {
-    val colors = MaterialTheme.colorScheme
-    val locale = LocalConfiguration.current.locales[0]
-    Column(
-        modifier = modifier
-            .drawBehind {
-                if (divider != Color.Transparent) {
-                    drawLine(
-                        color = divider,
-                        start = Offset(0f, 0f),
-                        end = Offset(0f, size.height),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            }
-            .padding(start = startPadding, end = 8.dp),
-    ) {
-        Text(
-            text = label.uppercase(locale),
-            style = labelStyle,
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = value,
-                style = dataStyle,
-                color = colors.onBackground,
-                maxLines = 1,
-            )
-            if (unit != null) {
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = unit,
-                    fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
-                    fontSize = dataStyle.fontSize * 0.62f,
-                    lineHeight = dataStyle.lineHeight,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeekStrip(
-    weekSteps: Map<Long, Long>,
-    todayEpochDay: Long,
-    goalSteps: Int,
-    dayFormat: DateTimeFormatter,
-    labelStyle: androidx.compose.ui.text.TextStyle,
-    ink: Color,
-    muted: Color,
-    coral: Color,
-    coralText: Color,
-    line: Color,
-) {
-    val goal = goalSteps.coerceAtLeast(1)
-    val days = remember(todayEpochDay) { (0 until 7).map { todayEpochDay - 6 + it } }
-    val maxBar = 28.dp
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            days.forEach { epochDay ->
-                val steps = weekSteps[epochDay] ?: 0L
-                val proportional = maxBar * (steps.toFloat() / goal).coerceIn(0f, 1f)
-                // A day with real steps always shows at least 3dp; without
-                // the floor a quiet week reads as an empty strip.
-                val barHeight = if (steps > 0) maxOf(proportional, 3.dp) else 0.dp
-                Box(
-                    modifier = Modifier.weight(1f).height(maxBar),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    if (barHeight > 0.dp) {
-                        Box(
-                            modifier = Modifier
-                                .width(12.dp)
-                                .height(barHeight)
-                                .background(
-                                    if (epochDay == todayEpochDay) coral else ink.copy(alpha = 0.28f),
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(line))
-        Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            days.forEach { epochDay ->
-                val today = epochDay == todayEpochDay
-                Text(
-                    text = LocalDate.ofEpochDay(epochDay).format(dayFormat),
-                    style = labelStyle,
-                    color = if (today) coralText else muted,
-                    fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
     }
 }
 
@@ -835,30 +572,29 @@ private fun MessageCard(
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(RutaRadii.sm),
-        color = tokens.paper,
-        border = BorderStroke(1.dp, tokens.ink),
-        shadowElevation = 1.dp,
+        shape = RoundedCornerShape(RutaRadii.lg),
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.lineStrong),
+        shadowElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.onBackground,
+                    color = tokens.ink,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = body,
                     style = RutaType.small,
-                    color = colors.onSurfaceVariant,
+                    color = tokens.muted,
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -866,20 +602,21 @@ private fun MessageCard(
                 Text(
                     text = actionLabel,
                     style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.onBackground,
+                    color = tokens.ink,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(RutaRadii.xs))
+                        .clip(RoundedCornerShape(RutaRadii.sm))
                         .clickable(role = Role.Button, onClick = onAction)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 11.dp),
                 )
                 if (secondaryLabel != null && onSecondary != null) {
                     Text(
                         text = secondaryLabel,
                         style = RutaType.small,
-                        color = colors.onSurfaceVariant,
+                        color = tokens.muted,
                         modifier = Modifier
+                            .clip(RoundedCornerShape(RutaRadii.sm))
                             .clickable(role = Role.Button, onClick = onSecondary)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }

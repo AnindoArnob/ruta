@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -82,6 +84,7 @@ import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.data.db.WorkoutEntity
 import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.components.RutaButton
+import com.omersusin.ruta.ui.components.RutaCard
 import com.omersusin.ruta.ui.components.RutaButtonVariant
 import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.components.RutaHaptic
@@ -89,13 +92,7 @@ import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.theme.JetBrainsMono
-import com.omersusin.ruta.ui.theme.RutaCoral
-import com.omersusin.ruta.ui.theme.RutaHairline
-import com.omersusin.ruta.ui.theme.RutaInk
-import com.omersusin.ruta.ui.theme.RutaMuted
-import com.omersusin.ruta.ui.theme.RutaPaper
 import com.omersusin.ruta.ui.theme.RutaRadii
-import com.omersusin.ruta.ui.theme.RutaSheet
 import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
@@ -119,13 +116,13 @@ import org.maplibre.android.geometry.LatLng
  */
 private const val MIN_ARCHIVE_METERS = 100.0
 
-private fun fmtDateTime(millis: Long): String =
-    DateTimeFormatter.ofPattern("d MMMM EEEE · HH:mm", Locale.forLanguageTag("tr-TR"))
+private fun fmtDateTime(millis: Long, locale: Locale = Locale.getDefault()): String =
+    DateTimeFormatter.ofPattern("d MMMM EEEE · HH:mm", locale)
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
-        .replaceFirstChar { it.uppercase() }
+        .replaceFirstChar { it.uppercase(locale) }
 
-private fun fmtTime(millis: Long): String =
-    DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("tr-TR"))
+private fun fmtTime(millis: Long, locale: Locale = Locale.getDefault()): String =
+    DateTimeFormatter.ofPattern("HH:mm", locale)
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 private fun fmtDistance(
@@ -191,10 +188,10 @@ private fun rememberHistoryStyles(): HistoryStyles {
                 fontSize = capped(13f, 17f),
                 lineHeight = capped(16f, 21f),
             ),
-            total = RutaType.data.copy(
-                fontSize = capped(26f, 34f),
-                lineHeight = capped(28f, 36f),
-                letterSpacing = (-1).sp,
+            total = RutaType.heroSm.copy(
+                fontSize = capped(40f, 54f),
+                lineHeight = capped(40f, 54f),
+                letterSpacing = capped(-1.6f, -2f),
             ),
             cell = RutaType.label.copy(
                 fontSize = capped(10f, 13f),
@@ -291,7 +288,7 @@ fun HistoryContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background),
+            .background(tokens.paper),
     ) {
         Column(
             modifier = Modifier
@@ -301,18 +298,39 @@ fun HistoryContent(
                 .statusBarsPadding()
                 .padding(bottom = 24.dp),
         ) {
-        if (stacked) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.nav_history),
-                    style = RutaType.title,
-                    color = colors.onBackground,
-                )
-                Spacer(Modifier.height(4.dp))
+            if (stacked) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)) {
+                    Text(
+                        text = stringResource(R.string.nav_history),
+                        style = RutaType.title,
+                        color = tokens.ink,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        MonthNav(
+                            monthLabel = monthLabel,
+                            canGoNext = month < currentMonth,
+                            onPrevClick = onPrevMonthClick,
+                            onNextClick = onNextMonthClick,
+                            styles = styles,
+                        )
+                    }
+                }
+            } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        text = stringResource(R.string.nav_history),
+                        style = RutaType.title,
+                        color = tokens.ink,
+                        modifier = Modifier.weight(1f),
+                    )
                     MonthNav(
                         monthLabel = monthLabel,
                         canGoNext = month < currentMonth,
@@ -322,66 +340,46 @@ fun HistoryContent(
                     )
                 }
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.nav_history),
-                    style = RutaType.title,
-                    color = colors.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
-                MonthNav(
-                    monthLabel = monthLabel,
-                    canGoNext = month < currentMonth,
-                    onPrevClick = onPrevMonthClick,
-                    onNextClick = onNextMonthClick,
-                    styles = styles,
-                )
+
+            MonthSummaryRow(
+                summary = summary,
+                totalText = totalText,
+                unit = unit,
+                numberFormat = numberFormat,
+                onOpenMapClick = onOpenMapClick,
+                styles = styles,
+            )
+
+            DensityCalendar(
+                month = month,
+                stepsByDay = stepsByDay,
+                goalSteps = goalSteps,
+                todayEpochDay = todayEpochDay,
+                numberFormat = numberFormat,
+                locale = locale,
+                styles = styles,
+            )
+
+            if (groups.isEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                EmptyMonth(onStartWalkClick = onStartWalkClick, styles = styles)
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    groups.forEach { (date, dayWorkouts) ->
+                        DayGroup(
+                            date = date,
+                            workouts = dayWorkouts,
+                            routePointsByWorkout = routePointsByWorkout,
+                            today = today,
+                            useKm = useKm,
+                            locale = locale,
+                            numberFormat = numberFormat,
+                            onWorkoutClick = onWorkoutClick,
+                            styles = styles,
+                        )
+                    }
+                }
             }
-        }
-
-        MonthSummaryRow(
-            summary = summary,
-            totalText = totalText,
-            unit = unit,
-            numberFormat = numberFormat,
-            onOpenMapClick = onOpenMapClick,
-            styles = styles,
-        )
-
-        DensityCalendar(
-            month = month,
-            stepsByDay = stepsByDay,
-            goalSteps = goalSteps,
-            todayEpochDay = todayEpochDay,
-            numberFormat = numberFormat,
-            locale = locale,
-            styles = styles,
-        )
-
-        Spacer(Modifier.height(20.dp))
-        if (groups.isEmpty()) {
-            EmptyMonth(onStartWalkClick = onStartWalkClick, styles = styles)
-        } else {
-            groups.forEach { (date, dayWorkouts) ->
-                DayGroup(
-                    date = date,
-                    workouts = dayWorkouts,
-                    routePointsByWorkout = routePointsByWorkout,
-                    today = today,
-                    useKm = useKm,
-                    locale = locale,
-                    numberFormat = numberFormat,
-                    onWorkoutClick = onWorkoutClick,
-                    styles = styles,
-                )
-            }
-        }
         }
         navBar?.invoke()
     }
@@ -395,7 +393,7 @@ private fun MonthNav(
     onNextClick: () -> Unit,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     Row(verticalAlignment = Alignment.CenterVertically) {
         MonthChevron(
             key = RutaIconKey.Back,
@@ -405,8 +403,8 @@ private fun MonthNav(
         )
         Text(
             text = monthLabel,
-            style = styles.label,
-            color = colors.onBackground,
+            style = styles.label.copy(letterSpacing = 0.7.sp),
+            color = tokens.ink,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
@@ -426,12 +424,12 @@ private fun MonthChevron(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
+            .size(44.dp)
+            .clip(RoundedCornerShape(RutaRadii.md))
             .clickable(enabled = enabled, role = Role.Button) {
                 haptics(RutaHaptic.Light)
                 onClick()
@@ -442,12 +440,8 @@ private fun MonthChevron(
         RutaIcon(
             key = key,
             contentDescription = null,
-            size = 18.dp,
-            tint = if (enabled) {
-                colors.onBackground
-            } else {
-                colors.onSurfaceVariant.copy(alpha = 0.35f)
-            },
+            size = 16.dp,
+            tint = if (enabled) tokens.ink else tokens.muted.copy(alpha = 0.4f),
         )
     }
 }
@@ -461,7 +455,6 @@ private fun MonthSummaryRow(
     onOpenMapClick: () -> Unit,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val locale = LocalConfiguration.current.locales[0]
     val walksLabel = stringResource(R.string.history_summary_walks).uppercase(locale)
@@ -473,21 +466,24 @@ private fun MonthSummaryRow(
     )
     val stacked = LocalDensity.current.fontScale >= 1.7f
 
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.onBackground))
+    com.omersusin.ruta.ui.components.RutaCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 4.dp),
+    ) {
         if (stacked) {
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DistanceTotal(totalText = totalText, unit = unit, styles = styles)
                     Spacer(Modifier.weight(1f))
                     MapButton(onClick = onOpenMapClick)
                 }
                 Spacer(Modifier.height(10.dp))
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     SummaryStat(
                         label = walksLabel,
                         value = numberFormat.format(summary.walkCount.toLong()),
-                        startRule = true,
+                        startRule = false,
                         styles = styles,
                     )
                     SummaryStat(
@@ -502,11 +498,11 @@ private fun MonthSummaryRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DistanceTotal(totalText = totalText, unit = unit, styles = styles)
-                Spacer(Modifier.width(18.dp))
+                Spacer(Modifier.width(16.dp))
                 SummaryStat(
                     label = walksLabel,
                     value = numberFormat.format(summary.walkCount.toLong()),
@@ -524,21 +520,20 @@ private fun MonthSummaryRow(
                 MapButton(onClick = onOpenMapClick)
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.line))
     }
 }
 
 @Composable
 private fun DistanceTotal(totalText: String, unit: String, styles: HistoryStyles) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(text = totalText, style = styles.total, color = colors.onBackground)
-        Spacer(Modifier.width(3.dp))
+        Text(text = totalText, style = styles.total, color = tokens.ink, maxLines = 1)
+        Spacer(Modifier.width(4.dp))
         Text(
             text = unit,
             style = styles.small,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 3.dp),
+            color = tokens.muted,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
     }
 }
@@ -550,35 +545,35 @@ private fun SummaryStat(
     startRule: Boolean,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     Row {
         if (startRule) {
             Box(
                 Modifier
                     .width(1.dp)
-                    .height(30.dp)
-                    .background(colors.outline),
+                    .height(32.dp)
+                    .background(tokens.line),
             )
             Spacer(Modifier.width(14.dp))
         }
         Column {
-            Text(text = label, style = styles.label, color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(2.dp))
-            Text(text = value, style = styles.steps, color = colors.onBackground)
+            Text(text = label, style = styles.label, color = tokens.muted, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            Text(text = value, style = styles.steps, color = tokens.ink, maxLines = 1)
         }
     }
 }
 
 @Composable
 private fun MapButton(onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(RutaRadii.sm)
+    val tokens = RutaThemeTokens.extended
+    val shape = RoundedCornerShape(RutaRadii.md)
     val description = stringResource(R.string.history_open_map)
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(44.dp)
             .clip(shape)
-            .border(1.dp, colors.onBackground, shape)
+            .background(tokens.ink)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -587,7 +582,7 @@ private fun MapButton(onClick: () -> Unit) {
             key = RutaIconKey.Map,
             contentDescription = null,
             size = 20.dp,
-            tint = colors.onBackground,
+            tint = tokens.paper,
         )
     }
 }
@@ -602,7 +597,6 @@ private fun DensityCalendar(
     locale: Locale,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val first = month.atDay(1)
     val leading = first.dayOfWeek.value - 1
@@ -615,13 +609,13 @@ private fun DensityCalendar(
     val densityLabel = stringResource(R.string.history_density).uppercase(locale)
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().padding(bottom = 5.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             weekdays.forEach { day ->
                 Text(
                     text = day.uppercase(locale),
-                    style = styles.cell,
-                    color = colors.onSurfaceVariant,
+                    style = styles.cell.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.4.sp),
+                    color = tokens.muted,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
@@ -630,8 +624,8 @@ private fun DensityCalendar(
         }
         repeat(weeks) { week ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 repeat(7) { slot ->
                     val day = week * 7 + slot - leading + 1
@@ -656,14 +650,13 @@ private fun DensityCalendar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 10.dp),
+                .padding(top = 6.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = densityLabel, style = styles.label, color = colors.onSurfaceVariant)
+            Text(text = densityLabel, style = styles.label, color = tokens.muted)
             Spacer(Modifier.weight(1f))
             LegendSwatches(styles = styles)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.line))
     }
 }
 
@@ -678,24 +671,24 @@ private fun CalendarCell(
     styles: HistoryStyles,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val epochDay = date.toEpochDay()
     val level = stepHeat(steps, goalSteps)
     val future = epochDay > todayEpochDay
     val isToday = epochDay == todayEpochDay
-    val fill = when (level) {
-        StepHeat.Goal -> colors.onBackground
-        StepHeat.Mid -> colors.onBackground.copy(alpha = 0.24f)
-        StepHeat.Low -> colors.onBackground.copy(alpha = 0.10f)
-        StepHeat.None -> Color.Transparent
+    val fill = when {
+        future -> Color.Transparent
+        level == StepHeat.Goal -> tokens.ink
+        level == StepHeat.Mid -> tokens.heat2
+        level == StepHeat.Low -> tokens.heat1
+        else -> tokens.surface
     }
     val textColor = when {
-        level == StepHeat.Goal -> colors.background
-        future -> colors.onSurfaceVariant.copy(alpha = 0.45f)
-        else -> colors.onBackground
+        future -> tokens.muted.copy(alpha = 0.42f)
+        level == StepHeat.Goal -> tokens.paper
+        else -> tokens.ink
     }
-    val shape = RoundedCornerShape(RutaRadii.xs)
+    val shape = RoundedCornerShape(RutaRadii.sm)
     val description = stringResource(
         R.string.history_calendar_day,
         dayFormat.format(date),
@@ -708,21 +701,8 @@ private fun CalendarCell(
             .background(fill)
             .drawBehind {
                 val hairline = 1.dp.toPx()
-                val radius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                if (future) {
-                    drawRoundRect(
-                        color = tokens.line.copy(alpha = 0.55f),
-                        topLeft = Offset(hairline / 2f, hairline / 2f),
-                        size = Size(size.width - hairline, size.height - hairline),
-                        cornerRadius = radius,
-                        style = Stroke(
-                            width = hairline,
-                            pathEffect = PathEffect.dashPathEffect(
-                                floatArrayOf(3.dp.toPx(), 2.dp.toPx()),
-                            ),
-                        ),
-                    )
-                } else if (level != StepHeat.Goal) {
+                val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                if (!future && level == StepHeat.None && !isToday) {
                     drawRoundRect(
                         color = tokens.line,
                         topLeft = Offset(hairline / 2f, hairline / 2f),
@@ -743,7 +723,7 @@ private fun CalendarCell(
                 }
             }
             .semantics { contentDescription = description }
-            .padding(start = 5.dp, top = 4.dp),
+            .padding(start = 7.dp, top = 6.dp),
     ) {
         Text(
             text = date.dayOfMonth.toString(),
@@ -756,24 +736,18 @@ private fun CalendarCell(
 
 @Composable
 private fun LegendSwatches(styles: HistoryStyles) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
-    val fills = listOf(
-        Color.Transparent,
-        colors.onBackground.copy(alpha = 0.10f),
-        colors.onBackground.copy(alpha = 0.24f),
-        colors.onBackground,
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        fills.forEach { fill ->
-            Box(
-                Modifier
-                    .size(9.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(fill)
-                    .border(1.dp, tokens.line, RoundedCornerShape(2.dp)),
-            )
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier
+                .size(11.dp)
+                .clip(RoundedCornerShape(RutaRadii.xs))
+                .background(tokens.surface)
+                .border(1.dp, tokens.line, RoundedCornerShape(RutaRadii.xs)),
+        )
+        Box(Modifier.size(11.dp).clip(RoundedCornerShape(RutaRadii.xs)).background(tokens.heat1))
+        Box(Modifier.size(11.dp).clip(RoundedCornerShape(RutaRadii.xs)).background(tokens.heat2))
+        Box(Modifier.size(11.dp).clip(RoundedCornerShape(RutaRadii.xs)).background(tokens.ink))
     }
 }
 
@@ -789,7 +763,6 @@ private fun DayGroup(
     onWorkoutClick: (Long) -> Unit,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val isToday = date == today
     val label = when {
@@ -801,42 +774,28 @@ private fun DayGroup(
         date.format(DateTimeFormatter.ofPattern("d MMMM", locale)).uppercase(locale)
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .padding(horizontal = 24.dp),
-    ) {
-        Box(
-            Modifier
-                .width(2.dp)
-                .fillMaxHeight()
-                .background(if (isToday) tokens.coral else Color.Transparent),
-        )
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 36.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = label, style = styles.label, color = colors.onBackground)
-                Spacer(Modifier.weight(1f))
-                Text(text = dateText, style = styles.label, color = colors.onSurfaceVariant)
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.line))
-            workouts.forEach { workout ->
-                WalkRow(
-                    workout = workout,
-                    routePoints = routePointsByWorkout[workout.id].orEmpty(),
-                    useKm = useKm,
-                    locale = locale,
-                    numberFormat = numberFormat,
-                    onClick = { onWorkoutClick(workout.id) },
-                    styles = styles,
-                )
-                Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.line))
-            }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 18.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(text = label, style = styles.label, color = tokens.ink)
+            Spacer(Modifier.weight(1f))
+            Text(text = dateText, style = styles.label, color = tokens.muted)
+        }
+        workouts.forEachIndexed { index, workout ->
+            WalkRow(
+                workout = workout,
+                routePoints = routePointsByWorkout[workout.id].orEmpty(),
+                useKm = useKm,
+                locale = locale,
+                numberFormat = numberFormat,
+                onClick = { onWorkoutClick(workout.id) },
+                styles = styles,
+                dividerAbove = index > 0,
+            )
         }
     }
 }
@@ -850,8 +809,9 @@ private fun WalkRow(
     numberFormat: NumberFormat,
     onClick: () -> Unit,
     styles: HistoryStyles,
+    dividerAbove: Boolean,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
     val fontScale = LocalDensity.current.fontScale
     val timeText = remember(workout.startedAtMillis, locale) {
@@ -864,59 +824,76 @@ private fun WalkRow(
     val title = workout.title?.takeIf { it.isNotBlank() }
         ?: stringResource(autoTitleRes(workout))
     val stepLabel = stringResource(R.string.home_steps_unit).uppercase(locale)
-    val thumbSize = if (fontScale >= 1.6f) 40.dp else 44.dp
     val rowMeta = "$timeText · $metaText"
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 66.dp)
-            .clickable(role = Role.Button) {
-                haptics(RutaHaptic.Light)
-                onClick()
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RouteThumbnail(points = routePoints, dimension = thumbSize)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = styles.name,
-                color = colors.onBackground,
-                maxLines = if (fontScale >= 1.6f) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = rowMeta,
-                style = styles.meta,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    Column(Modifier.fillMaxWidth()) {
+        if (dividerAbove) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 64.dp)
+                    .height(1.dp)
+                    .background(tokens.line),
             )
         }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = numberFormat.format(workout.steps),
-                style = styles.steps,
-                color = colors.onBackground,
-                maxLines = 1,
-            )
-            Text(
-                text = stepLabel,
-                style = styles.label.copy(letterSpacing = 0.sp),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .clickable(role = Role.Button) {
+                    haptics(RutaHaptic.Light)
+                    onClick()
+                }
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RouteThumbnail(points = routePoints, dimension = 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = styles.name,
+                    color = tokens.ink,
+                    maxLines = if (fontScale >= 1.6f) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = rowMeta,
+                    style = styles.meta,
+                    color = tokens.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = numberFormat.format(workout.steps),
+                    style = styles.steps,
+                    color = tokens.ink,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(3.dp))
+                if (fontScale < 1.8f) {
+                    Text(
+                        text = stepLabel,
+                        style = styles.label.copy(
+                            fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
+                            letterSpacing = 0.5.sp,
+                        ),
+                        color = tokens.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            RutaIcon(
+                key = RutaIconKey.Chev,
+                contentDescription = null,
+                size = 16.dp,
+                tint = tokens.muted,
             )
         }
-        Spacer(Modifier.width(4.dp))
-        RutaIcon(
-            key = RutaIconKey.Next,
-            contentDescription = null,
-            size = 14.dp,
-            tint = colors.onSurfaceVariant,
-        )
     }
 }
 
@@ -927,19 +904,18 @@ private fun WalkRow(
  */
 @Composable
 private fun RouteThumbnail(points: List<LatLng>, dimension: Dp) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
-    val shape = RoundedCornerShape(RutaRadii.xs)
+    val shape = RoundedCornerShape(RutaRadii.md)
     Box(
         modifier = Modifier
             .size(dimension)
             .clip(shape)
-            .background(tokens.paper)
-            .border(1.dp, tokens.line, shape),
+            .background(tokens.mapBg)
+            .border(1.dp, tokens.lineStrong, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (points.size >= 2) {
-            Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+            Canvas(Modifier.fillMaxSize().padding(6.dp)) {
                 val minLat = points.minOf { it.latitude }
                 val maxLat = points.maxOf { it.latitude }
                 val minLon = points.minOf { it.longitude }
@@ -967,19 +943,19 @@ private fun RouteThumbnail(points: List<LatLng>, dimension: Dp) {
                     path = path,
                     color = tokens.coral,
                     style = Stroke(
-                        width = 1.6.dp.toPx(),
+                        width = 1.8.dp.toPx(),
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     ),
                 )
                 drawCircle(
                     color = tokens.coral,
-                    radius = 2.2.dp.toPx(),
+                    radius = 2.4.dp.toPx(),
                     center = Offset(x(first.longitude), y(first.latitude)),
                 )
                 drawCircle(
-                    color = colors.onBackground,
-                    radius = 2.dp.toPx(),
+                    color = tokens.ink,
+                    radius = 2.2.dp.toPx(),
                     center = Offset(x(last.longitude), y(last.latitude)),
                 )
             }
@@ -988,7 +964,7 @@ private fun RouteThumbnail(points: List<LatLng>, dimension: Dp) {
                 key = RutaIconKey.Footsteps,
                 contentDescription = null,
                 size = 18.dp,
-                tint = colors.onSurfaceVariant,
+                tint = tokens.muted,
             )
         }
     }
@@ -999,33 +975,30 @@ private fun EmptyMonth(
     onStartWalkClick: () -> Unit,
     styles: HistoryStyles,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.onBackground))
-        Spacer(Modifier.height(20.dp))
         Text(
             text = stringResource(R.string.history_empty_title),
             style = RutaType.heading,
-            color = colors.onBackground,
+            color = tokens.ink,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.history_empty_body),
             style = styles.body,
-            color = colors.onSurfaceVariant,
+            color = tokens.muted,
         )
         Spacer(Modifier.height(18.dp))
         RutaButton(
             text = stringResource(R.string.home_start_walk),
             onClick = onStartWalkClick,
-            variant = RutaButtonVariant.Ink,
             fillWidth = false,
             leading = {
                 RutaIcon(
                     key = RutaIconKey.Play,
                     contentDescription = null,
                     size = 18.dp,
-                    tint = colors.background,
+                    tint = tokens.paper,
                 )
             },
         )
@@ -1052,9 +1025,8 @@ private fun autoTitleRes(workout: WorkoutEntity): Int = when (workout.mode) {
 
 
 /**
- * Full-screen cumulative map ("Haritan"): every walk drawn on one map.
- * Reached from the bottom-nav Harita item (and mirrored as a card in
- * History). Back returns to home via MainActivity's BackHandler.
+ * Full-screen cumulative map: every walk drawn on one map. Reached from
+ * History's map action. Back returns to History via MainActivity.
  */
 @Composable
 fun CumulativeMapContent(
@@ -1065,42 +1037,62 @@ fun CumulativeMapContent(
     useKm: Boolean,
     onBackClick: () -> Unit,
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+    val tokens = RutaThemeTokens.extended
+    val locale = LocalConfiguration.current.locales[0]
+    val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val exploredText = stringResource(
+        R.string.history_map_explored,
+        numberFormat.format(exploredCells.toLong()),
+    )
+    val newText = if (newCellsThisMonth > 0) {
+        stringResource(
+            R.string.history_map_new_this_month,
+            numberFormat.format(newCellsThisMonth.toLong()),
+        )
+    } else {
+        null
+    }
+    val totalText = stringResource(
+        R.string.history_map_total,
+        fmtDistance(cumulativeKm * 1000.0, useKm, locale),
+    )
+    val summary = listOfNotNull(exploredText, newText, totalText).joinToString(" · ")
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RutaPaper)
+            .background(tokens.paper)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 24.dp)
             .padding(top = 12.dp, bottom = 20.dp),
     ) {
-        HistoryHeader(title = "Haritan", onBackClick = onBackClick)
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "${numberFormat.format(exploredCells.toLong())} alan keşfettin" +
-                if (newCellsThisMonth > 0) {
-                    " · bu ay ${numberFormat.format(newCellsThisMonth.toLong())} yeni"
-                } else {
-                    ""
-                } +
-                " · toplam ${fmtDistance(cumulativeKm * 1000.0, useKm)}",
-            fontSize = 13.sp,
-            color = RutaMuted,
+        HistoryHeader(
+            title = stringResource(R.string.history_map_title),
+            onBackClick = onBackClick,
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = summary,
+            style = RutaType.small,
+            color = tokens.muted,
+        )
+        Spacer(Modifier.height(14.dp))
         if (allRouteSegments.isEmpty()) {
-            Text(
-                text = "Henüz çizilmiş bir yürüyüş yok. İlk turunu atınca haritan burada dolmaya başlar.",
-                fontSize = 13.sp,
-                color = RutaMuted,
-            )
+            RutaCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.history_map_empty),
+                    style = RutaType.body,
+                    color = tokens.muted,
+                    modifier = Modifier.padding(18.dp),
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .clip(RoundedCornerShape(RutaRadii.lg))
+                    .background(tokens.mapBg),
             ) {
                 RutaMap(
                     nowPoint = null,
@@ -1126,11 +1118,14 @@ fun WorkoutDetailContent(
     onExportGpxClick: () -> Unit = {},
     onExportKmlClick: () -> Unit = {},
 ) {
-    val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+    val tokens = RutaThemeTokens.extended
+    val haptics = rememberRutaHaptics()
+    val locale = LocalConfiguration.current.locales[0]
+    val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     var expandedMarkerId by remember { mutableStateOf<Long?>(null) }
 
-    // Route replay (P4 hero moment): the line draws itself point by
-    // point with the now-dot at its head; pausable and cancelable.
+    // Route replay: the line draws itself point by point with the now-dot
+    // at its head; pausable and cancelable.
     val replayScope = rememberCoroutineScope()
     val replayContext = LocalContext.current
     val reducedMotion = remember(replayContext) {
@@ -1185,54 +1180,45 @@ fun WorkoutDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RutaPaper)
+            .background(tokens.paper)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 24.dp)
             .padding(top = 12.dp, bottom = 36.dp),
     ) {
-        HistoryHeader(title = "Yürüyüş detayı", onBackClick = onBackClick)
+        HistoryHeader(
+            title = stringResource(R.string.history_detail_title),
+            onBackClick = onBackClick,
+        )
 
-        Spacer(modifier = Modifier.height(20.dp))
-        val dateLine: @Composable () -> Unit = {
-            Text(
-                text = fmtDateTime(workout.startedAtMillis),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = RutaInk,
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = fmtDateTime(workout.startedAtMillis, locale),
+            style = RutaType.heading,
+            color = tokens.ink,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailShareButton(
+                label = stringResource(R.string.history_detail_share_gpx),
+                filled = true,
+                onClick = onExportGpxClick,
+            )
+            DetailShareButton(
+                label = stringResource(R.string.history_detail_share_kml),
+                filled = false,
+                onClick = onExportKmlClick,
             )
         }
-        // The KML button used to fill the row, starving the date down to one
-        // character per line. The date now owns its own line at every font
-        // scale and the share actions sit under it, so the header cannot
-        // collapse again.
-        Column(modifier = Modifier.fillMaxWidth()) {
-            dateLine()
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailShareButton(
-                    label = "GPX paylaş",
-                    container = RutaInk,
-                    content = Color.White,
-                    onClick = onExportGpxClick,
-                )
-                DetailShareButton(
-                    label = "KML paylaş",
-                    container = Color.Transparent,
-                    content = RutaInk,
-                    outlined = true,
-                    onClick = onExportKmlClick,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(300.dp)
-                .clip(RoundedCornerShape(24.dp)),
+                .clip(RoundedCornerShape(RutaRadii.lg))
+                .background(tokens.mapBg),
         ) {
             RutaMap(
                 nowPoint = if (replayActive) shownPoints.lastOrNull() else null,
@@ -1250,15 +1236,25 @@ fun WorkoutDetailContent(
         }
 
         if (routePoints.size >= 2) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
+                val replayLabel = when {
+                    !replayActive -> stringResource(R.string.history_replay)
+                    replayPlaying -> stringResource(R.string.history_replay_pause)
+                    replayAnim.value >= 1f -> stringResource(R.string.history_replay_restart)
+                    else -> stringResource(R.string.history_replay_resume)
+                }
+                val shape = RoundedCornerShape(RutaRadii.md)
+                Box(
                     modifier = Modifier
-                        .height(44.dp)
-                        .clickable {
+                        .heightIn(min = 44.dp)
+                        .clip(shape)
+                        .background(tokens.ink)
+                        .clickable(role = Role.Button) {
+                            haptics(RutaHaptic.Light)
                             if (!replayActive) {
                                 replayActive = true
                                 replayPlaying = true
@@ -1268,115 +1264,157 @@ fun WorkoutDetailContent(
                             } else {
                                 replayPlaying = !replayPlaying
                             }
-                        },
-                    shape = RoundedCornerShape(50.dp),
-                    color = RutaInk,
+                        }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = when {
-                                !replayActive -> "Yürüyüşü yeniden oynat"
-                                replayPlaying -> "Duraklat"
-                                replayAnim.value >= 1f -> "Baştan oynat"
-                                else -> "Devam et"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
+                    Text(
+                        text = replayLabel,
+                        style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.paper,
+                        maxLines = 1,
+                    )
                 }
                 if (replayActive) {
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "%${(shownFraction * 100).toInt()}",
-                        fontSize = 13.sp,
                         fontFamily = JetBrainsMono,
-                        color = RutaMuted,
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "Bitir",
+                        fontWeight = FontWeight.Medium,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaCoral,
+                        lineHeight = 16.sp,
+                        color = tokens.muted,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Box(
                         modifier = Modifier
-                            .clickable {
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(RutaRadii.sm))
+                            .clickable(role = Role.Button) {
+                                haptics(RutaHaptic.Light)
                                 replayPlaying = false
                                 replayActive = false
                                 replayScope.launch { replayAnim.snapTo(0f) }
                             }
-                            .padding(8.dp),
-                    )
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.history_replay_end),
+                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                            color = tokens.ink,
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-        Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                DetailRow("Mesafe", fmtDistance(workout.distanceMeters, useKm))
-                DetailRow("Hareket süresi", fmtDurationClock(workout.durationSeconds))
-                if (workout.totalDurationSeconds > workout.durationSeconds) {
-                    DetailRow("Toplam süre", fmtDurationClock(workout.totalDurationSeconds))
-                }
-                DetailRow("Adım", numberFormat.format(workout.steps))
+        Spacer(Modifier.height(16.dp))
+        RutaCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 DetailRow(
-                    "Ortalama tempo",
-                    paceSecondsPerKm?.let { pace ->
+                    label = stringResource(R.string.history_detail_distance),
+                    value = fmtDistance(workout.distanceMeters, useKm, locale),
+                )
+                DetailRow(
+                    label = stringResource(R.string.history_detail_moving_time),
+                    value = fmtDurationClock(workout.durationSeconds),
+                )
+                if (workout.totalDurationSeconds > workout.durationSeconds) {
+                    DetailRow(
+                        label = stringResource(R.string.history_detail_total_time),
+                        value = fmtDurationClock(workout.totalDurationSeconds),
+                    )
+                }
+                DetailRow(
+                    label = stringResource(R.string.history_detail_steps),
+                    value = numberFormat.format(workout.steps),
+                )
+                DetailRow(
+                    label = stringResource(R.string.history_detail_pace),
+                    value = paceSecondsPerKm?.let { pace ->
                         val shown = if (useKm) pace else pace * 1.609344
                         val minutes = shown.toInt() / 60
                         val seconds = (shown.toInt() % 60).toString().padStart(2, '0')
                         "$minutes'$seconds\"${if (useKm) "" else "/mi"}"
-                    } ?: "—",
+                    } ?: "-",
                 )
-                DetailRow("$kcal kcal (tahmin)", "", last = true)
+                DetailRow(
+                    label = stringResource(R.string.history_detail_calories),
+                    value = stringResource(R.string.history_detail_kcal, kcal),
+                    last = true,
+                )
             }
         }
 
         if (breakMarkers.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(20.dp))
-            Text("Molalar", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(shape = RoundedCornerShape(20.dp), color = RutaSheet, shadowElevation = 2.dp) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = stringResource(R.string.history_breaks),
+                style = RutaType.heading,
+                color = tokens.ink,
+            )
+            Spacer(Modifier.height(10.dp))
+            RutaCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     breakMarkers.forEachIndexed { index, marker ->
-                        val minutes = marker.endedAtMillis?.let {
-                            ((it - marker.startedAtMillis) / 60_000L).toString() + " dk"
-                        } ?: "sürüyor"
+                        val minutes = marker.endedAtMillis?.let { end ->
+                            stringResource(
+                                R.string.history_break_minutes,
+                                ((end - marker.startedAtMillis) / 60_000L).toString(),
+                            )
+                        } ?: stringResource(R.string.history_break_ongoing)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 9.dp),
+                                .padding(vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFE9A13B)),
+                                    .background(tokens.amber),
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Mola · ${fmtTime(marker.startedAtMillis)}",
-                                fontSize = 13.sp,
-                                color = RutaInk,
+                                text = stringResource(
+                                    R.string.history_break,
+                                    fmtTime(marker.startedAtMillis, locale),
+                                ),
+                                style = RutaType.body,
+                                color = tokens.ink,
+                                maxLines = 1,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(text = minutes, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+                            Text(
+                                text = minutes,
+                                style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                                color = tokens.ink,
+                                maxLines = 1,
+                            )
                         }
-                        if (index < breakMarkers.lastIndex) HorizontalDivider(color = RutaHairline)
+                        if (index < breakMarkers.lastIndex) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(tokens.line),
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (manualMarkers.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(20.dp))
-            Text("İşaretlerim", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = RutaInk)
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = stringResource(R.string.history_markers),
+                style = RutaType.heading,
+                color = tokens.ink,
+            )
+            Spacer(Modifier.height(10.dp))
             manualMarkers.forEach { marker ->
                 key(marker.id) {
                     MarkerRow(
@@ -1389,7 +1427,7 @@ fun WorkoutDetailContent(
                         },
                         onNoteSave = { note -> onNoteSave(marker.id, note) },
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }
@@ -1404,31 +1442,38 @@ private fun MarkerRow(
     onNoteSave: (String?) -> Unit,
     fromStartMinutes: Long = 0L,
 ) {
+    val tokens = RutaThemeTokens.extended
+    val locale = LocalConfiguration.current.locales[0]
     var draft by remember(marker.id, marker.note) { mutableStateOf(marker.note ?: "") }
     val photo = remember(marker.photoPath) {
         marker.photoPath?.let { decodeSampledBitmap(it) }
     }
+    val timeText = if (fromStartMinutes > 0) {
+        stringResource(
+            R.string.history_marker_time_offset,
+            fmtTime(marker.startedAtMillis, locale),
+            fromStartMinutes,
+        )
+    } else {
+        fmtTime(marker.startedAtMillis, locale)
+    }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle),
-        shape = RoundedCornerShape(20.dp),
-        color = Color.White,
-        shadowElevation = 1.dp,
+    RutaCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onToggle,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape),
+                        .clip(RoundedCornerShape(RutaRadii.md)),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (photo != null) {
                         Image(
                             bitmap = photo.asImageBitmap(),
-                            contentDescription = "Fotoğraflı işaret",
+                            contentDescription = stringResource(R.string.history_marker_photo_desc),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1436,68 +1481,103 @@ private fun MarkerRow(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0xFF7C3AED)),
+                                .background(tokens.surface2),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("◎", fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            RutaIcon(
+                                key = RutaIconKey.Pin,
+                                contentDescription = null,
+                                size = 19.dp,
+                                tint = tokens.ink,
+                            )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = fmtTime(marker.startedAtMillis) +
-                            if (fromStartMinutes > 0) " · +$fromStartMinutes dk" else "",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RutaInk,
+                        text = timeText,
+                        style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = marker.note?.takeIf { it.isNotBlank() }
-                            ?: if (marker.photoPath != null) "Fotoğraflı işaret" else "İşaret",
-                        fontSize = 12.sp,
-                        color = RutaMuted,
+                            ?: if (marker.photoPath != null) {
+                                stringResource(R.string.history_marker_photo)
+                            } else {
+                                stringResource(R.string.history_marker)
+                            },
+                        style = RutaType.small,
+                        color = tokens.muted,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(if (expanded) "⌄" else "›", fontSize = 20.sp, color = RutaMuted)
+                Spacer(Modifier.width(8.dp))
+                RutaIcon(
+                    key = RutaIconKey.Chev,
+                    contentDescription = null,
+                    size = 18.dp,
+                    tint = tokens.muted,
+                    modifier = Modifier.rotate(if (expanded) 90f else 0f),
+                )
             }
             if (expanded) {
                 if (photo != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
                     Image(
                         bitmap = photo.asImageBitmap(),
-                        contentDescription = "Marker fotoğrafı",
+                        contentDescription = stringResource(R.string.history_marker_photo_desc),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(220.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(RoundedCornerShape(RutaRadii.md)),
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
-                    label = { Text("Notun") },
-                    placeholder = { Text("Burada ne gördün, nasıl hissettin?") },
+                    label = { Text(stringResource(R.string.history_note_label)) },
+                    placeholder = { Text(stringResource(R.string.history_note_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4,
+                    shape = RoundedCornerShape(RutaRadii.sm),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = tokens.ink,
+                        unfocusedTextColor = tokens.ink,
+                        focusedBorderColor = tokens.ink,
+                        unfocusedBorderColor = tokens.lineStrong,
+                        cursorColor = tokens.ink,
+                        focusedLabelColor = tokens.ink,
+                        unfocusedLabelColor = tokens.muted,
+                        focusedPlaceholderColor = tokens.muted,
+                        unfocusedPlaceholderColor = tokens.muted,
+                        focusedContainerColor = tokens.surface,
+                        unfocusedContainerColor = tokens.surface,
+                    ),
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier.clickable {
-                        onNoteSave(draft.ifBlank { null })
-                    },
-                    shape = RoundedCornerShape(50.dp),
-                    color = RutaInk,
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(RutaRadii.md)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(shape)
+                        .background(tokens.ink)
+                        .clickable(role = Role.Button) {
+                            onNoteSave(draft.ifBlank { null })
+                        }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Notu kaydet",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        text = stringResource(R.string.history_note_save),
+                        style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.paper,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1507,42 +1587,72 @@ private fun MarkerRow(
 
 @Composable
 private fun DetailRow(label: String, value: String, last: Boolean = false) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-    ) {
-        Text(label, fontSize = 14.sp, color = RutaMuted, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = RutaInk)
+    val tokens = RutaThemeTokens.extended
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = RutaType.body,
+                color = tokens.muted,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = value,
+                style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                color = tokens.ink,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+            )
+        }
+        if (!last) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(tokens.line),
+            )
+        }
     }
-    if (!last) HorizontalDivider(color = RutaHairline)
 }
 
 @Composable
 private fun HistoryHeader(title: String, onBackClick: () -> Unit) {
+    val tokens = RutaThemeTokens.extended
+    val haptics = rememberRutaHaptics()
+    val backLabel = stringResource(R.string.common_back)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RutaCircleButton(onClick = onBackClick) {
-            BackChevronIcon(modifier = Modifier.size(22.dp), color = RutaInk)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(RutaRadii.md))
+                .clickable(role = Role.Button) {
+                    haptics(RutaHaptic.Light)
+                    onBackClick()
+                }
+                .semantics { contentDescription = backLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            RutaIcon(
+                key = RutaIconKey.Back,
+                contentDescription = null,
+                size = 22.dp,
+                tint = tokens.ink,
+            )
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(title, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = RutaInk)
-    }
-}
-
-@Composable
-private fun BackChevronIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val s = size.width / 24f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val chevron = Path().apply {
-            moveTo(o(14f, 5f).x, o(14f, 5f).y)
-            lineTo(o(7f, 12f).x, o(7f, 12f).y)
-            lineTo(o(14f, 19f).x, o(14f, 19f).y)
-        }
-        drawPath(
-            chevron,
-            color = color,
-            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = title,
+            style = RutaType.title,
+            color = tokens.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -1594,42 +1704,33 @@ private fun HistoryContentPreview() {
     }
 }
 
-/** Round share action in the detail header. Height stays a 48dp target. */
 @Composable
 private fun DetailShareButton(
     label: String,
-    container: Color,
-    content: Color,
+    filled: Boolean,
     onClick: () -> Unit,
-    outlined: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(50.dp)
-    Surface(
+    val tokens = RutaThemeTokens.extended
+    val haptics = rememberRutaHaptics()
+    val shape = RoundedCornerShape(RutaRadii.md)
+    Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = shape,
-        color = container,
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(if (filled) tokens.ink else Color.Transparent)
+            .border(1.dp, tokens.lineStrong, shape)
+            .clickable(role = Role.Button) {
+                haptics(RutaHaptic.Light)
+                onClick()
+            }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .then(
-                    if (outlined) {
-                        Modifier.border(1.2.dp, RutaInk.copy(alpha = 0.4f), shape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-                maxLines = 1,
-            )
-        }
+        Text(
+            text = label,
+            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+            color = if (filled) tokens.paper else tokens.ink,
+            maxLines = 1,
+        )
     }
 }

@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 import com.omersusin.ruta.ui.theme.InstrumentSans
+import com.omersusin.ruta.ui.theme.RutaRadii
+import com.omersusin.ruta.ui.theme.RutaThemeTokens
 
 /** The three destinations. Settings, Live, Finish and Detail are pushed. */
 enum class RutaDestination {
@@ -50,10 +52,9 @@ private fun RutaDestination.iconKey(): RutaIconKey = when (this) {
 }
 
 /**
- * Flat paper bar, 1dp ink top rule, three equal cells. Selection is ink
- * with a 2dp rule over the cell and a 2.4 stroke icon; coral never marks
- * navigation. Labels stay on one line and stop growing at 13sp so three
- * Turkish labels fit even at font scale 2.
+ * v5 bottom nav: 72dp paper bar with a hairline top, three equal cells and
+ * a 60x32 ink pill behind the active icon. Labels stay visible and stop
+ * growing at 13sp so three Turkish labels fit at font scale 2.
  */
 @Composable
 fun RutaNavBar(
@@ -61,27 +62,29 @@ fun RutaNavBar(
     onSelect: (RutaDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.background)
+            .background(tokens.paper)
             .navigationBarsPadding(),
     ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(colors.onBackground),
+                .background(tokens.line),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                .heightIn(min = 71.dp)
+                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val fontScale = LocalDensity.current.fontScale
+            val capped = if (fontScale > 13f / 11.5f) 13f / fontScale else 11.5f
             RutaDestination.entries.forEach { destination ->
                 val active = destination == selected
                 val label = stringResource(destination.labelRes())
@@ -89,7 +92,7 @@ fun RutaNavBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = 57.dp)
                         .semantics { this.selected = active }
                         .clickable(role = Role.Tab) {
                             if (!active) {
@@ -100,30 +103,30 @@ fun RutaNavBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(26.dp)
-                            .height(2.dp)
+                            .width(60.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(percent = 50))
                             .background(
-                                if (active) colors.onBackground else androidx.compose.ui.graphics.Color.Transparent,
+                                if (active) tokens.ink else androidx.compose.ui.graphics.Color.Transparent,
                             ),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    RutaIcon(
-                        key = destination.iconKey(),
-                        contentDescription = null,
-                        active = active,
-                        tint = if (active) colors.onBackground else colors.onSurfaceVariant,
-                        size = 24.dp,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    val fontScale = LocalDensity.current.fontScale
-                    val capped = if (fontScale > 13f / 11.5f) 13f / fontScale else 11.5f
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RutaIcon(
+                            key = destination.iconKey(),
+                            contentDescription = null,
+                            active = active,
+                            tint = if (active) tokens.paper else tokens.muted,
+                            size = 22.dp,
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = label,
                         fontFamily = InstrumentSans,
                         fontSize = capped.sp,
                         lineHeight = (capped + 2.5f).sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (active) colors.onBackground else colors.onSurfaceVariant,
+                        color = if (active) tokens.ink else tokens.muted,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                     )

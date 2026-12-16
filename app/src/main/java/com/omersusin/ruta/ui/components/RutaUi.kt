@@ -28,13 +28,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omersusin.ruta.ui.theme.RutaElevations
-import com.omersusin.ruta.ui.theme.RutaFrost
-import com.omersusin.ruta.ui.theme.RutaHairline
-import com.omersusin.ruta.ui.theme.RutaMuted
 
 /** Small tracked mono eyebrow label (section headers, stat captions). */
 @Composable
-fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = RutaMuted) {
+fun Eyebrow(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
@@ -122,7 +123,7 @@ fun RutaCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
-    color: Color = RutaFrost,
+    color: Color = MaterialTheme.colorScheme.surface,
     shadowElevation: Dp = RutaElevations.Flat,
     contentDescription: String? = null,
     tone: RutaCircleButtonTone = RutaCircleButtonTone.Frost,
@@ -141,7 +142,7 @@ fun RutaCircleButton(
     val resolvedBorder = if (tone == RutaCircleButtonTone.Filled) {
         null
     } else {
-        BorderStroke(1.dp, RutaHairline)
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
     val capturedDescription = contentDescription
     val descriptionModifier = if (capturedDescription != null) {

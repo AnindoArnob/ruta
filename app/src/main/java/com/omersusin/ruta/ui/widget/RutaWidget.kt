@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -38,13 +37,15 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.omersusin.ruta.MainActivity
+import com.omersusin.ruta.R
 import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.StepProgress
 import com.omersusin.ruta.data.StreakCalculator
 import com.omersusin.ruta.ui.theme.RutaCoral
 import com.omersusin.ruta.ui.theme.RutaInk
 import com.omersusin.ruta.ui.theme.RutaMuted
-import com.omersusin.ruta.ui.theme.RutaSheet
+import com.omersusin.ruta.ui.theme.RutaSurface
+import com.omersusin.ruta.ui.theme.RutaSurface2
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
@@ -112,25 +113,25 @@ class RutaWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = withContext(Dispatchers.IO) { loadRutaWidgetData(context) }
         provideContent {
-            WidgetContent(data)
+            WidgetContent(data, context)
         }
     }
 
     @Composable
-    private fun WidgetContent(data: RutaWidgetData) {
+    private fun WidgetContent(data: RutaWidgetData, context: Context) {
         val numberFormat = trNumberFormat()
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         val remaining = (data.goalSteps - data.steps).coerceAtLeast(0L)
         val contentWidth = LocalSize.current.width
         val wide = contentWidth >= 170.dp
-        val track = Color(0xFFEFE9DB)
+        val track = RutaSurface2
         val barInnerWidth = ((contentWidth - 32.dp) * fraction.coerceIn(0.02f, 1f))
             .coerceAtLeast(6.dp)
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ColorProvider(RutaSheet))
+                .background(ColorProvider(RutaSurface))
                 .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.TopStart,
         ) {
@@ -149,9 +150,9 @@ class RutaWidget : GlanceAppWidget() {
                     Spacer(modifier = GlanceModifier.padding(horizontal = 4.dp))
                     Text(
                         text = if (data.streakDays > 0) {
-                            "BUGÜN · ${data.streakDays} GÜN SERİ"
+                            context.getString(R.string.widget_today_streak, data.streakDays)
                         } else {
-                            "BUGÜN"
+                            context.getString(R.string.widget_today)
                         },
                         style = TextStyle(
                             color = ColorProvider(RutaMuted),
@@ -172,8 +173,11 @@ class RutaWidget : GlanceAppWidget() {
                     maxLines = 1,
                 )
                 Text(
-                    text = "%${(fraction * 100).toInt()} · " +
-                        "${numberFormat.format(remaining)} kaldı",
+                    text = context.getString(
+                        R.string.widget_remaining,
+                        (fraction * 100).toInt(),
+                        numberFormat.format(remaining),
+                    ),
                     style = TextStyle(
                         color = ColorProvider(RutaMuted),
                         fontSize = 11.sp,
@@ -208,18 +212,18 @@ class RutaRingWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = withContext(Dispatchers.IO) { loadRutaWidgetData(context) }
         provideContent {
-            RingContent(data)
+            RingContent(data, context)
         }
     }
 
     @Composable
-    private fun RingContent(data: RutaWidgetData) {
+    private fun RingContent(data: RutaWidgetData, context: Context) {
         val numberFormat = trNumberFormat()
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ColorProvider(RutaSheet))
+                .background(ColorProvider(RutaSurface))
                 .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.Center,
         ) {
@@ -239,7 +243,11 @@ class RutaRingWidget : GlanceAppWidget() {
                     maxLines = 1,
                 )
                 Text(
-                    text = "adım · %${(fraction * 100).toInt()}",
+                    text = context.getString(
+                        R.string.widget_steps_percent,
+                        numberFormat.format(data.steps),
+                        (fraction * 100).toInt(),
+                    ),
                     style = TextStyle(
                         color = ColorProvider(RutaMuted),
                         fontSize = 11.sp,
@@ -261,7 +269,7 @@ class RutaRingWidget : GlanceAppWidget() {
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             this.strokeWidth = strokeWidth
-            color = Color(0xFFEFE9DB).toArgb()
+            color = RutaSurface2.toArgb()
         }
         canvas.drawArc(bounds, 0f, 360f, false, trackPaint)
         val clamped = fraction.coerceIn(0f, 1f)
@@ -284,18 +292,18 @@ class RutaPlainWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = withContext(Dispatchers.IO) { loadRutaWidgetData(context) }
         provideContent {
-            PlainContent(data)
+            PlainContent(data, context)
         }
     }
 
     @Composable
-    private fun PlainContent(data: RutaWidgetData) {
+    private fun PlainContent(data: RutaWidgetData, context: Context) {
         val numberFormat = trNumberFormat()
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ColorProvider(RutaSheet))
+                .background(ColorProvider(RutaSurface))
                 .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.Center,
         ) {
@@ -310,7 +318,11 @@ class RutaPlainWidget : GlanceAppWidget() {
                     maxLines = 1,
                 )
                 Text(
-                    text = "adım · %${(fraction * 100).toInt()}",
+                    text = context.getString(
+                        R.string.widget_steps_percent,
+                        numberFormat.format(data.steps),
+                        (fraction * 100).toInt(),
+                    ),
                     style = TextStyle(
                         color = ColorProvider(RutaMuted),
                         fontSize = 11.sp,

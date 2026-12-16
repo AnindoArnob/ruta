@@ -4,10 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Shader
+import android.graphics.Typeface
 import java.io.File
 import org.maplibre.android.geometry.LatLng
 
@@ -32,14 +31,12 @@ object ShareCardGenerator {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val background = Paint().apply {
-            shader = LinearGradient(
-                0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(Color.parseColor("#17202A"), Color.parseColor("#E8502F")),
-                null,
-                Shader.TileMode.CLAMP,
-            )
-        }
+        // v5 paper card: paper ground, ink type, the route is the only coral.
+        val paper = Color.parseColor("#F1EEE4")
+        val ink = Color.parseColor("#151A21")
+        val muted = Color.parseColor("#5E645D")
+        val coral = Color.parseColor("#D9482A")
+        val background = Paint().apply { color = paper }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
 
         // Route path fitted into the card's middle band.
@@ -67,7 +64,7 @@ object ShareCardGenerator {
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             val routePaint = Paint().apply {
-                color = Color.WHITE
+                color = coral
                 strokeWidth = 16f
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
@@ -77,7 +74,7 @@ object ShareCardGenerator {
             canvas.drawPath(path, routePaint)
 
             val dotPaint = Paint().apply {
-                color = Color.WHITE
+                color = ink
                 isAntiAlias = true
             }
             fun xy(point: LatLng): Pair<Float, Float> {
@@ -92,31 +89,34 @@ object ShareCardGenerator {
         }
 
         val titlePaint = Paint().apply {
-            color = Color.WHITE
+            color = ink
             textSize = 56f
-            isFakeBoldText = true
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             isAntiAlias = true
             letterSpacing = 0.3f
         }
         val datePaint = Paint().apply {
-            color = Color.argb(200, 255, 255, 255)
+            color = muted
             textSize = 40f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             isAntiAlias = true
         }
         val bigPaint = Paint().apply {
-            color = Color.WHITE
+            color = ink
             textSize = 150f
-            isFakeBoldText = true
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             isAntiAlias = true
         }
         val subPaint = Paint().apply {
-            color = Color.argb(220, 255, 255, 255)
+            color = ink
             textSize = 52f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             isAntiAlias = true
         }
         val footerPaint = Paint().apply {
-            color = Color.argb(160, 255, 255, 255)
+            color = muted
             textSize = 28f
+            typeface = Typeface.create("monospace", Typeface.NORMAL)
             isAntiAlias = true
         }
 

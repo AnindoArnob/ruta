@@ -1,5 +1,6 @@
 package com.omersusin.ruta.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -19,48 +20,64 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 
-// Design v4 tokens. Source of truth: DESIGN.md in the repo root.
+// Design v5 tokens. Source of truth: DESIGN.md and design/tokens.json in the repo root.
 // Screens consume these or MaterialTheme roles, never raw values.
 //
-// Seven color roles, light and dark:
-// ink, paper, surface, line, muted, coral, data.
-// Bright coral is for fills and graphics. Text coral is coralText.
+// Roles: paper, surface, surface-2, line, line-strong, ink, muted, coral,
+// coral-text, coral-soft, green, green-text, green-soft, amber, map-bg, heat1,
+// heat2, glass. Coral is ONLY for the route, today marker and the primary
+// start/finish action. Text coral is coralText.
 
 val RutaInk = Color(0xFF151A21)
 val RutaPaper = Color(0xFFF1EEE4)
-val RutaSurface = Color(0xFFFAF8F0)
-val RutaLine = Color(0xFFD9D2C0)
+val RutaSurface = Color(0xFFFAF8F1)
+val RutaSurface2 = Color(0xFFE9E5D8)
+val RutaLine = Color(0xFFDDD6C4)
+val RutaLineStrong = Color(0xFFC6BEA9)
 val RutaMuted = Color(0xFF5E645D)
 val RutaCoral = Color(0xFFD9482A)
 val RutaCoralText = Color(0xFFB33518)
+val RutaCoralSoft = Color(0x1AD9482A)
 val RutaDataFast = Color(0xFF2C7A4B)
-val RutaDataSlow = Color(0xFF9A6516)
+val RutaGreen = RutaDataFast
+val RutaGreenText = Color(0xFF1E6B3F)
+val RutaGreenSoft = Color(0x1F2C7A4B)
+val RutaDataSlow = Color(0xFF9A6512)
+val RutaAmber = RutaDataSlow
+val RutaMapBg = Color(0xFFE7E2D5)
+val RutaHeat1 = Color(0xFFDCD5C2)
+val RutaHeat2 = Color(0xFFC4BBA4)
+val RutaGlass = Color(0xE6F1EEE4)
 
-// Legacy names kept so the current screens compile while they migrate.
-// New code should read MaterialTheme.colorScheme or RutaThemeTokens.
+// Legacy names kept so unmigrated call sites compile.
 val RutaCoralDeep = RutaCoralText
 val RutaPaceFast = RutaDataFast
 val RutaPaceSlow = RutaDataSlow
 val RutaHairline = RutaLine
 val RutaSheet = RutaSurface
-
-/**
- * Translucent sheet fill for labels floating on the map. v4 keeps the
- * map label opaque paper; this token remains for the old map chrome
- * until its pass replaces it.
- */
-val RutaFrost = Color(0xF2FAF8F0)
+val RutaFrost = RutaGlass
 
 // Dark counterparts, used by RutaTheme(darkTheme = true).
 val RutaInkDark = Color(0xFFEDEAE0)
 val RutaPaperDark = Color(0xFF12161C)
 val RutaSurfaceDark = Color(0xFF1A2028)
-val RutaLineDark = Color(0xFF2D353F)
+val RutaSurface2Dark = Color(0xFF232B34)
+val RutaLineDark = Color(0xFF2B333D)
+val RutaLineStrongDark = Color(0xFF3C4753)
 val RutaMutedDark = Color(0xFF99A093)
 val RutaCoralDark = Color(0xFFE8603F)
 val RutaCoralTextDark = Color(0xFFF07B5D)
+val RutaCoralSoftDark = Color(0x29E8603F)
 val RutaDataFastDark = Color(0xFF6FC08A)
+val RutaGreenDark = RutaDataFastDark
+val RutaGreenTextDark = Color(0xFF6FC08A)
+val RutaGreenSoftDark = Color(0x296FC08A)
 val RutaDataSlowDark = Color(0xFFE0B05A)
+val RutaAmberDark = RutaDataSlowDark
+val RutaMapBgDark = Color(0xFF1A2027)
+val RutaHeat1Dark = Color(0xFF232C35)
+val RutaHeat2Dark = Color(0xFF36414D)
+val RutaGlassDark = Color(0xDB12161C)
 
 val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_regular, FontWeight.Normal),
@@ -72,16 +89,25 @@ val InstrumentSans = FontFamily(
 val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
     Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold),
 )
 
-/** The eight type steps. Every text call names one of these. */
+/** The v5 type steps. Every text call names one of these. */
 object RutaType {
     val hero = TextStyle(
         fontFamily = InstrumentSans,
         fontWeight = FontWeight.Bold,
-        fontSize = 56.sp,
-        lineHeight = 52.sp,
-        letterSpacing = (-1.5).sp,
+        fontSize = 64.sp,
+        lineHeight = 58.sp,
+        letterSpacing = (-2.6).sp,
+        fontFeatureSettings = "tnum",
+    )
+    val heroSm = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 40.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-1.6).sp,
         fontFeatureSettings = "tnum",
     )
     val title = TextStyle(
@@ -89,7 +115,7 @@ object RutaType {
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.5).sp,
     )
     val heading = TextStyle(
         fontFamily = InstrumentSans,
@@ -109,6 +135,7 @@ object RutaType {
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
+        fontFeatureSettings = "tnum",
     )
     val dataLg = TextStyle(
         fontFamily = JetBrainsMono,
@@ -133,20 +160,52 @@ object RutaType {
         letterSpacing = 0.9.sp,
         fontFeatureSettings = "tnum",
     )
+    val button = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.2).sp,
+    )
+    val suffix = TextStyle(
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Medium,
+        fontSize = 17.sp,
+        lineHeight = 20.sp,
+        fontFeatureSettings = "tnum",
+    )
+    val unit = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 13.sp,
+        fontFeatureSettings = "tnum",
+    )
 }
 
-/** Tokens Material 3 roles do not cover (paper, coral text, pace inks). */
+/** Tokens Material 3 roles do not cover. */
 @Immutable
 data class RutaExtendedColors(
     val ink: Color = RutaInk,
     val paper: Color = RutaPaper,
     val surface: Color = RutaSurface,
+    val surface2: Color = RutaSurface2,
     val line: Color = RutaLine,
+    val lineStrong: Color = RutaLineStrong,
     val muted: Color = RutaMuted,
     val coral: Color = RutaCoral,
     val coralText: Color = RutaCoralText,
+    val coralSoft: Color = RutaCoralSoft,
+    val green: Color = RutaGreen,
+    val greenText: Color = RutaGreenText,
+    val greenSoft: Color = RutaGreenSoft,
     val paceFast: Color = RutaDataFast,
     val paceSlow: Color = RutaDataSlow,
+    val amber: Color = RutaAmber,
+    val mapBg: Color = RutaMapBg,
+    val heat1: Color = RutaHeat1,
+    val heat2: Color = RutaHeat2,
+    val glass: Color = RutaGlass,
     val markerAmber: Color = RutaDataSlow,
     val markerViolet: Color = Color(0xFF7C3AED),
 ) {
@@ -160,31 +219,42 @@ val RutaDarkExtended = RutaExtendedColors(
     ink = RutaInkDark,
     paper = RutaPaperDark,
     surface = RutaSurfaceDark,
+    surface2 = RutaSurface2Dark,
     line = RutaLineDark,
+    lineStrong = RutaLineStrongDark,
     muted = RutaMutedDark,
     coral = RutaCoralDark,
     coralText = RutaCoralTextDark,
+    coralSoft = RutaCoralSoftDark,
+    green = RutaGreenDark,
+    greenText = RutaGreenTextDark,
+    greenSoft = RutaGreenSoftDark,
     paceFast = RutaDataFastDark,
     paceSlow = RutaDataSlowDark,
+    amber = RutaAmberDark,
+    mapBg = RutaMapBgDark,
+    heat1 = RutaHeat1Dark,
+    heat2 = RutaHeat2Dark,
+    glass = RutaGlassDark,
     markerAmber = RutaDataSlowDark,
     markerViolet = Color(0xFFB9A0FA),
 )
 
 val LocalRutaExtended = staticCompositionLocalOf { RutaLightExtended }
 
-/** Five shape roles. Panels are square and draw their own corners. */
+/** v5 shape scale: 4 / 10 / 14 / 18 / 22 / 28. */
 object RutaRadii {
     val none = 0.dp
-    val xs = 3.dp
-    val sm = 6.dp
-    val md = 8.dp
-    val dialog = 16.dp
+    val xs = 4.dp
+    val sm = 10.dp
+    val md = 14.dp
+    val lg = 18.dp
+    val xl = 22.dp
+    val sheet = 28.dp
+    val dialog = 22.dp
 }
 
-/**
- * Elevation levels: flat, chip (1dp) and overlay (8dp). Resting UI is
- * flat. Shadows are the exception, lines do the separating.
- */
+/** Gallery shadows are drawn by RutaCard and RutaButton; keep the elevation tokens. */
 object RutaElevations {
     val Flat = 0.dp
     val Chip = 1.dp
@@ -204,74 +274,53 @@ private val RutaTypography = Typography(
     headlineMedium = RutaType.heading,
     headlineSmall = RutaType.heading,
     titleLarge = RutaType.heading,
-    titleMedium = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-    ),
+    titleMedium = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
     bodyLarge = RutaType.body,
     bodyMedium = RutaType.small,
     bodySmall = RutaType.small,
-    labelLarge = TextStyle(
-        fontFamily = InstrumentSans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-    ),
+    labelLarge = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
     labelMedium = RutaType.label,
-    labelSmall = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 1.4.sp,
-    ),
+    labelSmall = RutaType.label,
 )
 
 private val RutaShapes = Shapes(
     extraSmall = RoundedCornerShape(RutaRadii.xs),
     small = RoundedCornerShape(RutaRadii.sm),
     medium = RoundedCornerShape(RutaRadii.md),
-    large = RoundedCornerShape(RutaRadii.dialog),
-    extraLarge = RoundedCornerShape(RutaRadii.dialog),
+    large = RoundedCornerShape(RutaRadii.lg),
+    extraLarge = RoundedCornerShape(RutaRadii.xl),
 )
 
 private val RutaLightColors = lightColorScheme(
     primary = RutaCoral,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFF7D9CF),
-    onPrimaryContainer = RutaInk,
-    secondary = RutaDataSlow,
-    onSecondary = RutaInk,
-    secondaryContainer = Color(0xFFF3E4C8),
-    onSecondaryContainer = RutaInk,
-    tertiary = RutaDataFast,
+    primaryContainer = RutaCoralSoft,
+    onPrimaryContainer = RutaCoralText,
+    secondary = RutaGreen,
+    onSecondary = Color.White,
+    secondaryContainer = RutaGreenSoft,
+    onSecondaryContainer = RutaGreenText,
+    tertiary = RutaAmber,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD7EBDD),
+    tertiaryContainer = RutaSurface2,
     onTertiaryContainer = RutaInk,
     background = RutaPaper,
     onBackground = RutaInk,
     surface = RutaSurface,
     onSurface = RutaInk,
-    surfaceVariant = Color(0xFFEDE7D9),
+    surfaceVariant = RutaSurface2,
     onSurfaceVariant = RutaMuted,
-    surfaceContainerLowest = Color(0xFFF7F4EB),
-    surfaceContainerLow = Color(0xFFF7F4EB),
-    surfaceContainer = Color(0xFFEDE8DC),
-    surfaceContainerHigh = Color(0xFFE5DFD0),
-    surfaceContainerHighest = Color(0xFFDDD6C5),
-    outline = RutaLine,
-    outlineVariant = Color(0xFFE6E0D2),
+    surfaceContainerLowest = RutaSurface,
+    surfaceContainerLow = RutaSurface,
+    surfaceContainer = RutaSurface,
+    surfaceContainerHigh = RutaSurface2,
+    surfaceContainerHighest = RutaSurface2,
+    outline = RutaLineStrong,
+    outlineVariant = RutaLine,
     error = RutaCoralText,
     onError = Color.White,
-    errorContainer = Color(0xFFF7D9CF),
+    errorContainer = RutaCoralSoft,
     onErrorContainer = RutaCoralText,
     inverseSurface = RutaInk,
     inverseOnSurface = RutaPaper,
@@ -282,48 +331,46 @@ private val RutaLightColors = lightColorScheme(
 private val RutaDarkColors = darkColorScheme(
     primary = RutaCoralDark,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF4A2118),
-    onPrimaryContainer = Color(0xFFF7B7A5),
-    secondary = RutaDataSlowDark,
-    onSecondary = Color(0xFF1A100C),
-    secondaryContainer = Color(0xFF3A2E18),
-    onSecondaryContainer = Color(0xFFF0D9AE),
-    tertiary = RutaDataFastDark,
-    onTertiary = Color(0xFF08130C),
-    tertiaryContainer = Color(0xFF163323),
-    onTertiaryContainer = Color(0xFFBFE6CD),
+    primaryContainer = RutaCoralSoftDark,
+    onPrimaryContainer = RutaCoralTextDark,
+    secondary = RutaGreenDark,
+    onSecondary = RutaPaperDark,
+    secondaryContainer = RutaGreenSoftDark,
+    onSecondaryContainer = RutaGreenTextDark,
+    tertiary = RutaAmberDark,
+    onTertiary = RutaPaperDark,
+    tertiaryContainer = RutaSurface2Dark,
+    onTertiaryContainer = RutaInkDark,
     background = RutaPaperDark,
     onBackground = RutaInkDark,
     surface = RutaSurfaceDark,
     onSurface = RutaInkDark,
-    surfaceVariant = RutaLineDark,
+    surfaceVariant = RutaSurface2Dark,
     onSurfaceVariant = RutaMutedDark,
-    surfaceContainerLowest = Color(0xFF0E1116),
-    surfaceContainerLow = Color(0xFF161B22),
-    surfaceContainer = Color(0xFF1E242C),
-    surfaceContainerHigh = Color(0xFF262E37),
-    surfaceContainerHighest = Color(0xFF303945),
-    outline = RutaLineDark,
-    outlineVariant = Color(0xFF232C35),
+    surfaceContainerLowest = RutaSurfaceDark,
+    surfaceContainerLow = RutaSurfaceDark,
+    surfaceContainer = RutaSurfaceDark,
+    surfaceContainerHigh = RutaSurface2Dark,
+    surfaceContainerHighest = RutaSurface2Dark,
+    outline = RutaLineStrongDark,
+    outlineVariant = RutaLineDark,
     error = RutaCoralTextDark,
-    onError = Color(0xFF1A100C),
-    errorContainer = Color(0xFF4A2118),
-    onErrorContainer = Color(0xFFF7B7A5),
+    onError = RutaPaperDark,
+    errorContainer = RutaCoralSoftDark,
+    onErrorContainer = RutaCoralTextDark,
     inverseSurface = RutaInkDark,
-    inverseOnSurface = RutaSurfaceDark,
+    inverseOnSurface = RutaPaperDark,
     inversePrimary = RutaCoralText,
     scrim = Color.Black,
 )
 
 /**
- * v4 light and dark schemes. The app stays on the approved light page
- * until the six surfaces are migrated to theme reads; previews and the
- * screenshot harness pass darkTheme = true. Flip the default when the
- * shell migration lands.
+ * v5 light and dark schemes. The kit remaps every surface and ink for dark;
+ * the app follows the system theme by default.
  */
 @Composable
 fun RutaTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(

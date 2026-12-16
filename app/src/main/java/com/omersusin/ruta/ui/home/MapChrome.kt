@@ -1,6 +1,7 @@
 package com.omersusin.ruta.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 import com.omersusin.ruta.ui.theme.JetBrainsMono
+import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 
 /**
@@ -31,12 +32,13 @@ import com.omersusin.ruta.ui.theme.RutaThemeTokens
  */
 @Composable
 fun MapScaleChip(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
+    val shape = RoundedCornerShape(RutaRadii.xs)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(tokens.paper)
+            .clip(shape)
+            .background(tokens.glass)
+            .border(1.dp, tokens.lineStrong, shape)
             .padding(horizontal = 7.dp, vertical = 5.dp),
     ) {
         Text(
@@ -44,7 +46,7 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
             fontFamily = JetBrainsMono,
             fontSize = 10.sp,
             lineHeight = 11.sp,
-            color = colors.onSurfaceVariant,
+            color = tokens.muted,
         )
         Spacer(Modifier.height(4.dp))
         Box(
@@ -78,18 +80,19 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
 
 @Composable
 fun MapAttributionChip(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
     val uriHandler = LocalUriHandler.current
+    val shape = RoundedCornerShape(RutaRadii.xs)
     Text(
         text = stringResource(R.string.map_attribution),
         fontFamily = JetBrainsMono,
         fontSize = 10.sp,
         lineHeight = 11.sp,
-        color = colors.onSurfaceVariant,
+        color = tokens.muted,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(tokens.paper)
+            .clip(shape)
+            .background(tokens.glass)
+            .border(1.dp, tokens.lineStrong, shape)
             .clickable {
                 runCatching {
                     uriHandler.openUri("https://www.openstreetmap.org/copyright")

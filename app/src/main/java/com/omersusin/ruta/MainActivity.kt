@@ -115,7 +115,14 @@ class MainActivity : ComponentActivity() {
         // Deliberately ignores EXTRA_AUTO_START_WORKOUT. See AutoStartActivity.
         val container = (application as RutaApp).container
         setContent {
-            RutaTheme {
+            val topSettings by container.settingsRepository.settings
+                .collectAsState(initial = com.omersusin.ruta.data.RutaSettings())
+            val darkTheme = when (topSettings.themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            RutaTheme(darkTheme = darkTheme) {
                 RutaRoot(
                     container.stepRepository,
                     container.workoutRepository,
@@ -1466,6 +1473,19 @@ private fun RutaRoot(
                     )
                 }
             },
+            modeCounts = finishedWorkouts.groupingBy { it.mode }.eachCount(),
+            navBar = {
+                RutaNavBar(
+                    selected = RutaDestination.Stats,
+                    onSelect = { destination ->
+                        when (destination) {
+                            RutaDestination.Home -> screen = RutaScreen.HOME
+                            RutaDestination.History -> screen = RutaScreen.HISTORY
+                            RutaDestination.Stats -> Unit
+                        }
+                    },
+                )
+            },
             )
         }
 
@@ -1596,6 +1616,9 @@ private fun RutaRoot(
             onAiTest = { provider, model, key -> testAiConnection(provider, model, key) },
             aiModels = aiModels,
             onAiFetchModels = { provider, key -> fetchAiModels(provider, key) },
+            onThemeModeChange = { mode ->
+                scope.launch { settingsRepository.setThemeMode(mode) }
+            },
             )
         }
     }

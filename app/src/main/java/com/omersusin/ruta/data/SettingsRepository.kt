@@ -69,6 +69,8 @@ data class RutaSettings(
     val aiConsentPayloadVersion: Int = 0,
     val aiCacheText: String = "",
     val aiCacheHash: String = "",
+    /** "system", "light" or "dark"; system follows the device setting. */
+    val themeMode: String = "system",
 )
 
 class SettingsRepository(context: Context) {
@@ -108,6 +110,7 @@ class SettingsRepository(context: Context) {
                 aiConsentPayloadVersion = prefs[Keys.AI_CONSENT_VERSION] ?: 0,
                 aiCacheText = prefs[Keys.AI_CACHE_TEXT] ?: "",
                 aiCacheHash = prefs[Keys.AI_CACHE_HASH] ?: "",
+                themeMode = prefs[Keys.THEME_MODE] ?: "system",
             )
         }
 
@@ -233,6 +236,11 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.WEIGHT_KG] = weightKg.coerceIn(0f, 300f) }
     }
 
+    suspend fun setThemeMode(mode: String) {
+        val allowed = if (mode in listOf("system", "light", "dark")) mode else "system"
+        dataStore.edit { it[Keys.THEME_MODE] = allowed }
+    }
+
     private object Keys {
         val GOAL_STEPS = intPreferencesKey("goal_steps")
         val USE_KM = booleanPreferencesKey("use_km")
@@ -260,5 +268,6 @@ class SettingsRepository(context: Context) {
         val AI_CONSENT_VERSION = intPreferencesKey("ai_consent_payload_version")
         val AI_CACHE_TEXT = stringPreferencesKey("ai_cache_text")
         val AI_CACHE_HASH = stringPreferencesKey("ai_cache_hash")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 }

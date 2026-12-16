@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=393, initial-scale=1">
+<title>Ruta · Ayarlar</title>
+<script>(function(q){var d=document.documentElement;if(q.indexOf("dark")>=0)d.dataset.theme="dark";if(q.indexOf("fs=2")>=0)d.dataset.fs="2";if(q.indexOf("full")>=0)d.dataset.full="1";})(location.search);</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .scroll:after { content: ''; display: block; height: 24px; }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="screen">
+    <div class="status"><span>14:50</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"><i></i></span></span></div>
+
+    <div class="scroll">
+    <div class="thead">
+      <span class="back" data-icon="back" data-size="22" role="button" aria-label="Geri"></span>
+      <span class="t-title">Ayarlar</span>
+    </div>
+
+    <div class="card promise">
+      <span class="tile" data-icon="lock" data-size="17"></span>
+      <span><b>Hesap yok, bulut yok</b><span class="s">Her şey bu cihazda.</span></span>
+    </div>
+
+    <div class="group">
+      <div class="sectionlabel t-label">Yürüyüş</div>
+      <div class="card">
+        <div class="srow" role="button"><span class="tile" data-icon="target" data-size="17"></span><span class="lbl">Günlük hedef</span><span class="val">10.000</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow" role="button"><span class="tile" data-icon="footsteps" data-size="17"></span><span class="lbl">Yürüyüş modu</span><span class="val">Yürüyüş</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow" role="switch" aria-checked="true"><span class="tile" data-icon="zap" data-size="17"></span><span class="lbl">Otomatik kayıt</span><span class="switch"></span></div>
+        <div class="srow" role="switch" aria-checked="true"><span class="tile" data-icon="pause" data-size="17"></span><span class="lbl">Otomatik duraklatma</span><span class="switch"></span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="sectionlabel t-label">Bildirim</div>
+      <div class="card">
+        <div class="srow" role="button"><span class="tile" data-icon="bell" data-size="17"></span><span class="lbl">Günlük hatırlatıcı</span><span class="val">18:00</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow" role="switch" aria-checked="false"><span class="tile" data-icon="bellOff" data-size="17"></span><span class="lbl">Sessiz mod</span><span class="switch off"></span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="sectionlabel t-label">Veri</div>
+      <div class="card">
+        <div class="srow" role="button"><span class="tile" data-icon="heartpulse" data-size="17"></span><span class="lbl">Sağlık Connect</span><span class="val">Bağlı değil</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow" role="button"><span class="tile" data-icon="archive" data-size="17"></span><span class="lbl">Yedekleme</span><span class="val">Hiç alınmadı</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow" role="button"><span class="tile" data-icon="fileDown" data-size="17"></span><span class="lbl">GPX dışa aktar</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow danger" role="button"><span class="tile" data-icon="trash" data-size="17"></span><span class="lbl">Tüm verileri sil</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="sectionlabel t-label">Uygulama</div>
+      <div class="card">
+        <div class="srow" role="button"><span class="tile" data-icon="palette" data-size="17"></span><span class="lbl">Tema</span><span class="val">Sistem</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+        <div class="srow"><span class="tile" data-icon="info" data-size="17"></span><span class="lbl">Sürüm</span><span class="val">0.1.0</span></div>
+        <div class="srow" role="button"><span class="tile" data-icon="shield" data-size="17"></span><span class="lbl">Gizlilik</span><span class="chev" data-icon="chev" data-size="16"></span></div>
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+<script src="proto.js"></script>
+</body>
+</html>

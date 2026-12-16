@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=393, initial-scale=1">
+<title>Ruta · İstatistik</title>
+<script>(function(q){var d=document.documentElement;if(q.indexOf("dark")>=0)d.dataset.theme="dark";if(q.indexOf("fs=2")>=0)d.dataset.fs="2";if(q.indexOf("full")>=0)d.dataset.full="1";})(location.search);</script>
+<link rel="stylesheet" href="proto.css">
+
+</head>
+<body>
+<div class="device">
+  <div class="screen">
+    <div class="status"><span>14:50</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"><i></i></span></span></div>
+
+    <div class="scroll">
+    <div class="page" style="padding-top: 6px;">
+      <div class="row" style="align-items: baseline;"><div class="t-title">Aralık</div><span class="titleyear">2026</span></div>
+      <div class="segc" role="tablist" aria-label="Dönem" style="margin-top: 12px;">
+        <span role="tab" aria-selected="false">Hafta</span><span class="on" role="tab" aria-selected="true">Ay</span><span role="tab" aria-selected="false">Yıl</span>
+      </div>
+
+      <div class="avgrow">
+        <div><div class="t-label muted">Günde ortalama</div><div class="t-hero" style="margin-top: 8px;">9.140<span class="t-suffix">adım</span></div></div>
+        <div style="text-align:right; padding-bottom: 4px;"><span class="delta"><span data-icon="trendup" data-size="15"></span>+%6</span><div class="t-small muted" style="margin-top: 6px;">geçen aya göre</div></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card block">
+        <div class="bhead">
+          <span class="t-label muted">Günlük adım · 15 gün</span>
+          <span class="t-label">Hedef 10.000</span>
+        </div>
+        <div class="chartwrap">
+          <div class="goal"></div>
+          <div class="chartbars" id="days"></div>
+        </div>
+        <div class="xlabels">
+          <span style="left: 2.79%">1</span><span style="left: 29.77%">5</span><span style="left: 63.49%">10</span><span style="left: 97.21%">15</span>
+        </div>
+      </div>
+
+      <div class="trio">
+        <div><div class="k t-label"><span data-icon="trophy" data-size="13"></span>En iyi</div><div class="v t-data">16.408</div></div>
+        <div><div class="k t-label"><span data-icon="footsteps" data-size="13"></span>Toplam</div><div class="v t-data">137.100</div></div>
+        <div><div class="k t-label"><span data-icon="flag" data-size="13"></span>Hedef</div><div class="v t-data">5/15</div></div>
+      </div>
+
+      <div class="card block">
+        <div class="bhead">
+          <span class="t-label muted">Gün içi dağılım</span>
+          <span class="t-label">En çok 18:00</span>
+        </div>
+        <div class="hours" id="hours"></div>
+        <div class="hourlabels"><span style="left:2.1%">00</span><span style="left:26.95%">06</span><span style="left:52.1%">12</span><span style="left:77.24%">18</span><span style="left:97.9%">23</span></div>
+      </div>
+
+      <div>
+        <div class="bhead" style="padding: 4px 4px 8px;">
+          <span class="t-label muted">Kişisel rekorlar</span>
+          <span class="t-label muted">Tüm zamanlar</span>
+        </div>
+        <div class="card" style="overflow: hidden;">
+          <div class="recrow"><span class="tile" data-icon="route" data-size="17"></span><span class="lbl">En uzun yürüyüş<span class="sub">5 Aralık</span></span><span class="v">10,8<span class="t-unit">km</span></span></div>
+          <div class="recrow"><span class="tile" data-icon="footsteps" data-size="17"></span><span class="lbl">En çok adım<span class="sub">5 Aralık</span></span><span class="v">16.408</span></div>
+          <div class="recrow"><span class="tile" data-icon="gauge" data-size="17"></span><span class="lbl">En hızlı km<span class="sub">9 Aralık</span></span><span class="v">9′42″</span></div>
+        </div>
+      </div>
+
+      <div class="card block">
+        <div class="bhead" style="padding-bottom: 6px;">
+          <span class="t-label muted">Mod dağılımı</span>
+          <span class="t-label muted">14 yürüyüş</span>
+        </div>
+        <div class="moderow"><span class="ic" data-icon="footsteps" data-size="18"></span><span class="nm">Yürüyüş</span><span class="track"><i style="width: 71.4%"></i></span><span class="n">10</span></div>
+        <div class="moderow"><span class="ic" data-icon="dog" data-size="18"></span><span class="nm">Köpek</span><span class="track"><i style="width: 21.4%"></i></span><span class="n">3</span></div>
+        <div class="moderow"><span class="ic" data-icon="house" data-size="18"></span><span class="nm">İç mekan</span><span class="track"><i style="width: 7.1%"></i></span><span class="n">1</span></div>
+      </div>
+
+      <div class="card badges" role="button" aria-label="Rozetler">
+        <div class="stampmark" data-icon="flame" data-size="19"></div>
+        <div class="stampmark" data-icon="target" data-size="19"></div>
+        <div class="stampmark dim" data-icon="route" data-size="19"></div>
+        <div class="txt"><span class="t-small" style="font-weight: 600; display:block;">8/24 rozet</span><span class="t-small muted" style="display: block;">Bu ay 2 rozet açıldı</span></div>
+        <span class="chev" style="color: var(--muted); display: flex;" data-icon="chev" data-size="16"></span>
+      </div>
+    </div>
+    </div>
+
+    <nav class="nav">
+      <div class="navitem"><span class="pill"><span data-icon="map" data-size="22"></span></span><span class="lb">Bugün</span></div>
+      <div class="navitem"><span class="pill"><span data-icon="clock" data-size="22"></span></span><span class="lb">Geçmiş</span></div>
+      <div class="navitem active"><span class="pill"><span data-icon="chart" data-size="22"></span></span><span class="lb">İstatistik</span></div>
+    </nav>
+  </div>
+</div>
+<script src="proto.js"></script>
+<script>
+  const daily = [8260, 9880, 9280, 5620, 16408, 4730, 9180, 3220, 13820, 8160, 11240, 11400, 10080, 7410, 8412];
+  const maxDay = 16408;
+  document.getElementById('days').innerHTML = daily.map(function (v, i) {
+    const cls = i === 14 ? 'today' : v >= 10000 ? '' : 'under';
+    return '<i class="' + cls + '" style="height:' + (v / maxDay * 100).toFixed(1) + '%"></i>';
+  }).join('');
+
+  const hourly = [0, 0, 0, 0, 0, 2, 6, 14, 28, 12, 8, 10, 18, 14, 6, 8, 12, 24, 34, 18, 10, 6, 3, 1];
+  const maxHour = 34;
+  document.getElementById('hours').innerHTML = hourly.map(function (v) {
+    if (!v) return '<i style="height:0"></i>';
+    return '<i class="' + (v === maxHour ? 'peak' : '') + '" style="height:' + (v / maxHour * 100).toFixed(1) + '%"></i>';
+  }).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=393, initial-scale=1">
+<title>Ruta · Canlı</title>
+<script>(function(q){var d=document.documentElement;if(q.indexOf("dark")>=0)d.dataset.theme="dark";if(q.indexOf("fs=2")>=0)d.dataset.fs="2";if(q.indexOf("reduce")>=0)d.dataset.reduce="1";if(q.indexOf("full")>=0)d.dataset.full="1";})(location.search);</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .reclabel { left: 16px; top: 32px; height: 44px; padding: 0 14px; }
+  .recenter { position: absolute; right: 16px; top: 32px; }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="screen">
+    <div class="map" data-map="live">
+      <div class="scrim-top"></div>
+      <div class="status onmap"><span>14:50</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"><i></i></span></span></div>
+      <div class="maplabel reclabel"><span class="dot"></span><span class="t-label">Kayıt</span><span class="t-data" style="font-size:min(calc(14px * var(--fs)), 19px)">48:12</span></div>
+      <div class="iconbtn recenter" data-icon="target" role="button" aria-label="Konumuma dön"></div>
+      <div class="map-scale"><span>100 m</span><span class="bar" style="width:46px"></span></div>
+      <div class="map-attr">© OpenStreetMap</div>
+    </div>
+
+    <div class="sheet">
+      <div class="inner" style="padding-bottom: 14px;">
+        <div class="row" style="justify-content:space-between">
+          <span class="t-label muted">Bugünkü yürüyüş</span>
+          <span class="gps"><i></i>GPS ±4 m</span>
+        </div>
+
+        <div class="herorow">
+          <div class="t-hero">4,2<span class="t-suffix">km</span></div>
+          <div class="side">
+            <div class="t-label muted">Son km</div>
+            <div class="t-data" style="margin-top: 3px;">12′15″</div>
+          </div>
+        </div>
+
+        <div class="trio" style="margin-top: 14px;">
+          <div><div class="k t-label"><span data-icon="footsteps" data-size="13"></span>Adım</div><div class="v t-data">5.680</div></div>
+          <div><div class="k t-label"><span data-icon="timer" data-size="13"></span>Süre</div><div class="v t-data">48:12</div></div>
+          <div><div class="k t-label"><span data-icon="gauge" data-size="13"></span>Tempo</div><div class="v t-data">11′29″</div></div>
+        </div>
+
+        <div class="splits">
+          <div class="splithead"><span class="t-label muted">Kilometre temposu</span><span class="t-label" style="color:var(--green-text)">En hızlı 10′12″</span></div>
+          <div class="bars">
+            <div class="sbar fast"><i style="height: 36px"></i></div>
+            <div class="sbar"><i style="height: 32px"></i></div>
+            <div class="sbar"><i style="height: 31px"></i></div>
+            <div class="sbar"><i style="height: 30px"></i></div>
+          </div>
+          <div class="splitlabels">
+            <span class="fast">10′12″</span><span>11′30″</span><span>11′57″</span><span>12′15″</span>
+          </div>
+        </div>
+
+        <div class="tools">
+          <div class="tool" role="button"><span data-icon="pin" data-size="18"></span><span class="tl">İşaret</span></div>
+          <div class="tool" role="button"><span data-icon="camera" data-size="18"></span><span class="tl">Fotoğraf</span></div>
+          <div class="tool" role="button"><span data-icon="route" data-size="18"></span><span class="tl">Aralık</span></div>
+        </div>
+
+        <div class="music">
+          <div class="cover" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 34 34" fill="currentColor"><rect x="6" y="13" width="2.4" height="8" rx="1.2"/><rect x="11" y="9" width="2.4" height="16" rx="1.2"/><rect x="16" y="4" width="2.4" height="26" rx="1.2"/><rect x="21" y="10" width="2.4" height="14" rx="1.2"/><rect x="26" y="15" width="2.4" height="4" rx="1.2"/></svg></div>
+          <div style="min-width:0">
+            <div class="mtitle">Bir Şeyler</div>
+            <div class="martist">Deniz Tekin</div>
+          </div>
+          <div class="mctl">
+            <span class="mbtn" data-icon="pause" data-size="18" role="button" aria-label="Müziği duraklat"></span>
+            <span class="mbtn" data-icon="next" data-size="18" role="button" aria-label="Sonraki şarkı"></span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="ctl pause" role="button"><span data-icon="pause" data-size="22"></span><span class="tx"><b>Duraklat</b></span></div>
+          <div class="ctl finish" role="button" aria-label="Bitir, basılı tut"><span data-icon="stop" data-size="22"></span><span class="tx"><b>Bitir</b></span></div>
+        </div>
+        <div class="holdhint t-label muted">Bitirmek için basılı tut</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="proto.js"></script>
+</body>
+</html>

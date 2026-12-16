@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=393, initial-scale=1">
+<title>Ruta · Bugün</title>
+<script>(function(q){var d=document.documentElement;if(q.indexOf("dark")>=0)d.dataset.theme="dark";if(q.indexOf("fs=2")>=0)d.dataset.fs="2";if(q.indexOf("full")>=0)d.dataset.full="1";})(location.search);</script>
+<link rel="stylesheet" href="proto.css">
+<style>
+  .weather { left: 16px; top: 32px; height: 44px; padding: 0 14px; }
+  .settings { position: absolute; right: 16px; top: 32px; }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="screen">
+    <div class="map" data-map="home">
+      <div class="scrim-top"></div>
+      <div class="status onmap"><span>14:50</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"><i></i></span></span></div>
+      <div class="maplabel weather"><span class="t-label">15 Aralık Salı</span><span style="width:1px;height:14px;background:var(--line-strong)"></span><span data-icon="weather-clear" data-size="16"></span><span class="t-data">4°</span></div>
+      <div class="iconbtn settings" data-icon="sliders" role="button" aria-label="Ayarlar"></div>
+      <div class="map-scale"><span>100 m</span><span class="bar" style="width:33px"></span></div>
+      <div class="map-attr">© OpenStreetMap</div>
+    </div>
+
+    <div class="sheet">
+      <div class="inner">
+        <div class="row" style="justify-content:space-between">
+          <span class="t-label muted">Bugün</span>
+          <span class="t-label"><span class="muted">Hedef</span>&nbsp; 10.000</span>
+        </div>
+
+        <div class="t-hero" style="margin-top: 8px;">8.412<span class="t-suffix">adım</span></div>
+
+        <div class="ruler" data-ruler="84" style="margin-top: 8px;"></div>
+        <div class="goalcap">
+          <span class="left"><b>1.588</b> adım kaldı</span>
+          <span class="pct">%84</span>
+        </div>
+
+        <div class="trio" style="margin-top: 12px;">
+          <div><div class="k t-label"><span data-icon="route" data-size="13"></span>Mesafe</div><div class="v t-data">6,2<span class="t-unit">km</span></div></div>
+          <div><div class="k t-label"><span data-icon="timer" data-size="13"></span>Süre</div><div class="v t-data">72<span class="t-unit">dk</span></div></div>
+          <div><div class="k t-label"><span data-icon="gauge" data-size="13"></span>Tempo</div><div class="v t-data">11′39″</div></div>
+        </div>
+
+        <div class="weekhead">
+          <span class="t-label muted">Son 7 gün</span>
+          <span class="streak"><span data-icon="flame" data-size="13"></span>12 gün seri</span>
+        </div>
+        <div class="week7">
+          <div class="wd goal"><div class="track"><i style="height:28px"></i></div><span>Çar</span></div>
+          <div class="wd"><div class="track"><i style="height:23px"></i></div><span>Per</span></div>
+          <div class="wd goal"><div class="track"><i style="height:28px"></i></div><span>Cum</span></div>
+          <div class="wd goal"><div class="track"><i style="height:28px"></i></div><span>Cmt</span></div>
+          <div class="wd goal"><div class="track"><i style="height:28px"></i></div><span>Paz</span></div>
+          <div class="wd"><div class="track"><i style="height:21px"></i></div><span>Pzt</span></div>
+          <div class="wd today"><div class="track"><i style="height:24px"></i></div><span>Sal</span></div>
+        </div>
+
+        <div class="cta">
+          <button class="modebtn" aria-label="Yürüyüş modu: Yürüyüş"><span data-icon="footsteps" data-size="20"></span><span class="ml">Yürüyüş</span><span class="caret" data-icon="chevdown" data-size="16"></span></button>
+          <button class="btn coral"><span data-icon="play" data-size="18" data-fill="1"></span>Başla</button>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="navitem active"><span class="pill"><span data-icon="map" data-size="22"></span></span><span class="lb">Bugün</span></div>
+        <div class="navitem"><span class="pill"><span data-icon="clock" data-size="22"></span></span><span class="lb">Geçmiş</span></div>
+        <div class="navitem"><span class="pill"><span data-icon="chart" data-size="22"></span></span><span class="lb">İstatistik</span></div>
+      </nav>
+    </div>
+  </div>
+</div>
+<script src="proto.js"></script>
+</body>
+</html>
