@@ -58,7 +58,7 @@ object InsightsEngine {
         if (chronic <= 0.0) return null
         val ratio = acute / chronic
         val body = when {
-            ratio < 0.8 -> "Bu hafta yükün düşük — bugün güzel bir tur için uygun zemin var."
+            ratio < 0.8 -> "Bu hafta yükün düşük, bugün güzel bir tur için uygun zemin var."
             ratio > 1.3 -> "Bu hafta yükün yüksek. Dinlenmek de ilerlemenin parçası; bugün sakin geçsin."
             else -> "Yükün dengede: son hafta, 4 haftalık ortalamanla uyumlu gidiyor."
         }
@@ -77,11 +77,11 @@ object InsightsEngine {
         val lastAvg = last28 / 28
         val body = when {
             deltaPercent > 5 ->
-                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım — önceki 28 güne göre %$deltaPercent yukarıdasın."
+                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım, önceki 28 güne göre %$deltaPercent yukarıdasın."
             deltaPercent < -5 ->
-                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım — önceki dönemden %${-deltaPercent} düşük. Küçük bir tur farkı kapatır."
+                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım, önceki dönemden %${-deltaPercent} düşük. Küçük bir tur farkı kapatır."
             else ->
-                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım — tempolu sayılmaz ama istikrarlısın."
+                "Son 28 günde gün başına ${numberFormat.format(lastAvg)} adım, tempolu sayılmaz ama istikrarlısın."
         }
         return Insight("Eğilim", body)
     }
@@ -118,7 +118,7 @@ object InsightsEngine {
                 )
             } else if (diffPercent >= 10) {
                 body.append(
-                    " Hafta sonların hafta içinden %$diffPercent hareketli — hafta sonu insanısın.",
+                    " Hafta sonların hafta içinden %$diffPercent hareketli, hafta sonu insanısın.",
                 )
             }
         }
@@ -157,7 +157,7 @@ object InsightsEngine {
 
     private fun formatPace(secondsPerKm: Double): String {
         val total = secondsPerKm.toInt()
-        return "${total / 60}'${(total % 60).toString().padStart(2, '0')}\""
+        return "${total / 60}′${(total % 60).toString().padStart(2, '0')}″"
     }
 
     private fun List<Double>.averageOrNull(): Double? =

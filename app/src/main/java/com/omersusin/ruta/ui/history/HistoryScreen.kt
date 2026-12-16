@@ -1336,7 +1336,7 @@ fun WorkoutDetailContent(
                         val shown = if (useKm) pace else pace * 1.609344
                         val minutes = shown.toInt() / 60
                         val seconds = (shown.toInt() % 60).toString().padStart(2, '0')
-                        "$minutes'$seconds\"${if (useKm) "" else "/mi"}"
+                        "$minutes′$seconds″${if (useKm) "" else "/mi"}"
                     } ?: "-",
                 )
                 DetailRow(

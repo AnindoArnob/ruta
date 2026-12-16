@@ -1,7 +1,6 @@
 package com.omersusin.ruta
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1277,7 +1276,15 @@ private fun RutaRoot(
             calibrating = calibrating,
             onMarkerClick = { dropManualMarker(null) },
             onCameraClick = { cameraLauncher.launch(null) },
-            onMusicClick = { openMusicApp(context) },
+            onMusicPreviousClick = { NowPlayingListenerService.skipToPrevious() },
+            onMusicPlayPauseClick = {
+                if (nowPlaying.isPlaying) {
+                    NowPlayingListenerService.pause()
+                } else {
+                    NowPlayingListenerService.play()
+                }
+            },
+            onMusicNextClick = { NowPlayingListenerService.skipToNext() },
             nowPlaying = nowPlaying,
             showNowPlaying = settings.showNowPlaying && nowPlayingAccessGranted,
             )
@@ -1624,41 +1631,3 @@ private fun RutaRoot(
     }
 }
 
-/**
- * Opens the user's default music app (Spotify/Deezer/YouTube Music/...).
- * Ruta deliberately does not try to control playback inside other apps:
- * Android offers no supported API for one app to pick tracks or resume
- * playback in another, and workout recording keeps running in
- * StepService in the background meanwhile.
- */
-private fun openMusicApp(context: Context) {
-    val musicIntent = Intent(Intent.ACTION_MAIN)
-        .addCategory(Intent.CATEGORY_APP_MUSIC)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(musicIntent)
-        return
-    } catch (e: ActivityNotFoundException) {
-        // No default music app registered: fall back to known launchers.
-    }
-    val knownPackages = listOf(
-        "com.spotify.music",
-        "deezer.android.app",
-        "com.google.android.apps.youtube.music",
-        "com.google.android.youtube",
-        "com.apple.android.music",
-    )
-    val fallback = knownPackages.firstNotNullOfOrNull { pkg ->
-        context.packageManager.getLaunchIntentForPackage(pkg)
-    }
-    if (fallback != null) {
-        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            context.startActivity(fallback)
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, "Müzik uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
-        }
-    } else {
-        Toast.makeText(context, "Müzik uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
-    }
-}

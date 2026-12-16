@@ -507,43 +507,44 @@ private fun HomeMapLabels(
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            RutaMapGlassPill {
-                Text(
-                    text = dateText.uppercase(locale),
-                    style = RutaType.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
-                    color = tokens.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(112.dp),
-                )
-                if (weatherC != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(tokens.lineStrong),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    RutaIcon(
-                        key = RutaIconKey.WeatherClear,
-                        contentDescription = null,
-                        size = 16.dp,
-                        tint = tokens.ink,
-                    )
-                    Spacer(Modifier.width(6.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                RutaMapGlassPill {
                     Text(
-                        text = "$weatherC°",
-                        fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 14.sp,
-                        lineHeight = 17.sp,
+                        text = dateText.uppercase(locale),
+                        style = RutaType.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
                         color = tokens.ink,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (weatherC != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(14.dp)
+                                .background(tokens.lineStrong),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        RutaIcon(
+                            key = RutaIconKey.WeatherClear,
+                            contentDescription = null,
+                            size = 16.dp,
+                            tint = tokens.ink,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "$weatherC°",
+                            fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            lineHeight = 17.sp,
+                            color = tokens.ink,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             RutaGlassIconButton(
                 icon = RutaIconKey.Sliders,
                 contentDescription = settings,

@@ -65,6 +65,11 @@
     <string name="live_finish_hold_hint">Bitirmek için basılı tut</string>
     <string name="live_recenter">Konumuma dön</string>
     <string name="live_calibration">Kalibrasyon %1$d / %2$d adım</string>
+    <string name="live_music_unknown">Çalan müzik</string>
+    <string name="live_music_previous">Önceki şarkı</string>
+    <string name="live_music_play">Oynat</string>
+    <string name="live_music_pause">Duraklat</string>
+    <string name="live_music_next">Sonraki şarkı</string>
     <!-- Finish, the receipt. -->
     <string name="finish_saved">Kaydedildi %1$s</string>
     <string name="finish_close">Kapat</string>
@@ -210,7 +215,7 @@
     <string name="settings_markers">Marker butonları</string>
     <string name="settings_markers_desc">Canlı ekranda işaret ve fotoğraf butonlarını gösterir.</string>
     <string name="settings_now_playing">Çalan müzik bilgisi</string>
-    <string name="settings_now_playing_desc">Canlı ekranda çalan şarkının kapağını gösterir.</string>
+    <string name="settings_now_playing_desc">Canlı ekranda çalan şarkıyı ve kontrollerini gösterir.</string>
     <string name="settings_now_playing_access">Bildirim erişimi ver</string>
     <string name="settings_hourly_reminder">Saatlik hatırlatma</string>
     <string name="settings_hourly_reminder_desc">Son saatte az adım kaldıysa günde birkaç kez nazikçe haber verir. Kapalıyken hiç bildirim gelmez.</string>

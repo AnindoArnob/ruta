@@ -60,7 +60,7 @@ private fun KitSample() {
         Row {
             RutaStat(label = "Adım", value = "5.680", modifier = Modifier.weight(1f))
             RutaStat(label = "Süre", value = "48:12", modifier = Modifier.weight(1f))
-            RutaStat(label = "Tempo", value = "11'29", unit = "dk/km", modifier = Modifier.weight(1f))
+            RutaStat(label = "Tempo", value = "11′29″", unit = "dk/km", modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(24.dp))
         RutaListRow(label = "Otomatik kayıt", trailing = { RutaSwitch(true, { _ -> }) })

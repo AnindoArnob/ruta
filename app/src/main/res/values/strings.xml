@@ -72,6 +72,11 @@
     <string name="live_finish_hold_hint">Hold to finish</string>
     <string name="live_recenter">Recenter</string>
     <string name="live_calibration">Calibration %1$d / %2$d steps</string>
+    <string name="live_music_unknown">Now playing</string>
+    <string name="live_music_previous">Previous track</string>
+    <string name="live_music_play">Play</string>
+    <string name="live_music_pause">Pause</string>
+    <string name="live_music_next">Next track</string>
     <!-- Finish, the receipt. -->
     <string name="finish_saved">Saved %1$s</string>
     <string name="finish_close">Close</string>
@@ -217,7 +222,7 @@
     <string name="settings_markers">Marker buttons</string>
     <string name="settings_markers_desc">Shows marker and photo buttons on the live screen.</string>
     <string name="settings_now_playing">Now playing</string>
-    <string name="settings_now_playing_desc">Shows the current track cover on the live screen.</string>
+    <string name="settings_now_playing_desc">Shows the current track and playback controls on the live screen.</string>
     <string name="settings_now_playing_access">Grant notification access</string>
     <string name="settings_hourly_reminder">Hourly reminder</string>
     <string name="settings_hourly_reminder_desc">Gently pings a few times a day when steps are low this hour. No notifications when off.</string>

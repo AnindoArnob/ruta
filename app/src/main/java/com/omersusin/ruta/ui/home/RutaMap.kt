@@ -42,6 +42,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.Style
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -52,7 +53,9 @@ import org.maplibre.geojson.Point
 
 // Positron (muted Carto light) instead of Liberty: pale roads, quiet labels,
 // so the coral route is the only saturated thing on screen (design D rule).
-private const val LIBERTY_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+// Dark mode uses the bundled asset re-colored with design/tokens.json map.dark.
+private const val POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+private const val DARK_STYLE_ASSET = "map_style_dark.json"
 private const val NOW_SOURCE = "ruta-now"
 private const val NOW_HALO_LAYER = "ruta-now-halo"
 private const val NOW_LAYER = "ruta-now-dot"
@@ -64,20 +67,15 @@ private const val BREAK_LAYER = "ruta-breaks-layer"
 private const val MARKER_SOURCE = "ruta-markers"
 private const val MARKER_LAYER = "ruta-markers-layer"
 
-// Map palette from design/tokens.json (light map style; the route is coral).
-private const val MAP_ROUTE = "#D9482A"
-private const val MAP_ROUTE_UNDER = "#F1EEE4"
-private const val MAP_AMBER = "#915D12"
-private const val MAP_MARKER = "#7C3AED"
-
 // Fallback camera until the first GPS fix (roughly Türkiye center, zoomed out).
 private val FALLBACK_CENTER = LatLng(39.0, 35.0)
 
 /**
- * Full-bleed MapLibre map (OpenFreeMap liberty style, no API key).
+ * Full-bleed MapLibre map (OpenFreeMap Positron in light, bundled dark
+ * Positron re-colored from design tokens; no API key).
  *
  * Shows a coral "now" dot (with halo) at [nowPoint] and draws [routePoints]
- * as a coral line with a white casing. With [followLocation] the camera
+ * as a coral line with a paper casing. With [followLocation] the camera
  * follows every fix (live workout); otherwise it centers on the first fix
  * only and then leaves the camera alone. [recenterSignal] bumps the camera
  * back onto [nowPoint] with the 320ms route timing; the app draws its own
@@ -95,9 +93,17 @@ fun RutaMap(
     recenterSignal: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = RutaThemeTokens.extended
+    val darkStyle = tokens.isDark
+    val routeColor = tokens.coral
+    val routeUnder = tokens.mapRouteUnder
+    val breakColor = tokens.amber
+    val markerColor = tokens.markerViolet
     val context = LocalContext.current
     var retryKey by remember { mutableIntStateOf(0) }
-    val mapView = remember(retryKey) {
+    // A theme switch recreates the MapView so the whole style, overlays and
+    // caches rebuild in the new palette; toggling theme is rare.
+    val mapView = remember(retryKey, darkStyle) {
         MapLibre.getInstance(context.applicationContext)
         MapView(context).also { it.onCreate(null) }
     }
@@ -159,7 +165,15 @@ fun RutaMap(
                 isLogoEnabled = false
                 isAttributionEnabled = false
             }
-            map.setStyle(LIBERTY_STYLE_URL) { style ->
+            val styleBuilder = if (darkStyle) {
+                val json = context.assets.open(DARK_STYLE_ASSET)
+                    .bufferedReader()
+                    .use { it.readText() }
+                Style.Builder().fromJson(json)
+            } else {
+                Style.Builder().fromUri(POSITRON_STYLE_URL)
+            }
+            map.setStyle(styleBuilder) { style ->
                 val now = GeoJsonSource(
                     NOW_SOURCE,
                     FeatureCollection.fromFeatures(emptyList<Feature>()),
@@ -169,15 +183,15 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(NOW_HALO_LAYER, NOW_SOURCE).withProperties(
                         PropertyFactory.circleRadius(14f),
-                        PropertyFactory.circleColor(MAP_ROUTE),
+                        PropertyFactory.circleColor(routeColor),
                         PropertyFactory.circleOpacity(0.20f),
                     ),
                 )
                 style.addLayer(
                     CircleLayer(NOW_LAYER, NOW_SOURCE).withProperties(
                         PropertyFactory.circleRadius(7f),
-                        PropertyFactory.circleColor(MAP_ROUTE),
-                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
+                        PropertyFactory.circleColor(routeColor),
+                        PropertyFactory.circleStrokeColor(routeUnder),
                         PropertyFactory.circleStrokeWidth(3f),
                     ),
                 )
@@ -189,7 +203,7 @@ fun RutaMap(
                 routeSource = route
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(MAP_ROUTE_UNDER),
+                        PropertyFactory.lineColor(routeUnder),
                         PropertyFactory.lineWidth(10f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -197,7 +211,7 @@ fun RutaMap(
                 )
                 style.addLayer(
                     LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(MAP_ROUTE),
+                        PropertyFactory.lineColor(routeColor),
                         PropertyFactory.lineWidth(4f),
                         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -212,8 +226,8 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(BREAK_LAYER, BREAK_SOURCE).withProperties(
                         PropertyFactory.circleRadius(9f),
-                        PropertyFactory.circleColor(MAP_AMBER),
-                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
+                        PropertyFactory.circleColor(breakColor),
+                        PropertyFactory.circleStrokeColor(routeUnder),
                         PropertyFactory.circleStrokeWidth(2.5f),
                     ),
                 )
@@ -226,8 +240,8 @@ fun RutaMap(
                 style.addLayer(
                     CircleLayer(MARKER_LAYER, MARKER_SOURCE).withProperties(
                         PropertyFactory.circleRadius(9f),
-                        PropertyFactory.circleColor(MAP_MARKER),
-                        PropertyFactory.circleStrokeColor(MAP_ROUTE_UNDER),
+                        PropertyFactory.circleColor(markerColor),
+                        PropertyFactory.circleStrokeColor(routeUnder),
                         PropertyFactory.circleStrokeWidth(2.5f),
                     ),
                 )

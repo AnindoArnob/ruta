@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -114,7 +115,9 @@ fun LiveWorkoutContent(
     calibrating: Boolean = false,
     onMarkerClick: () -> Unit = {},
     onCameraClick: () -> Unit = {},
-    onMusicClick: () -> Unit = {},
+    onMusicPreviousClick: () -> Unit = {},
+    onMusicPlayPauseClick: () -> Unit = {},
+    onMusicNextClick: () -> Unit = {},
     nowPlaying: NowPlayingUiState = NowPlayingUiState(),
     showNowPlaying: Boolean = false,
 ) {
@@ -402,7 +405,9 @@ fun LiveWorkoutContent(
                         Spacer(Modifier.height(10.dp))
                         MusicStrip(
                             nowPlaying = nowPlaying,
-                            onMusicClick = onMusicClick,
+                            onPreviousClick = onMusicPreviousClick,
+                            onPlayPauseClick = onMusicPlayPauseClick,
+                            onNextClick = onMusicNextClick,
                         )
                     }
 
@@ -606,16 +611,24 @@ private fun ToolsRow(
 @Composable
 private fun MusicStrip(
     nowPlaying: NowPlayingUiState,
-    onMusicClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
-    val coverSize = if (LocalDensity.current.fontScale >= 1.5f) 44.dp else 34.dp
+    val fontScale = LocalDensity.current.fontScale
+    val coverSize = if (fontScale >= 1.5f) 44.dp else 36.dp
     val titleStyle = RutaType.body.copy(
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 16.sp,
     )
     val artistStyle = RutaType.small.copy(fontSize = 11.sp, lineHeight = 14.sp)
+    val titleText = if (nowPlaying.title.isBlank()) {
+        stringResource(R.string.live_music_unknown)
+    } else {
+        nowPlaying.title
+    }
     val shape = RoundedCornerShape(RutaRadii.lg)
     Row(
         modifier = Modifier
@@ -624,8 +637,7 @@ private fun MusicStrip(
             .clip(shape)
             .background(tokens.surface)
             .border(1.dp, tokens.line, shape)
-            .clickable(role = Role.Button, onClick = onMusicClick)
-            .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val artwork = nowPlaying.artwork
@@ -633,8 +645,7 @@ private fun MusicStrip(
             modifier = Modifier
                 .size(coverSize)
                 .clip(RoundedCornerShape(RutaRadii.sm))
-                .background(tokens.surface2)
-                .border(1.dp, tokens.line, RoundedCornerShape(RutaRadii.sm)),
+                .background(tokens.ink),
             contentAlignment = Alignment.Center,
         ) {
             if (artwork != null) {
@@ -649,20 +660,20 @@ private fun MusicStrip(
                     key = RutaIconKey.Music,
                     contentDescription = null,
                     size = 20.dp,
-                    tint = tokens.ink,
+                    tint = tokens.paper,
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = nowPlaying.title,
+                text = titleText,
                 style = titleStyle,
                 color = tokens.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (nowPlaying.artist.isNotBlank()) {
+            if (nowPlaying.artist.isNotBlank() && fontScale < 1.8f) {
                 Text(
                     text = nowPlaying.artist,
                     style = artistStyle,
@@ -672,25 +683,50 @@ private fun MusicStrip(
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(2.dp))
+        MusicControlButton(
+            icon = RutaIconKey.Back,
+            description = stringResource(R.string.live_music_previous),
+            onClick = onPreviousClick,
+        )
+        MusicControlButton(
+            icon = if (nowPlaying.isPlaying) RutaIconKey.Pause else RutaIconKey.Play,
+            description = if (nowPlaying.isPlaying) {
+                stringResource(R.string.live_music_pause)
+            } else {
+                stringResource(R.string.live_music_play)
+            },
+            onClick = onPlayPauseClick,
+        )
+        MusicControlButton(
+            icon = RutaIconKey.Next,
+            description = stringResource(R.string.live_music_next),
+            onClick = onNextClick,
+        )
+    }
+}
+
+@Composable
+private fun MusicControlButton(
+    icon: RutaIconKey,
+    description: String,
+    onClick: () -> Unit,
+) {
+    val tokens = RutaThemeTokens.extended
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(RutaRadii.md))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
         RutaIcon(
-            key = if (nowPlaying.isPlaying) RutaIconKey.Pause else RutaIconKey.Play,
+            key = icon,
             contentDescription = null,
             size = 18.dp,
             tint = tokens.ink,
         )
-        Spacer(Modifier.width(6.dp))
-        Box(
-            modifier = Modifier.size(36.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            RutaIcon(
-                key = RutaIconKey.Next,
-                contentDescription = null,
-                size = 18.dp,
-                tint = tokens.ink,
-            )
-        }
     }
 }
 
