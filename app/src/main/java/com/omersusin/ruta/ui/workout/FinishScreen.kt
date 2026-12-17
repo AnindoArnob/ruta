@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 import com.omersusin.ruta.data.DistanceUnits
 import com.omersusin.ruta.ui.components.RutaButton
+import com.omersusin.ruta.ui.components.LocalRutaGlassBackdrop
 import com.omersusin.ruta.ui.components.RutaButtonVariant
 import com.omersusin.ruta.ui.components.RutaGlassIconButton
 import com.omersusin.ruta.ui.components.RutaHaptic
@@ -64,6 +66,7 @@ import com.omersusin.ruta.ui.components.RutaStamp
 import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
+import com.omersusin.ruta.ui.components.rememberRutaGlassBackdropState
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.home.MapAttributionChip
@@ -224,6 +227,8 @@ fun FinishContent(
 
     Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
         Box(modifier = Modifier.fillMaxWidth().height(mapHeight)) {
+            val glassBackdrop = rememberRutaGlassBackdropState()
+            CompositionLocalProvider(LocalRutaGlassBackdrop provides glassBackdrop) {
             RutaMap(
                 nowPoint = summary.routePoints.lastOrNull(),
                 routePoints = summary.routePoints,
@@ -267,6 +272,7 @@ fun FinishContent(
                     .align(Alignment.BottomEnd)
                     .padding(end = 12.dp, bottom = 24.dp),
             )
+            }
         }
 
         Box(

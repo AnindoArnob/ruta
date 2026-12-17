@@ -55,7 +55,7 @@ val RutaAmber = RutaDataSlow
 val RutaMapBg = Color(0xFFE7E2D5)
 val RutaHeat1 = Color(0xFFDCD5C2)
 val RutaHeat2 = Color(0xFFC4BBA4)
-val RutaGlass = Color(0xE6F1EEE4)
+val RutaGlass = Color(0x85F1EEE4)
 
 // Legacy names kept so unmigrated call sites compile.
 val RutaCoralDeep = RutaCoralText
@@ -85,7 +85,7 @@ val RutaAmberDark = RutaDataSlowDark
 val RutaMapBgDark = Color(0xFF1A2027)
 val RutaHeat1Dark = Color(0xFF232C35)
 val RutaHeat2Dark = Color(0xFF36414D)
-val RutaGlassDark = Color(0xDB12161C)
+val RutaGlassDark = Color(0x8C12161C)
 
 val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_regular, FontWeight.Normal),

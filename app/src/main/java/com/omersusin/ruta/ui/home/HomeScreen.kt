@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import com.omersusin.ruta.ui.components.RutaGoalRuler
 import com.omersusin.ruta.ui.components.RutaHaptic
 import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
+import com.omersusin.ruta.ui.components.LocalRutaGlassBackdrop
 import com.omersusin.ruta.ui.components.RutaLabel
 import com.omersusin.ruta.ui.components.RutaMapGlassPill
 import com.omersusin.ruta.ui.components.RutaModeButton
@@ -61,6 +63,7 @@ import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.RutaWeekStrip
+import com.omersusin.ruta.ui.components.rememberRutaGlassBackdropState
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.theme.InstrumentSans
 import com.omersusin.ruta.ui.theme.RutaRadii
@@ -215,6 +218,8 @@ fun HomeContent(
         val panelMaxHeight = maxHeight * 0.62f
         Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val glassBackdrop = rememberRutaGlassBackdropState()
+                CompositionLocalProvider(LocalRutaGlassBackdrop provides glassBackdrop) {
                 RutaMap(
                     nowPoint = nowPoint,
                     routePoints = routePoints,
@@ -260,6 +265,7 @@ fun HomeContent(
                         secondaryLabel = stringResource(R.string.home_calibration_skip),
                         onSecondary = onCalibrateDismiss,
                     )
+                }
                 }
             }
 

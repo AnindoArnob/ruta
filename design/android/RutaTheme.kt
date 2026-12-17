@@ -61,7 +61,7 @@ val RutaLight = RutaColors(
     mapBg = Color(0xFFE7E2D5),
     heat1 = Color(0xFFDCD5C2),
     heat2 = Color(0xFFC4BBA4),
-    glass = Color(0xE6F1EEE4)
+    glass = Color(0x85F1EEE4)
 )
 
 val RutaDark = RutaColors(
@@ -82,7 +82,7 @@ val RutaDark = RutaColors(
     mapBg = Color(0xFF1A2027),
     heat1 = Color(0xFF232C35),
     heat2 = Color(0xFF36414D),
-    glass = Color(0xDB12161C)
+    glass = Color(0x8C12161C)
 )
 
 val LocalRutaColors = staticCompositionLocalOf { RutaLight }

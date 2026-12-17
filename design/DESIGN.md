@@ -251,7 +251,7 @@ The reference is HTML only because it was drawn as a prototype. In the app:
 - Use `tokens.json` as the source (colour roles, radii, type styles). `android/RutaTheme.kt` is a Compose starting point generated from it; it assumes Kotlin + Jetpack Compose and has **not been compiled**. If the app uses XML/Views, map the same tokens to `themes.xml`, `colors.xml` (with `values-night`), `dimens.xml`, `font/`.
 - Fonts to `res/font` (lowercase + underscores). Turn on tabular figures (`tnum`).
 - px in the reference = dp in the app; type px = sp (so system font scale works; test at 200%).
-- Glass chips: `Modifier.blur` is not the same as backdrop blur; use a solid `glass` colour (86-90% opacity) if backdrop blur is unavailable. The look survives without blur.
+- Glass chips: `Modifier.blur` is not the same as backdrop blur. The map glass surfaces blur a snapshot of the map behind the chip and tint it with the translucent `glass` colour. If the snapshot is not ready yet, the tint alone still keeps the ink readable.
 - The route thumbnail and map must be drawn from real data; the generators in `proto.js` only stand in for it.
 - Keep names: `RutaColors.paper`, `ink`, `coral` ... map one-to-one to the CSS variables so screenshots and code stay comparable.
 

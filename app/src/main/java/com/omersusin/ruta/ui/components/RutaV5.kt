@@ -36,7 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +46,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -829,6 +834,7 @@ fun RutaGlassIconButton(
         color = tokens.glass,
         border = BorderStroke(if (round) 1.5.dp else 1.dp, tokens.lineStrong),
         elevation = 4.dp,
+        frosted = true,
     ) {
         RutaIcon(key = icon, contentDescription = null, size = iconSize, tint = tokens.ink)
     }
@@ -840,7 +846,7 @@ fun RutaGlassIconButton(
  * rectangle that hardware shadows draw over glass content on Android 17.
  */
 @Composable
-private fun RutaGlassLayer(
+internal fun RutaGlassLayer(
     shape: Shape,
     border: BorderStroke,
     elevation: Dp,
@@ -849,8 +855,9 @@ private fun RutaGlassLayer(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
+    var glassBounds by remember { mutableStateOf(Rect.Zero) }
     Box(
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { glassBounds = it.boundsInRoot() },
         propagateMinConstraints = true,
         contentAlignment = contentAlignment,
     ) {
@@ -859,14 +866,18 @@ private fun RutaGlassLayer(
         }
         CompositionLocalProvider(LocalContentColor provides tokens.ink) {
             Box(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(tokens.glass)
-                    .border(border, shape),
+                modifier = Modifier.clip(shape),
                 propagateMinConstraints = true,
                 contentAlignment = contentAlignment,
-                content = content,
-            )
+            ) {
+                RutaGlassBackdropLayer(
+                    bounds = glassBounds,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(Modifier.matchParentSize().background(tokens.glass))
+                content()
+                Box(Modifier.matchParentSize().border(border, shape))
+            }
         }
     }
 }
@@ -1120,6 +1131,7 @@ private fun RutaPressSurface(
     color: Color,
     border: BorderStroke?,
     elevation: Dp,
+    frosted: Boolean = false,
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -1135,8 +1147,16 @@ private fun RutaPressSurface(
         ),
         label = "rutaPressSurface",
     )
+    var glassBounds by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier = modifier
+            .then(
+                if (frosted) {
+                    Modifier.onGloballyPositioned { glassBounds = it.boundsInRoot() }
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(
                 interactionSource = interaction,
@@ -1150,15 +1170,33 @@ private fun RutaPressSurface(
         if (!tokens.isDark && elevation > 0.dp) {
             Box(Modifier.matchParentSize().shadow(elevation, shape, clip = false))
         }
-        Box(
-            modifier = Modifier
-                .clip(shape)
-                .background(color)
-                .then(if (border != null) Modifier.border(border, shape) else Modifier),
-            propagateMinConstraints = true,
-            contentAlignment = contentAlignment,
-            content = content,
-        )
+        if (frosted) {
+            Box(
+                modifier = Modifier.clip(shape),
+                propagateMinConstraints = true,
+                contentAlignment = contentAlignment,
+            ) {
+                RutaGlassBackdropLayer(
+                    bounds = glassBounds,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(Modifier.matchParentSize().background(color))
+                content()
+                if (border != null) {
+                    Box(Modifier.matchParentSize().border(border, shape))
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(color)
+                    .then(if (border != null) Modifier.border(border, shape) else Modifier),
+                propagateMinConstraints = true,
+                contentAlignment = contentAlignment,
+                content = content,
+            )
+        }
     }
 }
 

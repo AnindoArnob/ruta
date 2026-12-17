@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ import com.omersusin.ruta.R
 import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.service.LiveWorkoutState
 import com.omersusin.ruta.service.NowPlayingUiState
+import com.omersusin.ruta.ui.components.LocalRutaGlassBackdrop
 import com.omersusin.ruta.ui.components.RutaGlassIconButton
 import com.omersusin.ruta.ui.components.RutaGpsPill
 import com.omersusin.ruta.ui.components.RutaHaptic
@@ -77,6 +79,7 @@ import com.omersusin.ruta.ui.components.RutaMapGlassPill
 import com.omersusin.ruta.ui.components.RutaSheet
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
+import com.omersusin.ruta.ui.components.rememberRutaGlassBackdropState
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.home.MapAttributionChip
@@ -211,6 +214,8 @@ fun LiveWorkoutContent(
         val panelMaxHeight = maxHeight * 0.70f
         Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val glassBackdrop = rememberRutaGlassBackdropState()
+                CompositionLocalProvider(LocalRutaGlassBackdrop provides glassBackdrop) {
                 RutaMap(
                     nowPoint = nowPoint,
                     routePoints = routePoints,
@@ -273,6 +278,7 @@ fun LiveWorkoutContent(
                         .align(Alignment.BottomEnd)
                         .padding(end = 12.dp, bottom = 24.dp),
                 )
+                }
             }
 
             RutaSheet {

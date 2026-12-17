@@ -1,7 +1,6 @@
 package com.omersusin.ruta.ui.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
@@ -26,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
+import com.omersusin.ruta.ui.components.RutaGlassLayer
 import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
@@ -39,47 +38,48 @@ import com.omersusin.ruta.ui.theme.RutaThemeTokens
 fun MapScaleChip(modifier: Modifier = Modifier) {
     val tokens = RutaThemeTokens.extended
     val shape = RoundedCornerShape(RutaRadii.xs)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(tokens.glass)
-            .border(1.dp, tokens.lineStrong, shape)
-            .padding(horizontal = 7.dp, vertical = 5.dp),
+    RutaGlassLayer(
+        shape = shape,
+        border = BorderStroke(1.dp, tokens.lineStrong),
+        elevation = 0.dp,
+        modifier = modifier,
     ) {
-        Text(
-            text = stringResource(R.string.map_scale_100m),
-            fontFamily = JetBrainsMono,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
-            color = tokens.muted,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .width(33.dp)
-                .height(5.dp)
-                .drawBehind {
-                    val stroke = 1.dp.toPx()
-                    drawLine(
-                        color = tokens.muted,
-                        start = Offset(0f, 0f),
-                        end = Offset(0f, size.height),
-                        strokeWidth = stroke,
-                    )
-                    drawLine(
-                        color = tokens.muted,
-                        start = Offset(size.width, 0f),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = stroke,
-                    )
-                    drawLine(
-                        color = tokens.muted,
-                        start = Offset(0f, size.height - stroke / 2f),
-                        end = Offset(size.width, size.height - stroke / 2f),
-                        strokeWidth = stroke,
-                    )
-                },
-        )
+        Column(modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
+            Text(
+                text = stringResource(R.string.map_scale_100m),
+                fontFamily = JetBrainsMono,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                color = tokens.muted,
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .width(33.dp)
+                    .height(5.dp)
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = tokens.muted,
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, size.height),
+                            strokeWidth = stroke,
+                        )
+                        drawLine(
+                            color = tokens.muted,
+                            start = Offset(size.width, 0f),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = stroke,
+                        )
+                        drawLine(
+                            color = tokens.muted,
+                            start = Offset(0f, size.height - stroke / 2f),
+                            end = Offset(size.width, size.height - stroke / 2f),
+                            strokeWidth = stroke,
+                        )
+                    },
+            )
+        }
     }
 }
 
@@ -103,17 +103,20 @@ fun MapAttributionChip(modifier: Modifier = Modifier) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = stringResource(R.string.map_attribution),
-            fontFamily = JetBrainsMono,
-            fontSize = 10.sp,
-            lineHeight = 11.sp,
-            color = tokens.muted,
-            modifier = Modifier
-                .clip(shape)
-                .background(tokens.glass)
-                .border(1.dp, tokens.lineStrong, shape)
-                .padding(horizontal = 7.dp, vertical = 4.dp),
-        )
+        RutaGlassLayer(
+            shape = shape,
+            border = BorderStroke(1.dp, tokens.lineStrong),
+            elevation = 0.dp,
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.map_attribution),
+                fontFamily = JetBrainsMono,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                color = tokens.muted,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            )
+        }
     }
 }

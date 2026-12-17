@@ -46,7 +46,7 @@
   --shadow-float: 0 1px 0 rgba(21, 26, 33, 0.04), 0 8px 18px -8px rgba(21, 26, 33, 0.34);
   --shadow-sheet: 0 -14px 30px -14px rgba(21, 26, 33, 0.34);
   --shadow-coral: 0 12px 22px -12px rgba(217, 72, 42, 0.62);
-  --glass: rgba(241, 238, 228, 0.9);
+  --glass: rgba(241, 238, 228, 0.52);
 }
 
 html[data-fs="2"] { --fs: 2; --fsd: 1.35; }
@@ -77,7 +77,7 @@ html[data-theme="dark"],
   --shadow-float: 0 1px 0 rgba(237, 234, 224, 0.05) inset, 0 8px 18px -8px rgba(0, 0, 0, 0.7);
   --shadow-sheet: 0 -1px 0 rgba(237, 234, 224, 0.07), 0 -14px 30px -14px rgba(0, 0, 0, 0.75);
   --shadow-coral: 0 12px 22px -12px rgba(232, 96, 63, 0.55);
-  --glass: rgba(18, 22, 28, 0.86);
+  --glass: rgba(18, 22, 28, 0.55);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

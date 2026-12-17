@@ -1,5 +1,9 @@
 package com.omersusin.ruta.ui.home
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,18 +23,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.omersusin.ruta.R
+import com.omersusin.ruta.ui.components.LocalRutaGlassBackdrop
 import com.omersusin.ruta.ui.components.RutaButton
 import com.omersusin.ruta.ui.components.RutaButtonVariant
 import com.omersusin.ruta.ui.components.RutaCard
+import com.omersusin.ruta.ui.components.RutaGlassBackdropState
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,6 +50,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMap.OnCameraIdleListener
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
@@ -72,6 +82,59 @@ private const val MARKER_LAYER = "ruta-markers-layer"
 private val FALLBACK_CENTER = LatLng(39.0, 35.0)
 
 /**
+ * MapView that returns a blank overlay bitmap for MapLibre snapshots.
+ * The stock implementation builds a drawing cache of the whole view,
+ * which is unnecessary here: the glass only needs the map content and
+ * the cache can be unavailable on hardware accelerated windows.
+ */
+private class RutaMapView(context: Context) : MapView(context) {
+    override fun getViewContent(): Bitmap? =
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * Captures the map viewport for the frosted glass controls. MapLibre's
+ * snapshot readback is expensive, so requests are serialized and at most
+ * one is in flight; camera idle and the live follow loop drive refreshes.
+ */
+private class GlassSnapshotRequester(
+    private val mapView: MapView,
+    private val map: MapLibreMap,
+    private val backdrop: RutaGlassBackdropState,
+) {
+    private val handler = Handler(Looper.getMainLooper())
+    private var inFlight = false
+    private var released = false
+    private val timeout = Runnable { inFlight = false }
+    private val idleListener = OnCameraIdleListener { request() }
+
+    fun attach() {
+        map.addOnCameraIdleListener(idleListener)
+    }
+
+    fun detach() {
+        released = true
+        map.removeOnCameraIdleListener(idleListener)
+        handler.removeCallbacks(timeout)
+    }
+
+    fun request() {
+        if (inFlight || released || mapView.isDestroyed) return
+        inFlight = true
+        handler.postDelayed(timeout, 2500L)
+        map.snapshot { bitmap ->
+            handler.post {
+                handler.removeCallbacks(timeout)
+                inFlight = false
+                if (!released && !mapView.isDestroyed) {
+                    backdrop.updateSnapshot(bitmap)
+                }
+            }
+        }
+    }
+}
+
+/**
  * Full-bleed MapLibre map (OpenFreeMap Positron in light, bundled dark
  * Positron re-colored from design tokens; no API key).
  *
@@ -95,6 +158,7 @@ fun RutaMap(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
+    val glassBackdrop = LocalRutaGlassBackdrop.current
     val darkStyle = tokens.isDark
     val routeColor = tokens.coral.toArgb()
     val routeUnder = tokens.mapRouteUnder.toArgb()
@@ -106,7 +170,7 @@ fun RutaMap(
     // caches rebuild in the new palette; toggling theme is rare.
     val mapView = remember(retryKey, darkStyle) {
         MapLibre.getInstance(context.applicationContext)
-        MapView(context).also { it.onCreate(null) }
+        RutaMapView(context).also { it.onCreate(null) }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -143,6 +207,56 @@ fun RutaMap(
     val currentNowPoint by rememberUpdatedState(nowPoint)
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
     var showLoadError by remember(mapView) { mutableStateOf(false) }
+
+    val snapshotRequester = remember(mapView, libreMap, styleLoaded, glassBackdrop) {
+        val map = libreMap
+        val backdrop = glassBackdrop
+        if (map != null && styleLoaded && backdrop != null) {
+            GlassSnapshotRequester(mapView, map, backdrop)
+        } else {
+            null
+        }
+    }
+
+    DisposableEffect(snapshotRequester) {
+        val requester = snapshotRequester
+        if (requester == null) {
+            onDispose { }
+        } else {
+            requester.attach()
+            onDispose { requester.detach() }
+        }
+    }
+
+    LaunchedEffect(snapshotRequester, followLocation) {
+        val requester = snapshotRequester ?: return@LaunchedEffect
+        delay(600)
+        requester.request()
+        if (followLocation) {
+            while (isActive) {
+                delay(1000)
+                requester.request()
+            }
+        } else {
+            // Tiles can still be streaming in when the first snapshot lands.
+            delay(1200)
+            requester.request()
+        }
+    }
+
+    LaunchedEffect(
+        snapshotRequester,
+        routePoints.size,
+        routeSegments.sumOf { it.size },
+        breakPoints.size,
+        markerPoints.size,
+        nowPoint != null,
+    ) {
+        val requester = snapshotRequester ?: return@LaunchedEffect
+        if (followLocation) return@LaunchedEffect
+        delay(600)
+        requester.request()
+    }
 
     LaunchedEffect(recenterSignal) {
         if (recenterSignal == 0) return@LaunchedEffect
@@ -269,7 +383,11 @@ fun RutaMap(
         if (!styleLoaded) showLoadError = true
     }
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            glassBackdrop?.updateMapBounds(coordinates.boundsInRoot())
+        },
+    ) {
     AndroidView(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
