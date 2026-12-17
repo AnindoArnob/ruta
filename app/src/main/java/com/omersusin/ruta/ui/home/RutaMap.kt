@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -95,10 +96,10 @@ fun RutaMap(
 ) {
     val tokens = RutaThemeTokens.extended
     val darkStyle = tokens.isDark
-    val routeColor = tokens.coral
-    val routeUnder = tokens.mapRouteUnder
-    val breakColor = tokens.amber
-    val markerColor = tokens.markerViolet
+    val routeColor = tokens.coral.toArgb()
+    val routeUnder = tokens.mapRouteUnder.toArgb()
+    val breakColor = tokens.amber.toArgb()
+    val markerColor = tokens.markerViolet.toArgb()
     val context = LocalContext.current
     var retryKey by remember { mutableIntStateOf(0) }
     // A theme switch recreates the MapView so the whole style, overlays and
