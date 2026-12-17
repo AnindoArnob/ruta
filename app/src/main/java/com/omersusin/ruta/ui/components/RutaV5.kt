@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -636,6 +637,8 @@ fun RutaSettingsRow(
     val valueSize = min(12.5f * fontScale, 14f) / fontScale
     val pressedTint = if (tokens.isDark) 0.06f else 0.045f
     val showIcon = fontScale < 1.8f
+    val hasSubtitle = subtitle != null
+    val subtitleMaxLines = if (fontScale >= 1.5f) 4 else 2
     Column(modifier.fillMaxWidth()) {
         if (dividerAbove) {
             Box(
@@ -657,7 +660,12 @@ fun RutaSettingsRow(
                         Modifier
                     },
                 )
-                .padding(start = 12.dp, end = 14.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 14.dp,
+                    top = if (hasSubtitle) 12.dp else 0.dp,
+                    bottom = if (hasSubtitle) 12.dp else 0.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showIcon) {
@@ -682,13 +690,13 @@ fun RutaSettingsRow(
                         text = subtitle,
                         style = RutaType.small,
                         color = tokens.muted,
-                        maxLines = 3,
+                        maxLines = subtitleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (value != null) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = value,
                     fontFamily = JetBrainsMono,
@@ -698,14 +706,16 @@ fun RutaSettingsRow(
                     letterSpacing = (-0.1).sp,
                     color = valueColor ?: tokens.muted,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp),
                 )
             }
             if (trailing != null) {
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(12.dp))
                 trailing()
             }
             if (onClick != null && trailing == null) {
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(10.dp))
                 RutaIcon(
                     key = RutaIconKey.Chev,
                     contentDescription = null,
@@ -1173,7 +1183,6 @@ private fun RutaPressSurface(
         if (frosted) {
             Box(
                 modifier = Modifier.clip(shape),
-                propagateMinConstraints = true,
                 contentAlignment = contentAlignment,
             ) {
                 RutaGlassBackdropLayer(
@@ -1192,7 +1201,6 @@ private fun RutaPressSurface(
                     .clip(shape)
                     .background(color)
                     .then(if (border != null) Modifier.border(border, shape) else Modifier),
-                propagateMinConstraints = true,
                 contentAlignment = contentAlignment,
                 content = content,
             )

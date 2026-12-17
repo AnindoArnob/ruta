@@ -412,6 +412,7 @@ fun HomeContent(
                                         key = RutaIconKey.Play,
                                         contentDescription = null,
                                         size = 18.dp,
+                                        filled = true,
                                     )
                                 },
                             )

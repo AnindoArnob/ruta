@@ -260,6 +260,7 @@ fun FinishContent(
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(end = 16.dp, top = 32.dp),
+                iconSize = 19.dp,
             )
 
             MapScaleChip(

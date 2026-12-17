@@ -176,11 +176,11 @@ private val PathData: Map<RutaIconKey, String> = mapOf(
     RutaIconKey.Star to "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z",
 )
 
-private val VectorCache = HashMap<Pair<RutaIconKey, Float>, ImageVector>()
+private val VectorCache = HashMap<Triple<RutaIconKey, Float, Boolean>, ImageVector>()
 
-private fun rutaVector(key: RutaIconKey, strokeWidth: Float): ImageVector =
+private fun rutaVector(key: RutaIconKey, strokeWidth: Float, filled: Boolean): ImageVector =
     synchronized(VectorCache) {
-        VectorCache.getOrPut(key to strokeWidth) {
+        VectorCache.getOrPut(Triple(key, strokeWidth, filled)) {
             ImageVector.Builder(
                 name = "Ruta/${key.name}",
                 defaultWidth = 24.dp,
@@ -189,8 +189,8 @@ private fun rutaVector(key: RutaIconKey, strokeWidth: Float): ImageVector =
                 viewportHeight = 24f,
             ).addPath(
                 pathData = addPathNodes(PathData.getValue(key)),
-                fill = null,
-                stroke = SolidColor(Color.Black),
+                fill = if (filled) SolidColor(Color.Black) else null,
+                stroke = if (filled) null else SolidColor(Color.Black),
                 strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
@@ -210,9 +210,10 @@ fun RutaIcon(
     size: Dp = 24.dp,
     tint: Color = LocalContentColor.current,
     active: Boolean = false,
+    filled: Boolean = false,
 ) {
     Icon(
-        imageVector = rutaVector(key, if (active) 2.2f else 2f),
+        imageVector = rutaVector(key, if (active) 2.2f else 2f, filled),
         contentDescription = contentDescription,
         modifier = modifier.size(size),
         tint = tint,

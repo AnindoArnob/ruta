@@ -386,15 +386,32 @@ fun SettingsContent(
                     },
                 )
                 if (settings.autoRecordEnabled) {
+                    val showIcon = fontScale < 1.8f
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = if (showIcon) 56.dp else 0.dp)
+                            .height(1.dp)
+                            .background(tokens.line),
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = if (fontScale < 1.8f) 56.dp else 12.dp,
+                                start = if (showIcon) 56.dp else 12.dp,
                                 end = 14.dp,
+                                top = 12.dp,
                                 bottom = 12.dp,
                             ),
                     ) {
+                        Text(
+                            text = stringResource(R.string.settings_auto_record_delay),
+                            style = RutaType.small,
+                            color = tokens.muted,
+                            maxLines = if (fontScale >= 1.5f) 4 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(10.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -427,12 +444,6 @@ fun SettingsContent(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.settings_auto_record_delay),
-                            style = RutaType.small,
-                            color = tokens.muted,
-                        )
                     }
                 }
                 RutaSettingsRow(
