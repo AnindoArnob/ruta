@@ -89,7 +89,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -271,12 +270,15 @@ private fun RutaRoot(
                     )
                 }
                 hcStatusText = if (written > 0) {
-                    "$written gün Health Connect'e gönderildi"
+                    resources.getString(R.string.hc_sync_sent, written)
                 } else {
-                    "Gönderilecek adım kaydı yok"
+                    resources.getString(R.string.hc_sync_none)
                 }
             } catch (error: Exception) {
-                hcStatusText = "Gönderim başarısız: ${error.message ?: "bilinmeyen hata"}"
+                hcStatusText = resources.getString(
+                    R.string.hc_sync_failed,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                )
             }
         }
     }
@@ -381,6 +383,10 @@ private fun RutaRoot(
     }.collectAsState(initial = emptyMap())
     val weekSteps by remember(stepRepository, monday) {
         stepRepository.observeWeekSteps(monday.toEpochDay())
+    }.collectAsState(initial = emptyMap())
+    // Today screen strip is a rolling 7 days ending today, not the calendar week.
+    val lastSevenDaysSteps by remember(stepRepository, today) {
+        stepRepository.observeStepsBetween(today.toEpochDay() - 6, today.toEpochDay())
     }.collectAsState(initial = emptyMap())
 
     val lastRawSensorValue by remember(stepRepository) {
@@ -653,7 +659,11 @@ private fun RutaRoot(
                     ).show()
                 }
             } else {
-                Toast.makeText(context, "Konum bekleniyor", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.live_waiting_location),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             return
         }
@@ -892,8 +902,8 @@ private fun RutaRoot(
                 val stamp = java.time.LocalDate.now().toString()
                 java.io.File(dir, "ruta-yedek-$stamp.json").apply { writeText(json) }
             }
-            dataStatusText = "Yedek hazır: ${file.name}"
-            shareExportFile(file, "application/json", "Yedeği paylaş")
+            dataStatusText = resources.getString(R.string.backup_ready, file.name)
+            shareExportFile(file, "application/json", resources.getString(R.string.backup_share))
         }
     }
 
@@ -905,8 +915,8 @@ private fun RutaRoot(
                 val stamp = java.time.LocalDate.now().toString()
                 java.io.File(dir, "ruta-adimlar-$stamp.csv").apply { writeText(csv) }
             }
-            dataStatusText = "CSV hazır: ${file.name}"
-            shareExportFile(file, "text/csv", "CSV paylaş")
+            dataStatusText = resources.getString(R.string.csv_ready, file.name)
+            shareExportFile(file, "text/csv", resources.getString(R.string.csv_share))
         }
     }
 
@@ -914,7 +924,7 @@ private fun RutaRoot(
         val workout = detailWorkout ?: return
         val points = detailRouteEntities
         if (points.isEmpty()) {
-            Toast.makeText(context, "Bu yürüyüşte rota noktası yok", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.route_missing), Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
@@ -924,7 +934,7 @@ private fun RutaRoot(
                 val stamp = java.time.LocalDate.now().toString()
                 java.io.File(dir, "ruta-yuruyus-$stamp.kml").apply { writeText(kml) }
             }
-            shareExportFile(file, "application/vnd.google-earth.kml+xml", "KML paylaş")
+            shareExportFile(file, "application/vnd.google-earth.kml+xml", resources.getString(R.string.kml_share))
         }
     }
 
@@ -932,7 +942,7 @@ private fun RutaRoot(
         val workout = detailWorkout ?: return
         val points = detailRouteEntities
         if (points.isEmpty()) {
-            Toast.makeText(context, "Bu yürüyüşte rota noktası yok", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, resources.getString(R.string.route_missing), Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
@@ -942,7 +952,7 @@ private fun RutaRoot(
                 val stamp = java.time.LocalDate.now().toString()
                 java.io.File(dir, "ruta-yuruyus-$stamp.gpx").apply { writeText(gpx) }
             }
-            shareExportFile(file, "application/gpx+xml", "GPX paylaş")
+            shareExportFile(file, "application/gpx+xml", resources.getString(R.string.gpx_share))
         }
     }
 
@@ -950,20 +960,29 @@ private fun RutaRoot(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null && liveState.isRecording) {
-            dataStatusText = "Kayıt sürerken geri yüklenemez; önce yürüyüşü bitir."
+            dataStatusText = resources.getString(R.string.restore_blocked_recording)
         } else if (uri != null) {
             scope.launch {
                 try {
                     val text = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: throw IllegalArgumentException("Dosya okunamadı")
+                            ?: throw IllegalArgumentException(
+                                resources.getString(R.string.restore_file_unreadable),
+                            )
                     }
                     val backup = RutaExporter.parseBackupJson(text)
                     stepRepository.importDays(backup.days)
                     val inserted = workoutRepository.importWorkouts(backup.workouts)
-                    dataStatusText = "Geri yüklendi: ${backup.days.size} gün, $inserted yürüyüş"
+                    dataStatusText = resources.getString(
+                        R.string.restore_done,
+                        backup.days.size,
+                        inserted,
+                    )
                 } catch (error: Exception) {
-                    dataStatusText = "Geri yükleme başarısız: ${error.message ?: "geçersiz dosya"}"
+                    dataStatusText = resources.getString(
+                        R.string.restore_failed,
+                        error.message ?: resources.getString(R.string.restore_invalid),
+                    )
                 }
             }
         }
@@ -979,21 +998,24 @@ private fun RutaRoot(
                     } ?: ""
                 }
                 if (key.isBlank()) {
-                    aiStatusText = "Model listesi için önce anahtar yaz veya kaydet"
+                    aiStatusText = resources.getString(R.string.ai_need_key_for_models)
                     return@launch
                 }
                 val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
                 val models = com.omersusin.ruta.data.AiInsightsClient.fetchModels(provider, key)
                 aiModels = models
                 aiStatusText = if (models.isEmpty()) {
-                    "Model bulunamadı (${provider.displayName})"
+                    resources.getString(R.string.ai_models_empty, provider.displayName)
                 } else {
-                    "${models.size} model bulundu (${provider.displayName})"
+                    resources.getString(R.string.ai_models_found, models.size, provider.displayName)
                 }
             } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
                 aiStatusText = error.message
             } catch (error: Exception) {
-                aiStatusText = "Model listesi alınamadı: ${error.message ?: "ağ hatası"}"
+                aiStatusText = resources.getString(
+                    R.string.ai_models_failed,
+                    error.message ?: resources.getString(R.string.common_network_error),
+                )
             }
         }
     }
@@ -1010,9 +1032,12 @@ private fun RutaRoot(
             }
             settingsRepository.setAiConfig(providerId, effectiveModel, cipher)
             aiStatusText = if (cipher.isBlank()) {
-                "Anahtar boş. Önce anahtarını yaz."
+                resources.getString(R.string.ai_key_empty)
             } else {
-                "Kaydedildi (${com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName})"
+                resources.getString(
+                    R.string.ai_config_saved,
+                    com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName,
+                )
             }
             if (cipher.isNotBlank()) fetchAiModels(providerId, keyPlain)
         }
@@ -1022,13 +1047,13 @@ private fun RutaRoot(
         scope.launch {
             settingsRepository.clearAiKey()
             aiText = null
-            aiStatusText = "Anahtar silindi"
+            aiStatusText = resources.getString(R.string.ai_key_deleted)
         }
     }
 
     fun testAiConnection(providerId: String, model: String, keyPlain: String) {
         scope.launch {
-            aiStatusText = "Test ediliyor…"
+            aiStatusText = resources.getString(R.string.ai_testing)
             try {
                 val key = keyPlain.ifBlank {
                     withContext(Dispatchers.IO) {
@@ -1036,7 +1061,7 @@ private fun RutaRoot(
                     } ?: ""
                 }
                 if (key.isBlank()) {
-                    aiStatusText = "Önce anahtar yaz veya kaydet"
+                    aiStatusText = resources.getString(R.string.ai_need_key)
                     return@launch
                 }
                 val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(providerId)
@@ -1045,11 +1070,14 @@ private fun RutaRoot(
                     model.ifBlank { provider.defaultModel },
                     key,
                 )
-                aiStatusText = "Bağlantı OK (${provider.displayName})"
+                aiStatusText = resources.getString(R.string.ai_connection_ok, provider.displayName)
             } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
                 aiStatusText = error.message
             } catch (error: Exception) {
-                aiStatusText = "Bağlantı başarısız: ${error.message ?: "ağ hatası"}"
+                aiStatusText = resources.getString(
+                    R.string.ai_connection_failed,
+                    error.message ?: resources.getString(R.string.common_network_error),
+                )
             }
         }
     }
@@ -1117,7 +1145,11 @@ private fun RutaRoot(
     ) {
         val points = latestRoutePoints
         if (points.size < 2) {
-            Toast.makeText(context, "Önce bir yürüyüş kaydet", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                resources.getString(R.string.share_no_workout),
+                Toast.LENGTH_SHORT,
+            ).show()
             return
         }
         scope.launch {
@@ -1141,26 +1173,38 @@ private fun RutaRoot(
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Paylaş"))
+            context.startActivity(Intent.createChooser(intent, resources.getString(R.string.common_share)))
         }
     }
 
     fun shareCard() {
         val workout = stats?.latestWorkout ?: return
-        val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+        val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", locale)
             .format(
                 Instant.ofEpochMilli(workout.startedAtMillis)
                     .atZone(ZoneId.systemDefault()).toLocalDate(),
             )
+        val distanceValue = if (settings.useKm) {
+            workout.distanceMeters / 1000.0
+        } else {
+            workout.distanceMeters / 1609.344
+        }
         shareCardWith(
             dateText = dateText,
             distanceText = String.format(
-                Locale.forLanguageTag("tr-TR"),
-                "%.1f km",
-                workout.distanceMeters / 1000.0,
+                locale,
+                "%.1f %s",
+                distanceValue,
+                if (settings.useKm) "km" else "mi",
             ),
-            durationText = "${workout.durationSeconds / 60} dk",
-            stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(workout.steps)} adım",
+            durationText = resources.getString(
+                R.string.finish_share_duration,
+                workout.durationSeconds / 60,
+            ),
+            stepsText = resources.getString(
+                R.string.finish_share_steps,
+                NumberFormat.getIntegerInstance(locale).format(workout.steps),
+            ),
         )
     }
 
@@ -1168,7 +1212,11 @@ private fun RutaRoot(
     fun shareMonthCard() {
         val totalSteps = monthSteps.values.sum()
         if (totalSteps <= 0L) {
-            Toast.makeText(context, "Bu ay için kayıt yok", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                resources.getString(R.string.share_month_empty),
+                Toast.LENGTH_SHORT,
+            ).show()
             return
         }
         val monthWorkouts = finishedWorkouts.count { workout ->
@@ -1181,18 +1229,21 @@ private fun RutaRoot(
         } else {
             totalSteps * settings.strideMeters / 1609.344
         }
-        val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("tr-TR"))
+        val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
             .format(yearMonth)
-            .replaceFirstChar { it.uppercase() }
+            .replaceFirstChar { it.uppercase(locale) }
         shareCardWith(
             dateText = monthTitle,
             distanceText = String.format(
-                Locale.forLanguageTag("tr-TR"),
+                locale,
                 "%.1f ${if (settings.useKm) "km" else "mi"}",
                 distanceValue,
             ),
-            durationText = "$monthWorkouts yürüyüş",
-            stepsText = "${NumberFormat.getInstance(Locale.forLanguageTag("tr-TR")).format(totalSteps)} adım",
+            durationText = resources.getString(R.string.stats_walks_count, monthWorkouts),
+            stepsText = resources.getString(
+                R.string.finish_share_steps,
+                NumberFormat.getIntegerInstance(locale).format(totalSteps),
+            ),
         )
     }
 
@@ -1202,7 +1253,7 @@ private fun RutaRoot(
         if (!hasActivityPermission || !hasLocationPermission) {
             Toast.makeText(
                 context,
-                "Yürüyüş için aktivite ve konum izni gerekli",
+                resources.getString(R.string.start_permission_needed),
                 Toast.LENGTH_LONG,
             ).show()
             return
@@ -1378,7 +1429,7 @@ private fun RutaRoot(
             HomeContent(
                 stepsToday = todaySteps,
                 goalSteps = settings.goalSteps,
-                weekSteps = weekSteps,
+                weekSteps = lastSevenDaysSteps,
                 todayEpochDay = today.toEpochDay(),
                 streakDays = stats?.streakDays ?: 0,
                 nowPoint = nowPoint,
@@ -1771,15 +1822,17 @@ private fun RutaRoot(
                 // launch blind: check availability first and turn any
                 // launch failure into a visible status line.
                 if (!hcAvailable) {
-                    hcStatusText = "Health Connect bu cihazda kullanılamıyor"
+                    hcStatusText = resources.getString(R.string.hc_unavailable_status)
                 } else {
                     try {
                         hcPermissionLauncher.launch(
                             setOf(HealthPermission.getWritePermission(StepsRecord::class)),
                         )
                     } catch (error: Exception) {
-                        hcStatusText =
-                            "İzin ekranı açılamadı: ${error.message ?: "bilinmeyen hata"}"
+                        hcStatusText = resources.getString(
+                            R.string.hc_permission_failed,
+                            error.message ?: resources.getString(R.string.common_unknown_error),
+                        )
                     }
                 }
             },

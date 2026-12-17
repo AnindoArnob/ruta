@@ -204,7 +204,7 @@ fun StatsContent(
     }
 
     val avgSteps: Double = when (period) {
-        StatsPeriod.WEEK -> weekTotal.toDouble() / 7.0
+        StatsPeriod.WEEK -> weekTotal.toDouble() / weekElapsedDays.coerceAtLeast(1)
         StatsPeriod.MONTH -> monthTotal.toDouble() / monthElapsedDays.coerceAtLeast(1)
         StatsPeriod.YEAR -> yearTotal.toDouble() / yearElapsedDays.coerceAtLeast(1)
     }
@@ -606,6 +606,7 @@ fun StatsContent(
                 Text(
                     text = equivalenceSentence(
                         totalKm = lifetimeKm,
+                        locale = locale,
                         first = stringResource(R.string.stats_equiv_first),
                         bridgePct = { resources.getString(R.string.stats_equiv_bridge_pct, it) },
                         timesSentence = { times, landmark ->
@@ -1680,6 +1681,7 @@ private fun MonthPagerButton(
 /** Human-scale equivalence for lifetime estimated distance (delight, Records). */
 private fun equivalenceSentence(
     totalKm: Double,
+    locale: Locale,
     first: String,
     bridgePct: (Int) -> String,
     timesSentence: (String, String) -> String,
@@ -1698,7 +1700,7 @@ private fun equivalenceSentence(
     val match = landmarks.lastOrNull { totalKm >= it.first }
     return if (match != null) {
         val times = totalKm / match.first
-        val timesText = String.format(Locale.forLanguageTag("tr-TR"), "%.1f", times)
+        val timesText = String.format(locale, "%.1f", times)
         timesSentence(timesText, match.second)
     } else {
         val pct = (totalKm / 1.56 * 100).toInt()
@@ -1984,6 +1986,18 @@ private fun BadgesCard(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             rowBadges.forEach { badge ->
                                 val isEarned = badge.id in earned
+                                val titleRes = badgeTitleResources[badge.id]
+                                val subtitleRes = badgeSubtitleResources[badge.id]
+                                val badgeTitle = if (titleRes != null) {
+                                    stringResource(titleRes)
+                                } else {
+                                    badge.title
+                                }
+                                val badgeSubtitle = if (subtitleRes != null) {
+                                    stringResource(subtitleRes)
+                                } else {
+                                    badge.subtitle
+                                }
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -2040,7 +2054,7 @@ private fun BadgesCard(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = badge.title,
+                                        text = badgeTitle,
                                         style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
                                         color = tokens.ink,
                                         textAlign = TextAlign.Center,
@@ -2048,7 +2062,7 @@ private fun BadgesCard(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = badge.subtitle,
+                                        text = badgeSubtitle,
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Medium,
                                         fontSize = subSize.sp,
@@ -2077,7 +2091,10 @@ private fun BadgesCard(
                                             )
                                         }
                                         Text(
-                                            text = "%${(progress.fraction * 100).toInt()}",
+                                            text = stringResource(
+                                                R.string.home_percent,
+                                                (progress.fraction * 100).toInt(),
+                                            ),
                                             fontFamily = JetBrainsMono,
                                             fontWeight = FontWeight.Medium,
                                             fontSize = subSize.sp,
@@ -2096,6 +2113,74 @@ private fun BadgesCard(
         }
     }
 }
+
+private val badgeTitleResources = mapOf(
+    "first_steps" to R.string.badge_first_steps_title,
+    "day_10k" to R.string.badge_day_10k_title,
+    "day_15k" to R.string.badge_day_15k_title,
+    "day_20k" to R.string.badge_day_20k_title,
+    "day_30k" to R.string.badge_day_30k_title,
+    "day_50k" to R.string.badge_day_50k_title,
+    "streak_3" to R.string.badge_streak_3_title,
+    "streak_7" to R.string.badge_streak_7_title,
+    "streak_14" to R.string.badge_streak_14_title,
+    "streak_30" to R.string.badge_streak_30_title,
+    "streak_100" to R.string.badge_streak_100_title,
+    "week_70k" to R.string.badge_week_70k_title,
+    "goal_5_in_7" to R.string.badge_goal_5_in_7_title,
+    "steps_1m" to R.string.badge_steps_1m_title,
+    "km_10" to R.string.badge_km_10_title,
+    "km_42_2" to R.string.badge_km_42_2_title,
+    "km_100" to R.string.badge_km_100_title,
+    "km_500" to R.string.badge_km_500_title,
+    "first_walk" to R.string.badge_first_walk_title,
+    "walks_10" to R.string.badge_walks_10_title,
+    "walks_50" to R.string.badge_walks_50_title,
+    "walks_100" to R.string.badge_walks_100_title,
+    "walk_5km" to R.string.badge_walk_5km_title,
+    "long_walk" to R.string.badge_long_walk_title,
+    "walk_21_1km" to R.string.badge_walk_21_1km_title,
+    "walk_42_2km" to R.string.badge_walk_42_2km_title,
+    "walk_1h" to R.string.badge_walk_1h_title,
+    "walk_2h" to R.string.badge_walk_2h_title,
+    "breaks_10" to R.string.badge_breaks_10_title,
+    "photo_first" to R.string.badge_photo_first_title,
+    "night_owl" to R.string.badge_night_owl_title,
+)
+
+private val badgeSubtitleResources = mapOf(
+    "first_steps" to R.string.badge_first_steps_subtitle,
+    "day_10k" to R.string.badge_day_10k_subtitle,
+    "day_15k" to R.string.badge_day_15k_subtitle,
+    "day_20k" to R.string.badge_day_20k_subtitle,
+    "day_30k" to R.string.badge_day_30k_subtitle,
+    "day_50k" to R.string.badge_day_50k_subtitle,
+    "streak_3" to R.string.badge_streak_3_subtitle,
+    "streak_7" to R.string.badge_streak_7_subtitle,
+    "streak_14" to R.string.badge_streak_14_subtitle,
+    "streak_30" to R.string.badge_streak_30_subtitle,
+    "streak_100" to R.string.badge_streak_100_subtitle,
+    "week_70k" to R.string.badge_week_70k_subtitle,
+    "goal_5_in_7" to R.string.badge_goal_5_in_7_subtitle,
+    "steps_1m" to R.string.badge_steps_1m_subtitle,
+    "km_10" to R.string.badge_km_10_subtitle,
+    "km_42_2" to R.string.badge_km_42_2_subtitle,
+    "km_100" to R.string.badge_km_100_subtitle,
+    "km_500" to R.string.badge_km_500_subtitle,
+    "first_walk" to R.string.badge_first_walk_subtitle,
+    "walks_10" to R.string.badge_walks_10_subtitle,
+    "walks_50" to R.string.badge_walks_50_subtitle,
+    "walks_100" to R.string.badge_walks_100_subtitle,
+    "walk_5km" to R.string.badge_walk_5km_subtitle,
+    "long_walk" to R.string.badge_long_walk_subtitle,
+    "walk_21_1km" to R.string.badge_walk_21_1km_subtitle,
+    "walk_42_2km" to R.string.badge_walk_42_2km_subtitle,
+    "walk_1h" to R.string.badge_walk_1h_subtitle,
+    "walk_2h" to R.string.badge_walk_2h_subtitle,
+    "breaks_10" to R.string.badge_breaks_10_subtitle,
+    "photo_first" to R.string.badge_photo_first_subtitle,
+    "night_owl" to R.string.badge_night_owl_subtitle,
+)
 
 private fun badgeIcon(id: String): RutaIconKey = when {
     id.contains("streak") || id.contains("flame") -> RutaIconKey.Flame

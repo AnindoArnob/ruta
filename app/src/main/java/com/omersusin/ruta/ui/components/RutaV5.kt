@@ -192,19 +192,17 @@ fun RutaSheet(
 @Composable
 fun RutaGoalRuler(
     fraction: Float,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    contentDescription: String? = null,
 ) {
     val tokens = RutaThemeTokens.extended
     val value = fraction.coerceIn(0f, 1f)
-    val pct = (value * 100f).roundToInt()
-    val description = contentDescription
-    val semanticsModifier = if (description != null) {
-        Modifier.semantics { this.contentDescription = description }
-    } else {
-        Modifier.semantics { this.contentDescription = "%$pct" }
-    }
-    Canvas(modifier = modifier.fillMaxWidth().height(26.dp).then(semanticsModifier)) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
         val n = 51
         val head = (value * (n - 1)).roundToInt()
         val full = value >= 0.999f
@@ -953,13 +951,14 @@ fun RutaStamp(
     }
 }
 
-/** Custom switch: 54x44 target, 32 track, 24 knob, travel 22, 180ms. */
+/** Custom switch: 54x48 target, 32 track, 24 knob, travel 22, 180ms. */
 @Composable
 fun RutaV5Switch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentDescription: String? = null,
 ) {
     val tokens = RutaThemeTokens.extended
     val reduced = rememberReducedMotion()
@@ -981,7 +980,7 @@ fun RutaV5Switch(
     )
     Box(
         modifier = modifier
-            .size(width = 54.dp, height = 44.dp)
+            .size(width = 54.dp, height = 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -996,6 +995,13 @@ fun RutaV5Switch(
                 onValueChange = {
                     haptics(RutaHaptic.Light)
                     onCheckedChange(it)
+                },
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
                 },
             ),
         contentAlignment = Alignment.Center,

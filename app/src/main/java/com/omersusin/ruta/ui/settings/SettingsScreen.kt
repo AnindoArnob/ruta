@@ -346,6 +346,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.autoPauseEnabled,
                             onCheckedChange = onAutoPauseChange,
+                            contentDescription = stringResource(R.string.settings_auto_pause),
                         )
                     },
                 )
@@ -358,6 +359,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.voiceCuesEnabled,
                             onCheckedChange = onVoiceCuesChange,
+                            contentDescription = stringResource(R.string.settings_voice_cues),
                         )
                     },
                 )
@@ -370,6 +372,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.smartWalkDetectEnabled,
                             onCheckedChange = onSmartDetectChange,
+                            contentDescription = stringResource(R.string.settings_smart_detect),
                         )
                     },
                 )
@@ -382,6 +385,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.autoRecordEnabled,
                             onCheckedChange = onAutoRecordChange,
+                            contentDescription = stringResource(R.string.settings_auto_record),
                         )
                     },
                 )
@@ -455,6 +459,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.showMarkerControls,
                             onCheckedChange = onShowMarkerControlsChange,
+                            contentDescription = stringResource(R.string.settings_markers),
                         )
                     },
                 )
@@ -467,6 +472,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.showNowPlaying,
                             onCheckedChange = onShowNowPlayingChange,
+                            contentDescription = stringResource(R.string.settings_now_playing),
                         )
                     },
                 )
@@ -490,6 +496,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = restModeActive,
                             onCheckedChange = onRestModeChange,
+                            contentDescription = stringResource(R.string.settings_rest_mode),
                         )
                     },
                 )
@@ -506,6 +513,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.hourlyReminderEnabled,
                             onCheckedChange = onHourlyReminderChange,
+                            contentDescription = stringResource(R.string.settings_hourly_reminder),
                         )
                     },
                 )
@@ -890,6 +898,7 @@ fun SettingsContent(
                         RutaV5Switch(
                             checked = settings.trackingEnabled,
                             onCheckedChange = onTrackingChange,
+                            contentDescription = stringResource(R.string.settings_tracking),
                         )
                     },
                 )
@@ -933,7 +942,7 @@ fun SettingsContent(
                     ) {
                         StepButton(
                             icon = RutaIconKey.Minus,
-                            description = "-",
+                            description = stringResource(R.string.settings_decrease_goal),
                             onClick = {
                                 draftGoal = (draftGoal - 1000).coerceAtLeast(1000)
                             },
@@ -953,7 +962,7 @@ fun SettingsContent(
                         )
                         StepButton(
                             icon = RutaIconKey.Plus,
-                            description = "+",
+                            description = stringResource(R.string.settings_increase_goal),
                             onClick = {
                                 draftGoal = (draftGoal + 1000).coerceAtMost(30000)
                             },
@@ -982,6 +991,13 @@ fun SettingsContent(
     }
 
     if (strideDialogOpen) {
+        var strideDraft by remember(settings.strideMeters) {
+            mutableStateOf(settings.strideMeters)
+        }
+        val sliderState = rememberSliderState(
+            value = strideDraft,
+            trackRange = 0.50f..1.10f,
+        )
         AlertDialog(
             onDismissRequest = { strideDialogOpen = false },
             shape = RoundedCornerShape(RutaRadii.xl),
@@ -1009,23 +1025,40 @@ fun SettingsContent(
                                 R.string.settings_stride_from_height,
                                 strideFormat.format(suggestedStride),
                             ),
-                            onClick = { onStrideChange(suggestedStride) },
+                            onClick = {
+                                strideDraft = suggestedStride
+                                sliderState.value = suggestedStride
+                                onStrideChange(suggestedStride)
+                            },
                             variant = RutaButtonVariant.Outline,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    val sliderState = rememberSliderState(
-                        value = settings.strideMeters,
-                        trackRange = 0.50f..1.10f,
-                    )
                     LaunchedEffect(settings.strideMeters) {
                         if (abs(sliderState.value - settings.strideMeters) > 0.001f) {
                             sliderState.value = settings.strideMeters
                         }
+                        strideDraft = settings.strideMeters
                     }
+                    Text(
+                        text = "${strideFormat.format(strideDraft)} m",
+                        fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        color = tokens.ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Slider(
                         state = sliderState,
-                        onValueChange = onStrideChange,
+                        onValueChange = { strideDraft = it },
+                        onValueChangeFinished = {
+                            if (abs(strideDraft - settings.strideMeters) > 0.001f) {
+                                onStrideChange(strideDraft)
+                            }
+                        },
                         colors = SliderDefaults.colors(
                             thumbColor = tokens.ink,
                             activeTrackColor = tokens.ink,
@@ -1050,7 +1083,12 @@ fun SettingsContent(
             confirmButton = {
                 RutaTextAction(
                     text = stringResource(R.string.settings_done),
-                    onClick = { strideDialogOpen = false },
+                    onClick = {
+                        if (abs(strideDraft - settings.strideMeters) > 0.001f) {
+                            onStrideChange(strideDraft)
+                        }
+                        strideDialogOpen = false
+                    },
                     color = tokens.ink,
                 )
             },
@@ -1080,6 +1118,8 @@ fun SettingsContent(
                     Spacer(Modifier.height(14.dp))
                     ProfileStepper(
                         label = stringResource(R.string.settings_height),
+                        decreaseDescription = stringResource(R.string.settings_decrease_height),
+                        increaseDescription = stringResource(R.string.settings_increase_height),
                         value = if (settings.heightCm > 0) "${settings.heightCm} cm" else "- cm",
                         onMinus = {
                             onHeightChange(if (settings.heightCm <= 100) 0 else settings.heightCm - 1)
@@ -1094,6 +1134,8 @@ fun SettingsContent(
                     Spacer(Modifier.height(12.dp))
                     ProfileStepper(
                         label = stringResource(R.string.settings_weight),
+                        decreaseDescription = stringResource(R.string.settings_decrease_weight),
+                        increaseDescription = stringResource(R.string.settings_increase_weight),
                         value = if (settings.weightKg > 0f) {
                             "${numberFormat.format(settings.weightKg.toDouble())} kg"
                         } else {
@@ -1276,6 +1318,8 @@ private fun StepButton(
 @Composable
 private fun ProfileStepper(
     label: String,
+    decreaseDescription: String,
+    increaseDescription: String,
     value: String,
     onMinus: () -> Unit,
     onPlus: () -> Unit,
@@ -1293,7 +1337,7 @@ private fun ProfileStepper(
             color = tokens.ink,
             modifier = Modifier.weight(1f),
         )
-        StepButton(icon = RutaIconKey.Minus, description = "-", onClick = onMinus)
+        StepButton(icon = RutaIconKey.Minus, description = decreaseDescription, onClick = onMinus)
         Text(
             text = value,
             fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
@@ -1305,7 +1349,7 @@ private fun ProfileStepper(
             maxLines = 1,
             modifier = Modifier.widthIn(min = 78.dp).padding(horizontal = 4.dp),
         )
-        StepButton(icon = RutaIconKey.Plus, description = "+", onClick = onPlus)
+        StepButton(icon = RutaIconKey.Plus, description = increaseDescription, onClick = onPlus)
     }
 }
 

@@ -19,7 +19,6 @@ import com.omersusin.ruta.RutaApp
 import java.text.NumberFormat
 import java.time.LocalDateTime
 import java.util.Calendar
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -149,11 +148,12 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         manager.createNotificationChannel(
             NotificationChannel(
                 HourlyReminderScheduler.CHANNEL_ID,
-                "Saatlik hatırlatma",
+                context.getString(R.string.hourly_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
-        val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+        val locale = context.resources.configuration.locales[0]
+        val numberFormat = NumberFormat.getIntegerInstance(locale)
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -165,12 +165,16 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         )
         val notification = NotificationCompat.Builder(context, HourlyReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ruta)
-            .setContentTitle("Son saatte ${numberFormat.format(lastHourSteps)} adım")
-            .setContentText("Hedefe ${numberFormat.format(remaining)} adım kaldı — kısa bir tur?")
+            .setContentTitle(
+                context.getString(R.string.hourly_title, numberFormat.format(lastHourSteps)),
+            )
+            .setContentText(
+                context.getString(R.string.hourly_body, numberFormat.format(remaining)),
+            )
             .setContentIntent(pendingIntent)
             .addAction(
                 R.drawable.ic_stat_ruta,
-                "Sessiz",
+                context.getString(R.string.hourly_mute),
                 HourlyReminderScheduler.mutePendingIntent(context),
             )
             .setAutoCancel(true)

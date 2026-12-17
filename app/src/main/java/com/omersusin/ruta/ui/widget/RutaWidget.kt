@@ -48,7 +48,6 @@ import com.omersusin.ruta.ui.theme.RutaSurface
 import com.omersusin.ruta.ui.theme.RutaSurface2
 import java.text.NumberFormat
 import java.time.LocalDate
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -101,8 +100,8 @@ internal suspend fun loadRutaWidgetData(context: Context): RutaWidgetData {
     return RutaWidgetData(steps, goal, streak)
 }
 
-private fun trNumberFormat(): NumberFormat =
-    NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+private fun widgetNumberFormat(context: Context): NumberFormat =
+    NumberFormat.getIntegerInstance(context.resources.configuration.locales[0])
 
 class RutaWidget : GlanceAppWidget() {
 
@@ -119,7 +118,7 @@ class RutaWidget : GlanceAppWidget() {
 
     @Composable
     private fun WidgetContent(data: RutaWidgetData, context: Context) {
-        val numberFormat = trNumberFormat()
+        val numberFormat = widgetNumberFormat(context)
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         val remaining = (data.goalSteps - data.steps).coerceAtLeast(0L)
         val contentWidth = LocalSize.current.width
@@ -218,7 +217,7 @@ class RutaRingWidget : GlanceAppWidget() {
 
     @Composable
     private fun RingContent(data: RutaWidgetData, context: Context) {
-        val numberFormat = trNumberFormat()
+        val numberFormat = widgetNumberFormat(context)
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         Box(
             modifier = GlanceModifier
@@ -298,7 +297,7 @@ class RutaPlainWidget : GlanceAppWidget() {
 
     @Composable
     private fun PlainContent(data: RutaWidgetData, context: Context) {
-        val numberFormat = trNumberFormat()
+        val numberFormat = widgetNumberFormat(context)
         val fraction = StepProgress.fraction(data.steps.toInt(), data.goalSteps)
         Box(
             modifier = GlanceModifier

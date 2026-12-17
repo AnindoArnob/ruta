@@ -327,6 +327,10 @@ fun HomeContent(
                         Spacer(Modifier.height(8.dp))
                         RutaGoalRuler(
                             fraction = fraction,
+                            contentDescription = stringResource(
+                                R.string.home_goal_progress_a11y,
+                                goalPercent,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(6.dp))

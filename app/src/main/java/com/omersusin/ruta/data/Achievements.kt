@@ -135,6 +135,8 @@ object Achievements {
     // One entry per badge: the display badge and its definition travel
     // together so the two lists can never drift apart. Existing ids,
     // titles and thresholds are unchanged; new tiers slot in between.
+    // StatsScreen renders localized titles and subtitles from string
+    // resources keyed by badge id; add those strings with any new badge.
     private val catalog: List<CatalogEntry> = listOf(
         CatalogEntry(
             Badge("first_steps", "İlk Adımlar", "İlk adımın kaydedildi", BadgeIcon.STEP, "1", 0xFFE8502F, BadgeFamily.LIFETIME),

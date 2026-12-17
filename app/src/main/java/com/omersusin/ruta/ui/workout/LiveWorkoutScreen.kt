@@ -286,8 +286,8 @@ fun LiveWorkoutContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = panelMaxHeight)
-                        .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
                         .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 14.dp),
                 ) {
                     Row(
@@ -587,6 +587,8 @@ private fun ToolsRow(
         cells.forEach { (icon, labelRes, action) ->
             val isInterval = icon == RutaIconKey.Route
             val on = isInterval && intervalOn
+            val label = stringResource(labelRes)
+            val intervalOnLabel = stringResource(R.string.live_interval_on)
             val shape = RoundedCornerShape(RutaRadii.md)
             Row(
                 modifier = Modifier
@@ -596,20 +598,29 @@ private fun ToolsRow(
                     .background(if (on) tokens.ink else tokens.surface)
                     .border(1.dp, tokens.line, shape)
                     .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = action)
+                    .then(
+                        if (!showLabels) {
+                            Modifier.semantics {
+                                contentDescription = if (on) intervalOnLabel else label
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 RutaIcon(
                     key = icon,
-                    contentDescription = if (on) stringResource(R.string.live_interval_on) else null,
+                    contentDescription = if (showLabels && on) intervalOnLabel else null,
                     size = 18.dp,
                     tint = if (on) tokens.paper else tokens.ink,
                 )
                 if (showLabels) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = stringResource(labelRes),
+                        text = label,
                         style = labelStyle,
                         color = if (on) tokens.paper else tokens.ink,
                         maxLines = 1,
