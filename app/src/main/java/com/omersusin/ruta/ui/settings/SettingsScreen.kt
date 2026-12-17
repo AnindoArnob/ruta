@@ -2,10 +2,13 @@ package com.omersusin.ruta.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,7 +33,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -63,8 +68,10 @@ import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.RutaIconTile
 import com.omersusin.ruta.ui.components.RutaLabel
 import com.omersusin.ruta.ui.components.RutaSettingsRow
+import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaV5Switch
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
@@ -79,6 +86,7 @@ import kotlin.math.min
  * top. No hero number. Every change writes straight to DataStore through
  * the callbacks.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsContent(
     settings: RutaSettings,
@@ -214,7 +222,7 @@ fun SettingsContent(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(RutaRadii.md))
-                        .clickable(role = Role.Button) {
+                        .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                             haptics(RutaHaptic.Light)
                             onBackClick()
                         }
@@ -381,9 +389,16 @@ fun SettingsContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 56.dp, end = 14.dp, bottom = 12.dp),
+                            .padding(
+                                start = if (fontScale < 1.8f) 56.dp else 12.dp,
+                                end = 14.dp,
+                                bottom = 12.dp,
+                            ),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf(1, 5, 10).forEach { minutes ->
                                 val selected = settings.autoRecordDelayMinutes == minutes
                                 val shape = RoundedCornerShape(RutaRadii.sm)
@@ -393,7 +408,7 @@ fun SettingsContent(
                                         .clip(shape)
                                         .background(if (selected) tokens.ink else tokens.surface)
                                         .border(1.dp, tokens.lineStrong, shape)
-                                        .clickable(role = Role.Button) {
+                                        .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                             haptics(RutaHaptic.Light)
                                             onAutoRecordDelayChange(minutes)
                                         }
@@ -616,7 +631,10 @@ fun SettingsContent(
                         color = tokens.muted,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         com.omersusin.ruta.data.AiInsightsClient.PROVIDERS.forEach { provider ->
                             val selected = provider.id == draftAiProvider
                             val shape = RoundedCornerShape(percent = 50)
@@ -630,7 +648,7 @@ fun SettingsContent(
                                         if (selected) tokens.ink else tokens.lineStrong,
                                         shape,
                                     )
-                                    .clickable(role = Role.Button) {
+                                    .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                         haptics(RutaHaptic.Light)
                                         draftAiProvider = provider.id
                                         draftAiModel = provider.defaultModel
@@ -651,15 +669,22 @@ fun SettingsContent(
                     OutlinedTextField(
                         value = draftAiKey,
                         onValueChange = { draftAiKey = it },
-                        label = { Text(stringResource(R.string.settings_ai_key)) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.settings_ai_key),
+                                style = RutaType.small,
+                            )
+                        },
                         placeholder = {
                             Text(
                                 text = stringResource(
                                     if (hasAiKey) R.string.settings_ai_key_saved
                                     else R.string.settings_ai_key_placeholder,
                                 ),
+                                style = RutaType.small,
                             )
                         },
+                        textStyle = RutaType.body.copy(color = tokens.ink),
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(RutaRadii.sm),
@@ -670,14 +695,23 @@ fun SettingsContent(
                     OutlinedTextField(
                         value = draftAiModel,
                         onValueChange = { draftAiModel = it },
-                        label = { Text(stringResource(R.string.settings_ai_model)) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.settings_ai_model),
+                                style = RutaType.small,
+                            )
+                        },
+                        textStyle = RutaType.body.copy(color = tokens.ink),
                         singleLine = true,
                         shape = RoundedCornerShape(RutaRadii.sm),
                         colors = aiFieldColors(tokens),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        verticalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         InlineTextAction(
                             text = stringResource(R.string.settings_ai_fetch_models),
                             onClick = { onAiFetchModels(draftAiProvider, draftAiKey.trim()) },
@@ -692,6 +726,7 @@ fun SettingsContent(
                                     expanded = modelsMenuExpanded,
                                     onDismissRequest = { modelsMenuExpanded = false },
                                     modifier = Modifier.heightIn(max = 320.dp),
+                                    containerColor = tokens.surface,
                                 ) {
                                     aiModels.take(150).forEach { model ->
                                         DropdownMenuItem(
@@ -873,7 +908,7 @@ fun SettingsContent(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = stringResource(R.string.settings_goal_desc),
                         style = RutaType.small,
@@ -916,26 +951,21 @@ fun SettingsContent(
                 }
             },
             confirmButton = {
-                TextButton(
+                RutaTextAction(
+                    text = stringResource(R.string.settings_done),
                     onClick = {
                         onGoalChange(draftGoal)
                         goalDialogOpen = false
                     },
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_done),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                    color = tokens.ink,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { goalDialogOpen = false }) {
-                    Text(
-                        text = stringResource(R.string.common_cancel),
-                        color = tokens.muted,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { goalDialogOpen = false },
+                    color = tokens.muted,
+                )
             },
         )
     }
@@ -954,7 +984,7 @@ fun SettingsContent(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = stringResource(R.string.settings_stride_desc),
                         style = RutaType.small,
@@ -988,7 +1018,10 @@ fun SettingsContent(
                         colors = SliderDefaults.colors(
                             thumbColor = tokens.ink,
                             activeTrackColor = tokens.ink,
-                            inactiveTrackColor = tokens.line,
+                            inactiveTrackColor = tokens.lineStrong,
+                            disabledThumbColor = tokens.muted,
+                            disabledActiveTrackColor = tokens.lineStrong,
+                            disabledInactiveTrackColor = tokens.line,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1004,13 +1037,11 @@ fun SettingsContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { strideDialogOpen = false }) {
-                    Text(
-                        text = stringResource(R.string.settings_done),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.settings_done),
+                    onClick = { strideDialogOpen = false },
+                    color = tokens.ink,
+                )
             },
         )
     }
@@ -1029,7 +1060,7 @@ fun SettingsContent(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = stringResource(R.string.settings_profile_desc),
                         style = RutaType.small,
@@ -1070,13 +1101,11 @@ fun SettingsContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { profileDialogOpen = false }) {
-                    Text(
-                        text = stringResource(R.string.settings_done),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.settings_done),
+                    onClick = { profileDialogOpen = false },
+                    color = tokens.ink,
+                )
             },
         )
     }
@@ -1095,22 +1124,32 @@ fun SettingsContent(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     listOf(
                         "system" to R.string.settings_theme_system,
                         "light" to R.string.settings_theme_light,
                         "dark" to R.string.settings_theme_dark,
                     ).forEach { (mode, labelRes) ->
                         val selected = settings.themeMode == mode
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val overlay = tokens.ink.copy(alpha = if (tokens.isDark) 0.06f else 0.045f)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 52.dp)
-                                .clickable(role = Role.Button) {
-                                    haptics(RutaHaptic.Light)
-                                    onThemeModeChange(mode)
-                                    themeDialogOpen = false
-                                }
+                                .background(if (pressed) overlay else Color.Transparent)
+                                .selectable(
+                                    selected = selected,
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        haptics(RutaHaptic.Light)
+                                        onThemeModeChange(mode)
+                                        themeDialogOpen = false
+                                    },
+                                )
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1135,13 +1174,11 @@ fun SettingsContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { themeDialogOpen = false }) {
-                    Text(
-                        text = stringResource(R.string.common_close),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.common_close),
+                    onClick = { themeDialogOpen = false },
+                    color = tokens.ink,
+                )
             },
         )
     }
@@ -1183,7 +1220,7 @@ private fun UnitChip(
             .clip(shape)
             .background(if (selected) tokens.ink else tokens.surface)
             .border(1.dp, if (selected) tokens.ink else tokens.lineStrong, shape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1212,7 +1249,7 @@ private fun StepButton(
             .clip(shape)
             .background(tokens.surface)
             .border(1.dp, tokens.lineStrong, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -1233,6 +1270,8 @@ private fun ProfileStepper(
     onPlus: () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
+    val fontScale = LocalDensity.current.fontScale
+    val valueSize = minOf(14f * fontScale, 17f) / fontScale
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1248,12 +1287,12 @@ private fun ProfileStepper(
             text = value,
             fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontSize = valueSize.sp,
+            lineHeight = (valueSize + 4f).sp,
             color = tokens.ink,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.width(78.dp),
+            modifier = Modifier.widthIn(min = 78.dp).padding(horizontal = 4.dp),
         )
         StepButton(icon = RutaIconKey.Plus, description = "+", onClick = onPlus)
     }
@@ -1269,7 +1308,7 @@ private fun InlineTextAction(
         modifier = Modifier
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(RutaRadii.sm))
-            .clickable(role = Role.Button, onClick = onClick)
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1277,7 +1316,8 @@ private fun InlineTextAction(
             text = text,
             style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
             color = tokens.ink,
-            maxLines = 1,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1288,15 +1328,25 @@ private fun aiFieldColors(
 ) = OutlinedTextFieldDefaults.colors(
     focusedTextColor = tokens.ink,
     unfocusedTextColor = tokens.ink,
+    disabledTextColor = tokens.muted,
     focusedBorderColor = tokens.ink,
     unfocusedBorderColor = tokens.lineStrong,
+    disabledBorderColor = tokens.lineStrong,
+    errorBorderColor = tokens.coralText,
     cursorColor = tokens.ink,
+    errorCursorColor = tokens.coralText,
     focusedLabelColor = tokens.ink,
     unfocusedLabelColor = tokens.muted,
+    disabledLabelColor = tokens.muted,
+    errorLabelColor = tokens.coralText,
     focusedPlaceholderColor = tokens.muted,
     unfocusedPlaceholderColor = tokens.muted,
+    disabledPlaceholderColor = tokens.muted,
+    errorPlaceholderColor = tokens.coralText,
     focusedContainerColor = tokens.surface,
     unfocusedContainerColor = tokens.surface,
+    disabledContainerColor = tokens.surface,
+    errorContainerColor = tokens.surface,
 )
 
 @Preview(showBackground = true)

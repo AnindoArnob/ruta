@@ -3,7 +3,9 @@ package com.omersusin.ruta.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -48,7 +50,7 @@ val RutaDataFast = Color(0xFF2C7A4B)
 val RutaGreen = RutaDataFast
 val RutaGreenText = Color(0xFF1E6B3F)
 val RutaGreenSoft = Color(0x1F2C7A4B)
-val RutaDataSlow = Color(0xFF9A6512)
+val RutaDataSlow = Color(0xFF915D12)
 val RutaAmber = RutaDataSlow
 val RutaMapBg = Color(0xFFE7E2D5)
 val RutaHeat1 = Color(0xFFDCD5C2)
@@ -257,6 +259,7 @@ object RutaRadii {
     val none = 0.dp
     val xs = 4.dp
     val sm = 10.dp
+    val calendar = 11.dp
     val md = 14.dp
     val lg = 18.dp
     val xl = 22.dp
@@ -390,6 +393,8 @@ fun RutaTheme(
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
+            val background = if (darkTheme) RutaPaperDark else RutaPaper
+            window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
         }
     }
     CompositionLocalProvider(

@@ -2,7 +2,8 @@ package com.omersusin.ruta.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -57,6 +57,7 @@ import com.omersusin.ruta.ui.components.RutaModeButton
 import com.omersusin.ruta.ui.components.RutaNavBar
 import com.omersusin.ruta.ui.components.RutaSheet
 import com.omersusin.ruta.ui.components.RutaStreakPill
+import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.RutaWeekStrip
@@ -405,7 +406,6 @@ fun HomeContent(
                                         key = RutaIconKey.Play,
                                         contentDescription = null,
                                         size = 18.dp,
-                                        tint = tokens.paper,
                                     )
                                 },
                             )
@@ -440,15 +440,21 @@ fun HomeContent(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     ModeKeys.forEach { (key, labelRes) ->
                         val selected = key == selectedWalkMode
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val overlay = tokens.ink.copy(alpha = if (tokens.isDark) 0.06f else 0.045f)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .background(if (pressed) overlay else Color.Transparent)
                                 .selectable(
                                     selected = selected,
+                                    interactionSource = interaction,
+                                    indication = null,
                                     role = Role.RadioButton,
                                     onClick = {
                                         haptics(RutaHaptic.Light)
@@ -478,13 +484,11 @@ fun HomeContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { modeDialogOpen = false }) {
-                    Text(
-                        text = stringResource(R.string.common_close),
-                        color = tokens.ink,
-                        style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.common_close),
+                    onClick = { modeDialogOpen = false },
+                    color = tokens.ink,
+                )
             },
         )
     }
@@ -499,6 +503,9 @@ private fun HomeMapLabels(
     val tokens = RutaThemeTokens.extended
     val locale = LocalConfiguration.current.locales[0]
     val settings = stringResource(R.string.home_settings_description)
+    val fontScale = LocalDensity.current.fontScale
+    val dateSize = minOf(10.5f * fontScale, 13f) / fontScale
+    val weatherSize = minOf(14f * fontScale, 16f) / fontScale
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -511,7 +518,10 @@ private fun HomeMapLabels(
                 RutaMapGlassPill {
                     Text(
                         text = dateText.uppercase(locale),
-                        style = RutaType.label.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
+                        style = RutaType.label.copy(
+                            fontSize = dateSize.sp,
+                            lineHeight = (dateSize + 2.5f).sp,
+                        ),
                         color = tokens.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -536,8 +546,8 @@ private fun HomeMapLabels(
                             text = "$weatherC°",
                             fontFamily = com.omersusin.ruta.ui.theme.JetBrainsMono,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            lineHeight = 17.sp,
+                            fontSize = weatherSize.sp,
+                            lineHeight = (weatherSize + 3f).sp,
                             color = tokens.ink,
                             maxLines = 1,
                         )
@@ -559,7 +569,7 @@ private fun HomeMapLabels(
         MapAttributionChip(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 38.dp),
+                .padding(end = 12.dp, bottom = 24.dp),
         )
     }
 }
@@ -579,7 +589,7 @@ private fun MessageCard(
         shape = RoundedCornerShape(RutaRadii.lg),
         color = tokens.surface,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        shadowElevation = 2.dp,
+        shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
@@ -600,24 +610,20 @@ private fun MessageCard(
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(
+                RutaTextAction(
                     text = actionLabel,
-                    style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                    onClick = onAction,
                     color = tokens.ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(RutaRadii.sm))
-                        .clickable(role = Role.Button, onClick = onAction)
-                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                    style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
                 )
                 if (secondaryLabel != null && onSecondary != null) {
-                    Text(
+                    RutaTextAction(
                         text = secondaryLabel,
-                        style = RutaType.small,
+                        onClick = onSecondary,
                         color = tokens.muted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(RutaRadii.sm))
-                            .clickable(role = Role.Button, onClick = onSecondary)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = RutaType.small,
+                        maxLines = 2,
                     )
                 }
             }

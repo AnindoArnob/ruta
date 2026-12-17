@@ -54,7 +54,24 @@ def to_path(markup: str) -> str:
         tag = match.group(1)
         attrs = {k: v for k, v in ATTR.findall(match.group(2))}
         if tag == "path":
-            parts.append(attrs["d"])
+            # A leading lowercase moveto is absolute per SVG for a new path
+            # element; once merged, it must stay absolute or it shifts.
+            # Remaining pairs after that first moveto are implicit relative
+            # linetos, so make them an explicit l command.
+            d = attrs["d"].lstrip()
+            if d.startswith("m"):
+                match_m = re.match(
+                    r"m\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)"
+                    r"[\s,]+([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(.*)",
+                    d,
+                    re.S,
+                )
+                if not match_m:
+                    raise SystemExit(f"bad leading moveto in {d[:40]}")
+                x, y, rest = match_m.groups()
+                rest = rest.strip()
+                d = f"M{x} {y}" + (f"l{rest}" if rest else "")
+            parts.append(d)
         elif tag == "circle":
             cx, cy, r = (float(attrs["cx"]), float(attrs["cy"]), float(attrs["r"]))
             parts.append(

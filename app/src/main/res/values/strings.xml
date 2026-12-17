@@ -43,6 +43,7 @@
     <string name="home_calibration_skip">Skip</string>
     <string name="common_close">Close</string>
     <string name="map_attribution" translatable="false">© OpenStreetMap</string>
+    <string name="map_scale_100m" translatable="false">100 m</string>
 
     <!-- Walk modes. -->
     <string name="mode_walk">Walk</string>

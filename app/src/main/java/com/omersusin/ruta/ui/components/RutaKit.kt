@@ -3,7 +3,6 @@ package com.omersusin.ruta.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,14 +21,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,13 +39,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,13 +73,9 @@ private fun buttonTextStyle(): TextStyle {
 }
 
 private val ChipText = RutaType.small.copy(
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 12.sp,
     lineHeight = 16.sp,
-)
-
-private val SegmentText = RutaType.label.copy(
-    letterSpacing = 0.2.sp,
 )
 
 enum class RutaButtonVariant {
@@ -139,7 +139,13 @@ fun RutaButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(
                 if (variant == RutaButtonVariant.Primary && enabled) {
-                    Modifier.shadow(4.dp, shape, clip = false)
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = colors.primary.copy(alpha = 0.62f),
+                        spotColor = colors.primary.copy(alpha = 0.62f),
+                    )
                 } else {
                     Modifier
                 },
@@ -155,7 +161,7 @@ fun RutaButton(
             )
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -168,7 +174,9 @@ fun RutaButton(
             horizontalArrangement = Arrangement.Center,
         ) {
             if (leading != null) {
-                leading()
+                CompositionLocalProvider(LocalContentColor provides content) {
+                    leading()
+                }
                 Spacer(Modifier.width(10.dp))
             }
             Text(
@@ -220,7 +228,7 @@ fun RutaIconButton(
             .semantics { this.contentDescription = description }
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -241,26 +249,32 @@ fun RutaChip(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(RutaRadii.sm)
+    val shape = RoundedCornerShape(percent = 50)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(32.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .clip(shape)
             .background(if (selected) colors.onBackground else Color.Transparent)
             .border(BorderStroke(1.dp, colors.outline), shape)
+            .semantics { this.selected = selected }
             .clickable(
+                interactionSource = interaction,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = ChipText,
             color = if (selected) colors.background else colors.onBackground,
+            maxLines = 1,
         )
     }
 }
@@ -278,38 +292,49 @@ fun <T> RutaSegmented(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(RutaRadii.sm)
+    val outer = RoundedCornerShape(16.dp)
+    val cell = RoundedCornerShape(13.dp)
+    val textStyle = RutaType.small.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+    )
     Row(
         modifier = modifier
-            .heightIn(min = 46.dp)
-            .clip(shape)
-            .border(BorderStroke(1.dp, colors.onBackground), shape),
+            .heightIn(min = 50.dp)
+            .clip(outer)
+            .background(colors.surface)
+            .border(BorderStroke(1.dp, colors.outlineVariant), outer)
+            .padding(3.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        options.forEachIndexed { index, option ->
+        options.forEach { option ->
             val isSelected = option == selected
+            val interaction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 44.dp)
+                    .clip(cell)
                     .background(if (isSelected) colors.onBackground else Color.Transparent)
-                    .clickable(role = Role.Button) { onSelect(option) }
+                    .selectable(
+                        selected = isSelected,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { onSelect(option) },
+                    )
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label(option),
-                    style = SegmentText,
-                    color = if (isSelected) colors.background else colors.onBackground,
+                    style = textStyle,
+                    color = if (isSelected) colors.background else colors.onSurfaceVariant,
                     maxLines = 1,
-                )
-            }
-            if (index != options.lastIndex) {
-                Box(
-                    Modifier
-                        .width(1.dp)
-                        .height(44.dp)
-                        .background(colors.onBackground),
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -324,9 +349,10 @@ fun RutaStat(
     modifier: Modifier = Modifier,
     unit: String? = null,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     Column(modifier = modifier) {
         Text(
-            text = label.uppercase(),
+            text = label.uppercase(locale),
             style = RutaType.label,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -363,6 +389,7 @@ fun RutaListRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     val base = modifier
         .fillMaxWidth()
         .heightIn(min = 56.dp)
@@ -372,7 +399,12 @@ fun RutaListRow(
                 .fillMaxWidth()
                 .then(
                     if (onClick != null) {
-                        Modifier.clickable(role = Role.Button, onClick = onClick)
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
                     } else {
                         Modifier
                     },
@@ -390,12 +422,12 @@ fun RutaListRow(
             if (value != null) {
                 Text(
                     text = value,
-                    style = RutaType.data.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                    style = RutaType.data.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
                     color = colors.onSurfaceVariant,
                 )
             }
             if (trailing != null) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 trailing()
             }
         }
@@ -404,13 +436,13 @@ fun RutaListRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(colors.outline),
+                    .background(colors.outlineVariant),
             )
         }
     }
 }
 
-/** Ink track when on, paper thumb. The only fully round control besides icons. */
+/** Ink track when on, paper thumb. Delegates to the kit switch (no ripple). */
 @Composable
 fun RutaSwitch(
     checked: Boolean,
@@ -418,24 +450,11 @@ fun RutaSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val haptics = rememberRutaHaptics()
-    Switch(
+    RutaV5Switch(
         checked = checked,
-        onCheckedChange = {
-            haptics(RutaHaptic.Light)
-            onCheckedChange(it)
-        },
+        onCheckedChange = onCheckedChange,
         modifier = modifier,
         enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = colors.background,
-            checkedTrackColor = colors.onBackground,
-            checkedBorderColor = colors.onBackground,
-            uncheckedThumbColor = colors.onSurfaceVariant,
-            uncheckedTrackColor = Color.Transparent,
-            uncheckedBorderColor = colors.outline,
-        ),
     )
 }
 
@@ -446,10 +465,11 @@ fun RutaRule(
     label: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
     Column(modifier.fillMaxWidth()) {
         if (label != null) {
             Text(
-                text = label.uppercase(),
+                text = label.uppercase(locale),
                 style = RutaType.label,
                 color = colors.onSurfaceVariant,
             )
@@ -459,7 +479,7 @@ fun RutaRule(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(colors.outline),
+                .background(colors.outlineVariant),
         )
     }
 }

@@ -1,7 +1,8 @@
 package com.omersusin.ruta.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,17 +13,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,18 +91,27 @@ fun RutaNavBar(
             RutaDestination.entries.forEach { destination ->
                 val active = destination == selected
                 val label = stringResource(destination.labelRes())
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val overlay = tokens.ink.copy(alpha = if (tokens.isDark) 0.06f else 0.045f)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 57.dp)
-                        .semantics { this.selected = active }
-                        .clickable(role = Role.Tab) {
-                            if (!active) {
-                                haptics(RutaHaptic.Light)
-                                onSelect(destination)
-                            }
-                        },
+                        .background(if (pressed) overlay else Color.Transparent)
+                        .selectable(
+                            selected = active,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!active) {
+                                    haptics(RutaHaptic.Light)
+                                    onSelect(destination)
+                                }
+                            },
+                        ),
                 ) {
                     Box(
                         modifier = Modifier
@@ -107,7 +119,7 @@ fun RutaNavBar(
                             .height(32.dp)
                             .clip(RoundedCornerShape(percent = 50))
                             .background(
-                                if (active) tokens.ink else androidx.compose.ui.graphics.Color.Transparent,
+                                if (active) tokens.ink else Color.Transparent,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

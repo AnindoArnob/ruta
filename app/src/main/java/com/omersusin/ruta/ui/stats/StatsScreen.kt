@@ -2,7 +2,6 @@ package com.omersusin.ruta.ui.stats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,11 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -68,11 +71,13 @@ import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.RutaIconTile
 import com.omersusin.ruta.ui.components.RutaLabel
+import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.components.rutaDataStyle
 import com.omersusin.ruta.ui.components.rutaLabelStyle
+import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaTheme
@@ -276,16 +281,19 @@ fun StatsContent(
                     color = tokens.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(8.dp))
+                val yearSize = min(11f * fontScale, 14f) / fontScale
                 Text(
                     text = displayedYear.toString(),
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    fontSize = yearSize.sp,
+                    lineHeight = (yearSize + 3f).sp,
                     letterSpacing = 0.6.sp,
                     color = tokens.muted,
+                    maxLines = 1,
                 )
                 Spacer(Modifier.weight(1f))
                 val shareDescription = stringResource(R.string.stats_share_card)
@@ -293,14 +301,13 @@ fun StatsContent(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(RutaRadii.md))
-                        .clickable(
+                        .rutaPressable(
                             enabled = shareEnabled,
-                            role = Role.Button,
-                            onClick = {
-                                haptics(RutaHaptic.Light)
-                                onShareClick()
-                            },
-                        )
+                            tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                        ) {
+                            haptics(RutaHaptic.Light)
+                            onShareClick()
+                        }
                         .semantics { contentDescription = shareDescription },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -339,7 +346,7 @@ fun StatsContent(
                             .heightIn(min = 44.dp)
                             .clip(shape)
                             .background(if (selected) tokens.ink else Color.Transparent)
-                            .clickable(role = Role.Button) {
+                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                 haptics(RutaHaptic.Light)
                                 period = value
                             },
@@ -757,40 +764,37 @@ fun StatsContent(
                 )
             },
             text = {
-                Text(
-                    // SEC-03: this text must list the real payload built in
-                    // AiInsightsClient.buildPayloadJson. If the payload
-                    // changes, bump PAYLOAD_VERSION and update this text.
-                    text = stringResource(
-                        R.string.stats_ai_consent_body,
-                        aiProviderName,
-                        aiRetentionNote,
-                    ),
-                    style = RutaType.body,
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        // SEC-03: this text must list the real payload built in
+                        // AiInsightsClient.buildPayloadJson. If the payload
+                        // changes, bump PAYLOAD_VERSION and update this text.
+                        text = stringResource(
+                            R.string.stats_ai_consent_body,
+                            aiProviderName,
+                            aiRetentionNote,
+                        ),
+                        style = RutaType.body,
+                    )
+                }
             },
             confirmButton = {
-                TextButton(
+                RutaTextAction(
+                    text = stringResource(R.string.stats_ai_consent_confirm),
                     onClick = {
                         showAiConsent = false
                         onAiConsent()
                         onGenerateAiClick()
                     },
-                ) {
-                    Text(
-                        text = stringResource(R.string.stats_ai_consent_confirm),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                    color = tokens.ink,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showAiConsent = false }) {
-                    Text(
-                        text = stringResource(R.string.common_cancel),
-                        color = tokens.muted,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showAiConsent = false },
+                    color = tokens.muted,
+                )
             },
         )
     }
@@ -800,7 +804,7 @@ fun StatsContent(
 private fun DeltaBlock(deltaPercent: Int) {
     val tokens = RutaThemeTokens.extended
     RutaDeltaPill(
-        text = if (deltaPercent >= 0) "+%$deltaPercent" else "%$deltaPercent",
+        text = if (deltaPercent >= 0) "+$deltaPercent%" else "$deltaPercent%",
         positive = deltaPercent >= 0,
     )
     Spacer(Modifier.height(6.dp))
@@ -808,21 +812,32 @@ private fun DeltaBlock(deltaPercent: Int) {
         text = stringResource(R.string.stats_vs_last_month),
         style = RutaType.small,
         color = tokens.muted,
-        maxLines = 1,
+        maxLines = 2,
     )
 }
 
 @Composable
 private fun SectionHeader(title: String, trailing: String?) {
     val tokens = RutaThemeTokens.extended
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RutaLabel(text = title, color = tokens.muted)
-        Spacer(Modifier.weight(1f))
-        if (trailing != null) {
+    val fontScale = LocalDensity.current.fontScale
+    if (fontScale >= 1.6f && trailing != null) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        ) {
+            RutaLabel(text = title, color = tokens.muted)
+            Spacer(Modifier.height(2.dp))
             RutaLabel(text = trailing, color = tokens.muted)
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RutaLabel(text = title, color = tokens.muted)
+            Spacer(Modifier.weight(1f))
+            if (trailing != null) {
+                RutaLabel(text = trailing, color = tokens.muted)
+            }
         }
     }
 }
@@ -898,7 +913,14 @@ private fun PeriodChartCard(
     val maxValue = bars.maxOfOrNull { it.value } ?: 0L
     val maxWithGoal = maxOf(maxValue, goalSteps.toLong()).coerceAtLeast(1L)
     val goalFraction = (goalSteps.toFloat() / maxWithGoal).coerceIn(0f, 1f)
-    val labelIndices = if (bars.size <= 7) bars.indices.toList() else listOf(0, bars.size / 3, bars.lastIndex * 2 / 3, bars.lastIndex).distinct()
+    val labelIndices = if (bars.size <= 7) {
+        bars.indices.toSet()
+    } else {
+        listOf(0, bars.size / 3, bars.lastIndex * 2 / 3, bars.lastIndex).toSet()
+    }
+    val barSpacing = if (bars.size > 20) 2.dp else 4.dp
+    val axisSize = min(10f * fontScale, 13f) / fontScale
+    val axisLine = min(13f * fontScale, 16f) / fontScale
 
     RutaCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -953,9 +975,7 @@ private fun PeriodChartCard(
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        if (bars.size > 20) 2.dp else 4.dp,
-                    ),
+                    horizontalArrangement = Arrangement.spacedBy(barSpacing),
                 ) {
                     bars.forEach { bar ->
                         val ratio = (bar.value.toFloat() / maxWithGoal).coerceIn(0f, 1f)
@@ -977,35 +997,30 @@ private fun PeriodChartCard(
                 }
             }
             Spacer(Modifier.height(7.dp))
-            if (bars.size > 7) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    labelIndices.forEachIndexed { index, barIndex ->
-                        if (index > 0) Spacer(Modifier.weight(1f))
-                        Text(
-                            text = bars[barIndex].label,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
-                            lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
-                            color = tokens.muted,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            } else {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    bars.forEach { bar ->
-                        Text(
-                            text = bar.label,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = if (bar.highlight) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
-                            lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
-                            color = if (bar.highlight) tokens.coralText else tokens.muted,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(barSpacing),
+            ) {
+                bars.forEachIndexed { index, bar ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (index in labelIndices) {
+                            val highlightLabel = bars.size <= 7 && bar.highlight
+                            Text(
+                                text = bar.label,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = if (highlightLabel) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = axisSize.sp,
+                                lineHeight = axisLine.sp,
+                                color = if (highlightLabel) tokens.coralText else tokens.muted,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentWidth(unbounded = true),
+                            )
+                        }
                     }
                 }
             }
@@ -1023,25 +1038,47 @@ private fun HourlyCard(
     val fontScale = LocalDensity.current.fontScale
     val maxHourSteps = todayHourlySteps.values.maxOrNull() ?: 0L
     val peakHour = todayHourlySteps.maxByOrNull { it.value }?.key
+    val axisSize = min(10f * fontScale, 13f) / fontScale
+    val axisLine = min(13f * fontScale, 16f) / fontScale
+    val peakLabel = if (peakHour != null && maxHourSteps > 0L) {
+        stringResource(R.string.stats_peak_hour, "%02d:00".format(peakHour))
+    } else {
+        null
+    }
+    val hourLabels = remember { setOf(0, 6, 12, 18, 23) }
+    val hourSpacing = 3.dp
     RutaCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                RutaLabel(
-                    text = stringResource(R.string.stats_daily_distribution),
-                    color = tokens.muted,
-                )
-                if (peakHour != null && maxHourSteps > 0L) {
+            if (fontScale >= 1.6f) {
+                Column {
                     RutaLabel(
-                        text = stringResource(
-                            R.string.stats_peak_hour,
-                            "%02d:00".format(peakHour),
-                        ),
-                        color = tokens.ink,
+                        text = stringResource(R.string.stats_daily_distribution),
+                        color = tokens.muted,
                     )
+                    if (peakLabel != null) {
+                        Spacer(Modifier.height(2.dp))
+                        RutaLabel(
+                            text = peakLabel,
+                            color = tokens.ink,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    RutaLabel(
+                        text = stringResource(R.string.stats_daily_distribution),
+                        color = tokens.muted,
+                    )
+                    if (peakLabel != null) {
+                        RutaLabel(
+                            text = peakLabel,
+                            color = tokens.ink,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -1058,7 +1095,7 @@ private fun HourlyCard(
                         )
                     },
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(hourSpacing),
             ) {
                 for (hour in 0..23) {
                     val steps = todayHourlySteps[hour] ?: 0L
@@ -1080,17 +1117,30 @@ private fun HourlyCard(
                 }
             }
             Spacer(Modifier.height(7.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("00", "06", "12", "18", "23").forEachIndexed { index, label ->
-                    if (index > 0) Spacer(Modifier.weight(1f))
-                    Text(
-                        text = label,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
-                        lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
-                        color = tokens.muted,
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(hourSpacing),
+            ) {
+                for (hour in 0..23) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (hour in hourLabels) {
+                            Text(
+                                text = "%02d".format(hour),
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = axisSize.sp,
+                                lineHeight = axisLine.sp,
+                                color = tokens.muted,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.wrapContentWidth(unbounded = true),
+                            )
+                        }
+                    }
                 }
             }
             if (maxHourSteps <= 0L) {
@@ -1195,7 +1245,11 @@ private fun InlineAction(
         modifier = Modifier
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(RutaRadii.sm))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .rutaPressable(
+                enabled = enabled,
+                tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                onClick = onClick,
+            )
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -1203,6 +1257,8 @@ private fun InlineAction(
             text = text,
             style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
             color = if (enabled) tokens.ink else tokens.muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1283,7 +1339,7 @@ private fun DensitySection(
         }
 
         RutaCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(8.dp)) {
                 val monthSummaryText = if (monthTotal > 0L) {
                     val base = stringResource(
                         R.string.stats_month_summary,
@@ -1308,16 +1364,19 @@ private fun DensitySection(
                     text = monthSummaryText,
                     style = RutaType.small,
                     color = tokens.muted,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 if (monthTotal > 0L) {
                     Spacer(Modifier.height(8.dp))
+                    val shareShape = RoundedCornerShape(RutaRadii.md)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
                             .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(RutaRadii.md))
-                            .border(1.dp, tokens.lineStrong, RoundedCornerShape(RutaRadii.md))
-                            .clickable(role = Role.Button) {
+                            .clip(shareShape)
+                            .border(1.dp, tokens.lineStrong, shareShape)
+                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                 haptics(RutaHaptic.Light)
                                 onShareMonthClick()
                             }
@@ -1338,9 +1397,10 @@ private fun DensitySection(
                     text = stringResource(R.string.stats_day_hint),
                     style = RutaType.small,
                     color = tokens.muted,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     weekdayLetters.forEach { letter ->
                         Text(
                             text = letter.uppercase(locale),
@@ -1359,18 +1419,24 @@ private fun DensitySection(
                 Spacer(Modifier.height(6.dp))
                 cells.chunked(7).forEach { weekRow ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         weekRow.forEach { dayNumber ->
                             if (dayNumber == null) {
-                                Spacer(Modifier.weight(1f).aspectRatio(1f))
+                                Spacer(
+                                    Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .heightIn(min = 44.dp),
+                                )
                             } else {
                                 val date = month.atDay(dayNumber)
                                 val epochDay = date.toEpochDay()
                                 val steps = monthSteps[epochDay] ?: 0L
                                 val isToday = epochDay == todayEpochDay
                                 val isFuture = date.isAfter(today)
+                                val isSelected = epochDay == selectedEpochDay
                                 val level = stepHeat(steps, goalSteps)
                                 val fill = when {
                                     isFuture -> Color.Transparent
@@ -1384,29 +1450,28 @@ private fun DensitySection(
                                     level == StepHeat.Goal -> tokens.paper
                                     else -> tokens.ink
                                 }
-                                val shape = RoundedCornerShape(RutaRadii.sm)
+                                val shape = RoundedCornerShape(RutaRadii.calendar)
                                 val dayLabel = dateFormat.format(date)
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
+                                        .heightIn(min = 44.dp)
                                         .clip(shape)
                                         .background(fill)
                                         .then(
-                                            if (!isFuture && level == StepHeat.None && !isToday) {
-                                                Modifier.border(1.dp, tokens.line, shape)
-                                            } else {
-                                                Modifier
+                                            when {
+                                                isToday -> Modifier.border(2.dp, tokens.coral, shape)
+                                                isSelected -> Modifier.border(2.dp, tokens.ink, shape)
+                                                !isFuture && level == StepHeat.None ->
+                                                    Modifier.border(1.dp, tokens.line, shape)
+                                                else -> Modifier
                                             },
                                         )
-                                        .then(
-                                            if (isToday) {
-                                                Modifier.border(2.dp, tokens.coral, shape)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .clickable(enabled = !isFuture, role = Role.Button) {
+                                        .rutaPressable(
+                                            enabled = !isFuture,
+                                            tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                                        ) {
                                             haptics(RutaHaptic.Light)
                                             onSelectDay(epochDay)
                                         }
@@ -1431,7 +1496,10 @@ private fun DensitySection(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     val selectedLabel = dateFormat
                         .format(selectedDate)
                         .replaceFirstChar { it.uppercase(locale) }
@@ -1445,7 +1513,7 @@ private fun DensitySection(
                         modifier = Modifier
                             .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(RutaRadii.sm))
-                            .clickable(role = Role.Button) {
+                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                 haptics(RutaHaptic.Light)
                                 correctionDraft = selectedSteps.toString()
                                 correcting = true
@@ -1457,6 +1525,8 @@ private fun DensitySection(
                             text = stringResource(R.string.stats_correct),
                             style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
                             color = tokens.ink,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -1471,12 +1541,14 @@ private fun DensitySection(
                         ),
                         style = RutaType.small,
                         color = tokens.muted,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 } else {
                     Text(
                         text = stringResource(R.string.stats_day_empty),
                         style = RutaType.small,
                         color = tokens.muted,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
             }
@@ -1497,7 +1569,7 @@ private fun DensitySection(
                 )
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = stringResource(R.string.stats_correct_body),
                         style = RutaType.small,
@@ -1509,42 +1581,55 @@ private fun DensitySection(
                         onValueChange = { value ->
                             correctionDraft = value.filter(Char::isDigit).take(7)
                         },
-                        label = { Text(stringResource(R.string.home_steps_unit)) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.home_steps_unit),
+                                style = RutaType.small,
+                            )
+                        },
+                        textStyle = RutaType.body.copy(color = tokens.ink),
                         singleLine = true,
                         shape = RoundedCornerShape(RutaRadii.sm),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = tokens.ink,
                             unfocusedTextColor = tokens.ink,
+                            disabledTextColor = tokens.muted,
                             focusedBorderColor = tokens.ink,
                             unfocusedBorderColor = tokens.lineStrong,
+                            disabledBorderColor = tokens.lineStrong,
+                            errorBorderColor = tokens.coralText,
                             cursorColor = tokens.ink,
+                            errorCursorColor = tokens.coralText,
+                            focusedLabelColor = tokens.ink,
+                            unfocusedLabelColor = tokens.muted,
+                            disabledLabelColor = tokens.muted,
+                            errorLabelColor = tokens.coralText,
+                            focusedContainerColor = tokens.surface,
+                            unfocusedContainerColor = tokens.surface,
+                            disabledContainerColor = tokens.surface,
+                            errorContainerColor = tokens.surface,
                         ),
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                RutaTextAction(
+                    text = stringResource(R.string.stats_save),
                     onClick = {
                         correctionDraft.toLongOrNull()?.let { steps ->
                             onCorrectSteps(selectedEpochDay, steps)
                         }
                         correcting = false
                     },
-                ) {
-                    Text(
-                        text = stringResource(R.string.stats_save),
-                        color = tokens.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                    color = tokens.ink,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { correcting = false }) {
-                    Text(
-                        text = stringResource(R.string.common_cancel),
-                        color = tokens.muted,
-                    )
-                }
+                RutaTextAction(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { correcting = false },
+                    color = tokens.muted,
+                )
             },
         )
     }
@@ -1574,7 +1659,11 @@ private fun MonthPagerButton(
         modifier = Modifier
             .size(44.dp)
             .clip(RoundedCornerShape(RutaRadii.md))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .rutaPressable(
+                enabled = enabled,
+                tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                onClick = onClick,
+            )
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -1690,9 +1779,9 @@ private fun ModeRow(
                 fontSize = (min(13f * fontScale, 17f) / fontScale).sp,
             ),
             color = tokens.ink,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(84.dp),
+            modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
         Box(
@@ -1719,7 +1808,7 @@ private fun ModeRow(
             lineHeight = (min(15f * fontScale, 18f) / fontScale).sp,
             color = tokens.muted,
             maxLines = 1,
-            modifier = Modifier.width(22.dp),
+            modifier = Modifier.widthIn(min = 22.dp),
             textAlign = TextAlign.End,
         )
     }
@@ -1796,23 +1885,29 @@ private fun BadgesCard(
             onClick = onToggle,
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
+                val highScale = fontScale >= 1.8f
+                val summaryText = stringResource(
+                    R.string.stats_badges_summary,
+                    earned.size,
+                    all.size,
+                )
+                val localText = stringResource(R.string.stats_badges_local)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     summaryIcons.forEachIndexed { index, icon ->
                         if (index > 0) Spacer(Modifier.width(8.dp))
-                        val dim = index == 2 && earned.size < 3
+                        val markShape = RoundedCornerShape(RutaRadii.md)
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(RutaRadii.md))
+                                .clip(markShape)
                                 .border(
                                     width = 1.dp,
-                                    color = if (dim) tokens.muted.copy(alpha = 0.45f) else tokens.ink,
-                                    shape = RoundedCornerShape(RutaRadii.md),
-                                )
-                                .alpha(if (dim) 0.45f else 1f),
+                                    color = tokens.ink,
+                                    shape = markShape,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             RutaIcon(
@@ -1823,29 +1918,40 @@ private fun BadgesCard(
                             )
                         }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(
-                                R.string.stats_badges_summary,
-                                earned.size,
-                                all.size,
-                            ),
-                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
-                            color = tokens.ink,
-                        )
-                        Text(
-                            text = stringResource(R.string.stats_badges_local),
-                            style = RutaType.small,
-                            color = tokens.muted,
+                    if (!highScale) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = summaryText,
+                                style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                                color = tokens.ink,
+                            )
+                            Text(
+                                text = localText,
+                                style = RutaType.small,
+                                color = tokens.muted,
+                            )
+                        }
+                        RutaIcon(
+                            key = RutaIconKey.Chev,
+                            contentDescription = null,
+                            size = 16.dp,
+                            tint = tokens.muted,
+                            modifier = if (expanded) Modifier.rotate(90f) else Modifier,
                         )
                     }
-                    RutaIcon(
-                        key = RutaIconKey.Chev,
-                        contentDescription = null,
-                        size = 16.dp,
-                        tint = tokens.muted,
-                        modifier = if (expanded) Modifier.rotate(90f) else Modifier,
+                }
+                if (highScale) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = summaryText,
+                        style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.ink,
+                    )
+                    Text(
+                        text = localText,
+                        style = RutaType.small,
+                        color = tokens.muted,
                     )
                 }
 
@@ -1860,22 +1966,55 @@ private fun BadgesCard(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .alpha(if (isEarned) 1f else 0.45f)
                                         .padding(vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
+                                    val stampShape = RoundedCornerShape(RutaRadii.md)
                                     Box(
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .border(1.dp, tokens.ink, CircleShape),
+                                            .size(56.dp)
+                                            .clip(stampShape)
+                                            .then(
+                                                if (isEarned) {
+                                                    Modifier.border(1.dp, tokens.ink, stampShape)
+                                                } else {
+                                                    Modifier.drawBehind {
+                                                        val stroke = 1.dp.toPx()
+                                                        val inset = stroke / 2f
+                                                        drawRoundRect(
+                                                            color = tokens.ink.copy(alpha = 0.38f),
+                                                            topLeft = Offset(inset, inset),
+                                                            size = Size(
+                                                                size.width - stroke,
+                                                                size.height - stroke,
+                                                            ),
+                                                            cornerRadius = CornerRadius(
+                                                                RutaRadii.md.toPx(),
+                                                                RutaRadii.md.toPx(),
+                                                            ),
+                                                            style = Stroke(
+                                                                width = stroke,
+                                                                pathEffect = PathEffect.dashPathEffect(
+                                                                    floatArrayOf(
+                                                                        4.dp.toPx(),
+                                                                        3.dp.toPx(),
+                                                                    ),
+                                                                    0f,
+                                                                ),
+                                                            ),
+                                                        )
+                                                    }
+                                                },
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         RutaIcon(
                                             key = badgeIcon(badge.id),
                                             contentDescription = null,
-                                            size = 20.dp,
-                                            tint = tokens.ink,
+                                            size = 22.dp,
+                                            tint = tokens.ink.copy(
+                                                alpha = if (isEarned) 1f else 0.38f,
+                                            ),
                                         )
                                     }
                                     Spacer(Modifier.height(6.dp))
@@ -1920,9 +2059,10 @@ private fun BadgesCard(
                                             text = "%${(progress.fraction * 100).toInt()}",
                                             fontFamily = JetBrainsMono,
                                             fontWeight = FontWeight.Medium,
-                                            fontSize = 9.sp,
-                                            lineHeight = 11.sp,
+                                            fontSize = subSize.sp,
+                                            lineHeight = (subSize + 2.5f).sp,
                                             color = tokens.muted,
+                                            maxLines = 1,
                                         )
                                     }
                                 }

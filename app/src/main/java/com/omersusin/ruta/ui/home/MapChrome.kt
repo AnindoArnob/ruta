@@ -3,6 +3,7 @@ package com.omersusin.ruta.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -11,13 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
@@ -42,7 +47,7 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
             .padding(horizontal = 7.dp, vertical = 5.dp),
     ) {
         Text(
-            text = "100 m",
+            text = stringResource(R.string.map_scale_100m),
             fontFamily = JetBrainsMono,
             fontSize = 10.sp,
             lineHeight = 11.sp,
@@ -83,21 +88,32 @@ fun MapAttributionChip(modifier: Modifier = Modifier) {
     val tokens = RutaThemeTokens.extended
     val uriHandler = LocalUriHandler.current
     val shape = RoundedCornerShape(RutaRadii.xs)
-    Text(
-        text = stringResource(R.string.map_attribution),
-        fontFamily = JetBrainsMono,
-        fontSize = 10.sp,
-        lineHeight = 11.sp,
-        color = tokens.muted,
+    val interaction = remember { MutableInteractionSource() }
+    Box(
         modifier = modifier
-            .clip(shape)
-            .background(tokens.glass)
-            .border(1.dp, tokens.lineStrong, shape)
-            .clickable {
+            .minimumInteractiveComponentSize()
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+            ) {
                 runCatching {
                     uriHandler.openUri("https://www.openstreetmap.org/copyright")
                 }
-            }
-            .padding(horizontal = 7.dp, vertical = 4.dp),
-    )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.map_attribution),
+            fontFamily = JetBrainsMono,
+            fontSize = 10.sp,
+            lineHeight = 11.sp,
+            color = tokens.muted,
+            modifier = Modifier
+                .clip(shape)
+                .background(tokens.glass)
+                .border(1.dp, tokens.lineStrong, shape)
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+        )
+    }
 }

@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import com.omersusin.ruta.R
 import java.io.File
 import org.maplibre.android.geometry.LatLng
 
@@ -51,16 +53,30 @@ object ShareCardGenerator {
                 minLng = minOf(minLng, point.longitude)
                 maxLng = maxOf(maxLng, point.longitude)
             }
-            val latSpan = (maxLat - minLat).coerceAtLeast(0.001)
-            val lngSpan = (maxLng - minLng).coerceAtLeast(0.001)
+            val midLatRad = Math.toRadians((minLat + maxLat) / 2.0)
+            val lngScale = Math.cos(midLatRad)
+            val xSpan = ((maxLng - minLng) * lngScale).coerceAtLeast(1e-7)
+            val ySpan = (maxLat - minLat).coerceAtLeast(1e-7)
             val left = 110f
             val top = 300f
             val right = width - 110f
             val bottom = 820f
+            val scale = minOf(
+                (right - left) / xSpan,
+                (bottom - top) / ySpan,
+            )
+            val drawWidth = (xSpan * scale).toFloat()
+            val drawHeight = (ySpan * scale).toFloat()
+            val offsetX = left + ((right - left) - drawWidth) / 2f
+            val offsetY = top + ((bottom - top) - drawHeight) / 2f
+            fun xy(point: LatLng): Pair<Float, Float> {
+                val x = offsetX + (((point.longitude - minLng) * lngScale) * scale).toFloat()
+                val y = offsetY + ((maxLat - point.latitude) * scale).toFloat()
+                return x to y
+            }
             val path = Path()
             points.forEachIndexed { index, point ->
-                val x = left + ((point.longitude - minLng) / lngSpan).toFloat() * (right - left)
-                val y = top + ((maxLat - point.latitude) / latSpan).toFloat() * (bottom - top)
+                val (x, y) = xy(point)
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             val routePaint = Paint().apply {
@@ -73,50 +89,56 @@ object ShareCardGenerator {
             }
             canvas.drawPath(path, routePaint)
 
-            val dotPaint = Paint().apply {
+            val startDotPaint = Paint().apply {
+                color = coral
+                isAntiAlias = true
+            }
+            val endDotPaint = Paint().apply {
                 color = ink
                 isAntiAlias = true
             }
-            fun xy(point: LatLng): Pair<Float, Float> {
-                val x = left + ((point.longitude - minLng) / lngSpan).toFloat() * (right - left)
-                val y = top + ((maxLat - point.latitude) / latSpan).toFloat() * (bottom - top)
-                return x to y
-            }
             val (startX, startY) = xy(points.first())
             val (endX, endY) = xy(points.last())
-            canvas.drawCircle(startX, startY, 20f, dotPaint)
-            canvas.drawCircle(endX, endY, 20f, dotPaint)
+            canvas.drawCircle(startX, startY, 20f, startDotPaint)
+            canvas.drawCircle(endX, endY, 20f, endDotPaint)
         }
+
+        val boldTypeface = ResourcesCompat.getFont(context, R.font.instrument_sans_bold)
+            ?: Typeface.DEFAULT_BOLD
+        val regularTypeface = ResourcesCompat.getFont(context, R.font.instrument_sans_regular)
+            ?: Typeface.DEFAULT
+        val monoTypeface = ResourcesCompat.getFont(context, R.font.jetbrains_mono_medium)
+            ?: Typeface.MONOSPACE
 
         val titlePaint = Paint().apply {
             color = ink
             textSize = 56f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = boldTypeface
             isAntiAlias = true
             letterSpacing = 0.3f
         }
         val datePaint = Paint().apply {
             color = muted
             textSize = 40f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = regularTypeface
             isAntiAlias = true
         }
         val bigPaint = Paint().apply {
             color = ink
             textSize = 150f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = boldTypeface
             isAntiAlias = true
         }
         val subPaint = Paint().apply {
             color = ink
             textSize = 52f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = regularTypeface
             isAntiAlias = true
         }
         val footerPaint = Paint().apply {
             color = muted
             textSize = 28f
-            typeface = Typeface.create("monospace", Typeface.NORMAL)
+            typeface = monoTypeface
             isAntiAlias = true
         }
 

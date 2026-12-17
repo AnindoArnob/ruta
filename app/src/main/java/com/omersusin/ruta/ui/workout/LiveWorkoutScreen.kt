@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,6 +78,7 @@ import com.omersusin.ruta.ui.components.RutaSheet
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.home.MapAttributionChip
 import com.omersusin.ruta.ui.home.MapScaleChip
 import com.omersusin.ruta.ui.home.RutaMap
@@ -269,7 +271,7 @@ fun LiveWorkoutContent(
                 MapAttributionChip(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 38.dp),
+                        .padding(end = 12.dp, bottom = 24.dp),
                 )
             }
 
@@ -279,6 +281,7 @@ fun LiveWorkoutContent(
                         .fillMaxWidth()
                         .heightIn(max = panelMaxHeight)
                         .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
                         .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 14.dp),
                 ) {
                     Row(
@@ -424,7 +427,9 @@ fun LiveWorkoutContent(
                                 .clip(RoundedCornerShape(RutaRadii.xl))
                                 .background(tokens.surface)
                                 .border(1.5.dp, tokens.ink, RoundedCornerShape(RutaRadii.xl))
-                                .clickable(role = Role.Button) {
+                                .rutaPressable(
+                                    tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                                ) {
                                     haptics(RutaHaptic.Light)
                                     onPauseResumeClick()
                                 }
@@ -439,12 +444,14 @@ fun LiveWorkoutContent(
                                 tint = tokens.ink,
                             )
                             Spacer(Modifier.width(10.dp))
+                            val pauseSize = min(19f * fontScale, 24f) / fontScale
                             Text(
                                 text = stringResource(
                                     if (state.isPaused) R.string.live_resume else R.string.live_pause,
                                 ),
                                 style = RutaType.button.copy(
-                                    fontSize = (min(19f * fontScale, 24f) / fontScale).sp,
+                                    fontSize = pauseSize.sp,
+                                    lineHeight = (pauseSize + 2f).sp,
                                 ),
                                 color = tokens.ink,
                                 maxLines = 1,
@@ -582,7 +589,7 @@ private fun ToolsRow(
                     .clip(shape)
                     .background(if (on) tokens.ink else tokens.surface)
                     .border(1.dp, tokens.line, shape)
-                    .clickable(role = Role.Button, onClick = action)
+                    .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = action)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -618,12 +625,17 @@ private fun MusicStrip(
     val tokens = RutaThemeTokens.extended
     val fontScale = LocalDensity.current.fontScale
     val coverSize = if (fontScale >= 1.5f) 44.dp else 36.dp
+    val titleSize = min(13f * fontScale, 18f) / fontScale
+    val artistSize = min(11f * fontScale, 14f) / fontScale
     val titleStyle = RutaType.body.copy(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = titleSize.sp,
+        lineHeight = (titleSize + 3f).sp,
     )
-    val artistStyle = RutaType.small.copy(fontSize = 11.sp, lineHeight = 14.sp)
+    val artistStyle = RutaType.small.copy(
+        fontSize = artistSize.sp,
+        lineHeight = (artistSize + 3f).sp,
+    )
     val titleText = if (nowPlaying.title.isBlank()) {
         stringResource(R.string.live_music_unknown)
     } else {
@@ -713,11 +725,12 @@ private fun MusicControlButton(
     onClick: () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
+    val shape = RoundedCornerShape(RutaRadii.md)
     Box(
         modifier = Modifier
             .size(44.dp)
-            .clip(RoundedCornerShape(RutaRadii.md))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clip(shape)
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -738,6 +751,7 @@ private fun FinishButton(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
+    val onCoral = MaterialTheme.colorScheme.onPrimary
     val progress = remember { Animatable(0f) }
     var completed by remember { mutableStateOf(false) }
     var animationJob by remember { mutableStateOf<Job?>(null) }
@@ -785,7 +799,7 @@ private fun FinishButton(
                 if (progress.value > 0f) {
                     val h = 3.dp.toPx()
                     drawRect(
-                        color = Color.White.copy(alpha = 0.35f),
+                        color = onCoral.copy(alpha = 0.35f),
                         topLeft = Offset(0f, size.height - h),
                         size = Size(size.width * progress.value, h),
                     )
@@ -801,15 +815,17 @@ private fun FinishButton(
                 key = RutaIconKey.Stop,
                 contentDescription = null,
                 size = 22.dp,
-                tint = Color.White,
+                tint = onCoral,
             )
             Spacer(Modifier.width(10.dp))
+            val finishSize = min(19f * fontScale, 24f) / fontScale
             Text(
                 text = stringResource(R.string.live_finish_short),
                 style = RutaType.button.copy(
-                    fontSize = (min(19f * fontScale, 24f) / fontScale).sp,
+                    fontSize = finishSize.sp,
+                    lineHeight = (finishSize + 2f).sp,
                 ),
-                color = Color.White,
+                color = onCoral,
                 maxLines = 1,
             )
         }

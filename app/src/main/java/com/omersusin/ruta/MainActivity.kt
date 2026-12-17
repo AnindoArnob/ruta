@@ -21,6 +21,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +72,7 @@ import com.omersusin.ruta.ui.settings.SettingsContent
 import com.omersusin.ruta.ui.share.ShareCardGenerator
 import com.omersusin.ruta.ui.stats.StatsContent
 import com.omersusin.ruta.ui.theme.RutaTheme
+import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
@@ -188,6 +190,7 @@ private fun RutaRoot(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(RutaScreen.HOME) }
+    var mapFromHistory by remember { mutableStateOf(false) }
     var finishSummary by remember { mutableStateOf<FinishSummary?>(null) }
     var calibrating by remember { mutableStateOf(false) }
     var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
@@ -1194,14 +1197,15 @@ private fun RutaRoot(
         // Leaving the live screen does not stop recording; the service
         // keeps the workout alive and the home pill offers to return.
         if (screen == RutaScreen.FINISH) finishSummary = null
-        screen = if (screen == RutaScreen.WORKOUT_DETAIL) {
-            RutaScreen.HISTORY
-        } else {
-            RutaScreen.HOME
+        screen = when (screen) {
+            RutaScreen.WORKOUT_DETAIL -> RutaScreen.HISTORY
+            RutaScreen.MAP -> if (mapFromHistory) RutaScreen.HISTORY else RutaScreen.HOME
+            else -> RutaScreen.HOME
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val rootTokens = RutaThemeTokens.extended
+    Box(modifier = Modifier.fillMaxSize().background(rootTokens.paper)) {
         AnimatedVisibility(
             visible = screen == RutaScreen.HOME,
             enter = fadeIn(tween(250)),
@@ -1351,7 +1355,7 @@ private fun RutaRoot(
                 newCellsThisMonth = cumulativeStats.newCellsThisMonth,
                 cumulativeKm = cumulativeStats.totalDistanceKm,
                 useKm = settings.useKm,
-                onBackClick = { screen = RutaScreen.HOME },
+                onBackClick = { screen = if (mapFromHistory) RutaScreen.HISTORY else RutaScreen.HOME },
             )
         }
 
@@ -1372,7 +1376,10 @@ private fun RutaRoot(
                 onNextMonthClick = {
                     if (historyMonth < YearMonth.from(today)) historyMonthOffset += 1
                 },
-                onOpenMapClick = { screen = RutaScreen.MAP },
+                onOpenMapClick = {
+                    mapFromHistory = true
+                    screen = RutaScreen.MAP
+                },
                 onWorkoutClick = { workoutId ->
                     selectedWorkoutId = workoutId
                     screen = RutaScreen.WORKOUT_DETAIL

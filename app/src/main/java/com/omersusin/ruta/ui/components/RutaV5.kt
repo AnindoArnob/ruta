@@ -1,6 +1,7 @@
 package com.omersusin.ruta.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -11,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,15 +41,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +67,7 @@ import com.omersusin.ruta.ui.theme.RutaMotion
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
+import com.omersusin.ruta.ui.theme.rememberReducedMotion
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.min
@@ -93,6 +100,7 @@ fun RutaLabel(
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = 1,
     textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     Text(
@@ -100,6 +108,7 @@ fun RutaLabel(
         style = rutaLabelStyle(),
         color = color,
         maxLines = maxLines,
+        overflow = overflow,
         textAlign = textAlign,
         modifier = modifier,
     )
@@ -116,20 +125,30 @@ fun RutaCard(
     content: @Composable () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
-    val cardModifier = if (onClick != null) {
-        modifier.clickable(role = Role.Button, onClick = onClick)
+    val border = BorderStroke(1.dp, tokens.line)
+    if (onClick != null) {
+        RutaPressSurface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = color,
+            border = border,
+            elevation = 2.dp,
+            contentAlignment = Alignment.TopStart,
+        ) {
+            Box(Modifier.padding(contentPadding)) { content() }
+        }
     } else {
-        modifier
-    }
-    Surface(
-        modifier = cardModifier,
-        shape = shape,
-        color = color,
-        contentColor = tokens.ink,
-        border = BorderStroke(1.dp, tokens.line),
-        shadowElevation = 2.dp,
-    ) {
-        Box(Modifier.padding(contentPadding)) { content() }
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = color,
+            contentColor = tokens.ink,
+            border = border,
+            shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
+        ) {
+            Box(Modifier.padding(contentPadding)) { content() }
+        }
     }
 }
 
@@ -157,7 +176,7 @@ fun RutaSheet(
         shape = RoundedCornerShape(topStart = RutaRadii.sheet, topEnd = RutaRadii.sheet),
         color = tokens.paper,
         contentColor = tokens.ink,
-        shadowElevation = 10.dp,
+        shadowElevation = if (tokens.isDark) 0.dp else 10.dp,
         content = content,
     )
 }
@@ -215,6 +234,7 @@ fun RutaGoalCaption(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
+    val remainingSize = cappedText(13f)
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -222,7 +242,8 @@ fun RutaGoalCaption(
         Text(
             text = remainingText,
             style = RutaType.small.copy(
-                fontSize = cappedText(13f).sp,
+                fontSize = remainingSize.sp,
+                lineHeight = (remainingSize + 5f).sp,
             ),
             color = tokens.muted,
             maxLines = 1,
@@ -463,12 +484,14 @@ fun RutaStreakPill(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
+    val fontScale = LocalDensity.current.fontScale
+    val textSize = min(11f * fontScale, 14f) / fontScale
     Row(
         modifier = modifier
-            .height(24.dp)
+            .heightIn(min = 24.dp)
             .clip(RoundedCornerShape(percent = 50))
             .background(tokens.surface2)
-            .padding(start = 8.dp, end = 10.dp),
+            .padding(start = 8.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RutaIcon(
@@ -482,8 +505,8 @@ fun RutaStreakPill(
             text = stringResource(R.string.home_streak, days),
             fontFamily = JetBrainsMono,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = textSize.sp,
+            lineHeight = (textSize + 3f).sp,
             letterSpacing = 0.4.sp,
             color = tokens.ink,
             maxLines = 1,
@@ -605,12 +628,14 @@ fun RutaSettingsRow(
     val tokens = RutaThemeTokens.extended
     val fontScale = LocalDensity.current.fontScale
     val valueSize = min(12.5f * fontScale, 14f) / fontScale
+    val pressedTint = if (tokens.isDark) 0.06f else 0.045f
+    val showIcon = fontScale < 1.8f
     Column(modifier.fillMaxWidth()) {
         if (dividerAbove) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 56.dp)
+                    .padding(start = if (showIcon) 56.dp else 0.dp)
                     .height(1.dp)
                     .background(tokens.line),
             )
@@ -621,7 +646,7 @@ fun RutaSettingsRow(
                 .heightIn(min = 58.dp)
                 .then(
                     if (onClick != null) {
-                        Modifier.clickable(role = Role.Button, onClick = onClick)
+                        Modifier.rutaPressable(tintAlpha = pressedTint, onClick = onClick)
                     } else {
                         Modifier
                     },
@@ -629,12 +654,14 @@ fun RutaSettingsRow(
                 .padding(start = 12.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RutaIconTile(
-                icon = icon,
-                tint = if (danger) tokens.coralText else tokens.ink,
-                background = if (danger) tokens.coralSoft else tokens.surface2,
-            )
-            Spacer(Modifier.width(12.dp))
+            if (showIcon) {
+                RutaIconTile(
+                    icon = icon,
+                    tint = if (danger) tokens.coralText else tokens.ink,
+                    background = if (danger) tokens.coralSoft else tokens.surface2,
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
@@ -698,6 +725,7 @@ fun RutaWalkRow(
 ) {
     val tokens = RutaThemeTokens.extended
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val pressedTint = if (tokens.isDark) 0.06f else 0.045f
     Column(modifier.fillMaxWidth()) {
         if (dividerAbove) {
             Box(
@@ -712,7 +740,7 @@ fun RutaWalkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 72.dp)
-                .clickable(role = Role.Button, onClick = onClick)
+                .rutaPressable(tintAlpha = pressedTint, onClick = onClick)
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -791,20 +819,17 @@ fun RutaGlassIconButton(
 ) {
     val tokens = RutaThemeTokens.extended
     val shape = if (round) CircleShape else RoundedCornerShape(RutaRadii.md)
-    Surface(
+    RutaPressSurface(
         onClick = onClick,
         modifier = modifier
             .size(44.dp)
             .semantics { this.contentDescription = contentDescription },
         shape = shape,
         color = tokens.glass,
-        contentColor = tokens.ink,
         border = BorderStroke(if (round) 1.5.dp else 1.dp, tokens.lineStrong),
-        shadowElevation = 4.dp,
+        elevation = 4.dp,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            RutaIcon(key = icon, contentDescription = null, size = iconSize, tint = tokens.ink)
-        }
+        RutaIcon(key = icon, contentDescription = null, size = iconSize, tint = tokens.ink)
     }
 }
 
@@ -821,7 +846,7 @@ fun RutaMapGlassPill(
         color = tokens.glass,
         contentColor = tokens.ink,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        shadowElevation = 4.dp,
+        shadowElevation = if (tokens.isDark) 0.dp else 4.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -846,7 +871,7 @@ fun RutaStamp(
         color = tokens.glass,
         contentColor = tokens.ink,
         border = BorderStroke(1.5.dp, tokens.ink),
-        shadowElevation = 4.dp,
+        shadowElevation = if (tokens.isDark) 0.dp else 4.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 9.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
@@ -882,8 +907,18 @@ fun RutaV5Switch(
     enabled: Boolean = true,
 ) {
     val tokens = RutaThemeTokens.extended
-    val reduced = com.omersusin.ruta.ui.theme.rememberReducedMotion()
+    val reduced = rememberReducedMotion()
     val haptics = rememberRutaHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduced) RutaMotion.PressScale else 1f,
+        animationSpec = tween(
+            durationMillis = if (pressed) RutaMotion.PressDownMs else RutaMotion.PressUpMs,
+            easing = RutaMotion.Ease,
+        ),
+        label = "rutaSwitchPress",
+    )
     val offset by animateDpAsState(
         targetValue = if (checked) 22.dp else 0.dp,
         animationSpec = tween(durationMillis = if (reduced) 0 else 180),
@@ -892,8 +927,15 @@ fun RutaV5Switch(
     Box(
         modifier = modifier
             .size(width = 54.dp, height = 44.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = if (enabled) 1f else 0.38f
+            }
             .toggleable(
                 value = checked,
+                interactionSource = interaction,
+                indication = null,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = {
@@ -942,20 +984,17 @@ fun RutaSquareButton(
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
-    Surface(
+    RutaPressSurface(
         onClick = onClick,
         modifier = modifier
             .size(56.dp)
             .semantics { this.contentDescription = contentDescription },
         shape = RoundedCornerShape(RutaRadii.lg),
         color = tokens.surface,
-        contentColor = tokens.ink,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        shadowElevation = 2.dp,
+        elevation = 2.dp,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            RutaIcon(key = icon, contentDescription = null, size = 21.dp, tint = tokens.ink)
-        }
+        RutaIcon(key = icon, contentDescription = null, size = 21.dp, tint = tokens.ink)
     }
 }
 
@@ -971,16 +1010,21 @@ fun RutaModeButton(
     val tokens = RutaThemeTokens.extended
     val fontScale = LocalDensity.current.fontScale
     val showLabel = fontScale < 1.8f
-    Surface(
+    RutaPressSurface(
         onClick = onClick,
         modifier = modifier
             .height(56.dp)
-            .semantics { this.contentDescription = contentDescription },
+            .then(
+                if (showLabel) {
+                    Modifier
+                } else {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                },
+            ),
         shape = RoundedCornerShape(RutaRadii.lg),
         color = tokens.surface,
-        contentColor = tokens.ink,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        shadowElevation = 2.dp,
+        elevation = 2.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 12.dp),
@@ -1001,10 +1045,114 @@ fun RutaModeButton(
     }
 }
 
+/** Text action used in dialogs and inline banners. 44dp target, no ripple. */
+@Composable
+fun RutaTextAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+    style: TextStyle = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+    maxLines: Int = 1,
+) {
+    val tokens = RutaThemeTokens.extended
+    val shape = RoundedCornerShape(RutaRadii.sm)
+    val pressedTint = if (tokens.isDark) 0.06f else 0.045f
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .rutaPressable(tintAlpha = pressedTint, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = color ?: tokens.ink,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Press-scale surface without Material ripple artifacts. */
+@Composable
+private fun RutaPressSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape,
+    color: Color,
+    border: BorderStroke?,
+    elevation: Dp,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val reduced = rememberReducedMotion()
+    val tokens = RutaThemeTokens.extended
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduced) RutaMotion.PressScale else 1f,
+        animationSpec = tween(
+            durationMillis = if (pressed) RutaMotion.PressDownMs else RutaMotion.PressUpMs,
+            easing = RutaMotion.Ease,
+        ),
+        label = "rutaPressSurface",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(if (tokens.isDark) 0.dp else elevation, shape, clip = false)
+            .clip(shape)
+            .background(color)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = contentAlignment,
+        content = content,
+    )
+}
+
 /** Small press-scale wrapper for tappable surfaces that are not buttons. */
 @Composable
 fun rutaPressScale(interaction: MutableInteractionSource): Float {
     val pressed by interaction.collectIsPressedAsState()
-    val reduced = com.omersusin.ruta.ui.theme.rememberReducedMotion()
+    val reduced = rememberReducedMotion()
     return if (pressed && !reduced) RutaMotion.PressScale else 1f
+}
+
+/**
+ * Kit press feedback without Material ripple: optional subtle ink tint
+ * on an already clipped surface. Keeps dark mode free of white washes.
+ */
+@Composable
+fun Modifier.rutaPressable(
+    role: Role? = Role.Button,
+    enabled: Boolean = true,
+    tintAlpha: Float = 0f,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val tokens = RutaThemeTokens.extended
+    val tint = if (pressed && enabled && tintAlpha > 0f) {
+        tokens.ink.copy(alpha = tintAlpha)
+    } else {
+        Color.Transparent
+    }
+    return this
+        .then(if (tintAlpha > 0f) Modifier.background(tint) else Modifier)
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            role = role,
+            onClick = onClick,
+        )
 }

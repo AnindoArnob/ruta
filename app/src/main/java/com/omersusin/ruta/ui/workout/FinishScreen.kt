@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,9 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -61,9 +60,12 @@ import com.omersusin.ruta.ui.components.RutaHaptic
 import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.RutaSquareButton
+import com.omersusin.ruta.ui.components.RutaStamp
+import com.omersusin.ruta.ui.components.RutaTextAction
 import com.omersusin.ruta.ui.components.RutaTrio
 import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.home.MapAttributionChip
 import com.omersusin.ruta.ui.home.MapScaleChip
 import com.omersusin.ruta.ui.home.RutaMap
@@ -213,6 +215,12 @@ fun FinishContent(
     val showRemainder = remainderMeters >= 50.0 && remainderSeconds > 0
 
     val mapHeight = if (fontScale >= 1.8f) 250.dp else 330.dp
+    val stampScale = remember { Animatable(if (reduced) 1f else 1.12f) }
+    LaunchedEffect(Unit) {
+        if (!reduced) {
+            stampScale.animateTo(1f, tween(RutaMotion.StampMs, easing = RutaMotion.Ease))
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
         Box(modifier = Modifier.fillMaxWidth().height(mapHeight)) {
@@ -224,13 +232,16 @@ fun FinishContent(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            Stamp(
-                time = timeFormat.format(end),
-                reduced = reduced,
+            RutaStamp(
+                text = stringResource(R.string.finish_saved, timeFormat.format(end)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(start = 16.dp, top = 32.dp),
+                    .padding(start = 16.dp, top = 32.dp)
+                    .graphicsLayer {
+                        scaleX = stampScale.value
+                        scaleY = stampScale.value
+                    },
             )
 
             RutaGlassIconButton(
@@ -254,7 +265,7 @@ fun FinishContent(
             MapAttributionChip(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 38.dp),
+                    .padding(end = 12.dp, bottom = 24.dp),
             )
         }
 
@@ -265,15 +276,27 @@ fun FinishContent(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .offset(y = (-28).dp),
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val overlapPx = RutaRadii.sheet.roundToPx()
+                        val sheetHeight = constraints.maxHeight + overlapPx
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minHeight = sheetHeight,
+                                maxHeight = sheetHeight,
+                            ),
+                        )
+                        layout(placeable.width, constraints.maxHeight) {
+                            placeable.place(0, -overlapPx)
+                        }
+                    },
                 shape = RoundedCornerShape(
                     topStart = RutaRadii.sheet,
                     topEnd = RutaRadii.sheet,
                 ),
                 color = tokens.paper,
                 contentColor = tokens.ink,
-                shadowElevation = 10.dp,
+                shadowElevation = if (tokens.isDark) 0.dp else 10.dp,
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -305,7 +328,9 @@ fun FinishContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 44.dp)
-                                .clickable(role = Role.Button) {
+                                .rutaPressable(
+                                    tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+                                ) {
                                     haptics(RutaHaptic.Light)
                                     titleDialogOpen = true
                                 },
@@ -403,7 +428,7 @@ fun FinishContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(27.dp),
+                                        .heightIn(min = 27.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -411,7 +436,7 @@ fun FinishContent(
                                         style = labelStyle,
                                         color = tokens.muted,
                                         maxLines = 1,
-                                        modifier = Modifier.width(14.dp),
+                                        modifier = Modifier.widthIn(min = 14.dp),
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Box(
@@ -444,7 +469,7 @@ fun FinishContent(
                                         lineHeight = dataSize(16f),
                                         color = if (isFast) tokens.greenText else tokens.ink,
                                         maxLines = 1,
-                                        modifier = Modifier.width(66.dp),
+                                        modifier = Modifier.widthIn(min = 66.dp),
                                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                     )
                                 }
@@ -466,6 +491,7 @@ fun FinishContent(
 
                         Spacer(Modifier.height(14.dp))
                         val noteShape = RoundedCornerShape(RutaRadii.lg)
+                        val rowTint = if (tokens.isDark) 0.06f else 0.045f
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -473,28 +499,37 @@ fun FinishContent(
                                 .clip(noteShape)
                                 .background(tokens.surface)
                                 .border(1.dp, tokens.line, noteShape)
-                                .clickable(role = Role.Button) {
-                                    haptics(RutaHaptic.Light)
-                                    noteDialogOpen = true
-                                }
                                 .padding(start = 16.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = note?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.finish_note_placeholder),
-                                style = RutaType.small,
-                                color = if (note.isNullOrBlank()) tokens.muted else tokens.ink,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .rutaPressable(tintAlpha = rowTint) {
+                                        haptics(RutaHaptic.Light)
+                                        noteDialogOpen = true
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = note?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.finish_note_placeholder),
+                                    style = RutaType.small,
+                                    color = if (note.isNullOrBlank()) tokens.muted else tokens.ink,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val iconShape = RoundedCornerShape(RutaRadii.sm)
                             val photoLabel = stringResource(R.string.finish_add_photo)
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
+                                    .clip(iconShape)
                                     .semantics { contentDescription = photoLabel }
-                                    .clickable(role = Role.Button) {
+                                    .rutaPressable(tintAlpha = rowTint) {
                                         haptics(RutaHaptic.Light)
                                         onAddPhoto()
                                     },
@@ -510,7 +545,8 @@ fun FinishContent(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clickable(role = Role.Button) {
+                                    .clip(iconShape)
+                                    .rutaPressable(tintAlpha = rowTint) {
                                         haptics(RutaHaptic.Light)
                                         noteDialogOpen = true
                                     },
@@ -530,7 +566,8 @@ fun FinishContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 22.dp),
+                            .navigationBarsPadding()
+                            .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RutaSquareButton(
@@ -596,56 +633,6 @@ fun FinishContent(
 }
 
 @Composable
-private fun Stamp(
-    time: String,
-    reduced: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = RutaThemeTokens.extended
-    val scale = remember { Animatable(if (reduced) 1f else 1.12f) }
-    LaunchedEffect(Unit) {
-        if (!reduced) {
-            scale.animateTo(1f, tween(RutaMotion.StampMs, easing = RutaMotion.Ease))
-        }
-    }
-    val fontScale = LocalDensity.current.fontScale
-    val stampFont = (min(10.5f * fontScale, 13f) / fontScale).sp
-    Row(
-        modifier = modifier
-            .graphicsLayer {
-                rotationZ = -1.6f
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .shadow(2.dp, RoundedCornerShape(RutaRadii.sm))
-            .clip(RoundedCornerShape(RutaRadii.sm))
-            .background(tokens.glass)
-            .border(1.5.dp, tokens.ink, RoundedCornerShape(RutaRadii.sm))
-            .padding(start = 9.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RutaIcon(
-            key = RutaIconKey.Check,
-            contentDescription = null,
-            size = 14.dp,
-            tint = tokens.green,
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            text = stringResource(R.string.finish_saved, time)
-                .uppercase(LocalConfiguration.current.locales[0]),
-            fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = stampFont,
-            lineHeight = stampFont,
-            letterSpacing = 1.1.sp,
-            color = tokens.ink,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun TextDialog(
     title: String,
     initial: String,
@@ -665,49 +652,58 @@ private fun TextDialog(
         textContentColor = tokens.ink,
         title = { Text(text = title, style = RutaType.heading) },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        text = placeholder,
-                        style = RutaType.small,
-                        color = tokens.muted,
-                    )
-                },
-                textStyle = RutaType.body,
-                singleLine = singleLine,
-                minLines = if (singleLine) 1 else 3,
-                maxLines = if (singleLine) 1 else 6,
-                shape = RoundedCornerShape(RutaRadii.sm),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = tokens.ink,
-                    unfocusedTextColor = tokens.ink,
-                    focusedBorderColor = tokens.ink,
-                    unfocusedBorderColor = tokens.line,
-                    cursorColor = tokens.ink,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                ),
-            )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = placeholder,
+                            style = RutaType.small,
+                            color = tokens.muted,
+                        )
+                    },
+                    textStyle = RutaType.body.copy(color = tokens.ink),
+                    singleLine = singleLine,
+                    minLines = if (singleLine) 1 else 3,
+                    maxLines = if (singleLine) 1 else 6,
+                    shape = RoundedCornerShape(RutaRadii.sm),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = tokens.ink,
+                        unfocusedTextColor = tokens.ink,
+                        disabledTextColor = tokens.muted,
+                        focusedBorderColor = tokens.ink,
+                        unfocusedBorderColor = tokens.line,
+                        disabledBorderColor = tokens.line,
+                        errorBorderColor = tokens.coralText,
+                        cursorColor = tokens.ink,
+                        errorCursorColor = tokens.coralText,
+                        focusedPlaceholderColor = tokens.muted,
+                        unfocusedPlaceholderColor = tokens.muted,
+                        disabledPlaceholderColor = tokens.muted,
+                        errorPlaceholderColor = tokens.coralText,
+                        focusedContainerColor = tokens.surface,
+                        unfocusedContainerColor = tokens.surface,
+                        disabledContainerColor = tokens.surface,
+                        errorContainerColor = tokens.surface,
+                    ),
+                )
+            }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(value) }) {
-                Text(
-                    text = confirmLabel,
-                    color = tokens.ink,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            RutaTextAction(
+                text = confirmLabel,
+                onClick = { onConfirm(value) },
+                color = tokens.ink,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.common_cancel),
-                    color = tokens.muted,
-                )
-            }
+            RutaTextAction(
+                text = stringResource(R.string.common_cancel),
+                onClick = onDismiss,
+                color = tokens.muted,
+            )
         },
     )
 }

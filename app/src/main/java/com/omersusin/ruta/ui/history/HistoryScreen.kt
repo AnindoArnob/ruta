@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,11 +85,12 @@ import com.omersusin.ruta.ui.home.RutaMap
 import com.omersusin.ruta.ui.components.RutaButton
 import com.omersusin.ruta.ui.components.RutaCard
 import com.omersusin.ruta.ui.components.RutaButtonVariant
-import com.omersusin.ruta.ui.components.RutaCircleButton
 import com.omersusin.ruta.ui.components.RutaHaptic
 import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
+import com.omersusin.ruta.ui.components.rutaDataStyle
+import com.omersusin.ruta.ui.components.rutaPressable
 import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaTheme
@@ -236,7 +236,7 @@ fun HistoryContent(
     val styles = rememberHistoryStyles()
     val today = remember(todayEpochDay) { LocalDate.ofEpochDay(todayEpochDay) }
     val currentMonth = remember(today) { YearMonth.from(today) }
-    val stacked = LocalDensity.current.fontScale >= 1.7f
+    val stacked = LocalDensity.current.fontScale >= 1.45f
 
     val monthWorkouts = remember(workouts, month) {
         workouts
@@ -430,7 +430,10 @@ private fun MonthChevron(
         modifier = Modifier
             .size(44.dp)
             .clip(RoundedCornerShape(RutaRadii.md))
-            .clickable(enabled = enabled, role = Role.Button) {
+            .rutaPressable(
+                enabled = enabled,
+                tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+            ) {
                 haptics(RutaHaptic.Light)
                 onClick()
             }
@@ -464,7 +467,7 @@ private fun MonthSummaryRow(
         summary.goalDays,
         summary.elapsedDays,
     )
-    val stacked = LocalDensity.current.fontScale >= 1.7f
+    val stacked = LocalDensity.current.fontScale >= 1.45f
 
     com.omersusin.ruta.ui.components.RutaCard(
         modifier = Modifier
@@ -574,7 +577,7 @@ private fun MapButton(onClick: () -> Unit) {
             .size(44.dp)
             .clip(shape)
             .background(tokens.ink)
-            .clickable(role = Role.Button, onClick = onClick)
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -614,7 +617,7 @@ private fun DensityCalendar(
             weekdays.forEach { day ->
                 Text(
                     text = day.uppercase(locale),
-                    style = styles.cell.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.4.sp),
+                    style = styles.cell.copy(letterSpacing = 0.4.sp),
                     color = tokens.muted,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -688,7 +691,7 @@ private fun CalendarCell(
         level == StepHeat.Goal -> tokens.paper
         else -> tokens.ink
     }
-    val shape = RoundedCornerShape(RutaRadii.sm)
+    val shape = RoundedCornerShape(RutaRadii.calendar)
     val description = stringResource(
         R.string.history_calendar_day,
         dayFormat.format(date),
@@ -701,7 +704,8 @@ private fun CalendarCell(
             .background(fill)
             .drawBehind {
                 val hairline = 1.dp.toPx()
-                val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                val calendarRadius = RutaRadii.calendar.toPx()
+                val radius = CornerRadius(calendarRadius, calendarRadius)
                 if (!future && level == StepHeat.None && !isToday) {
                     drawRoundRect(
                         color = tokens.line,
@@ -840,7 +844,7 @@ private fun WalkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 72.dp)
-                .clickable(role = Role.Button) {
+                .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                     haptics(RutaHaptic.Light)
                     onClick()
                 }
@@ -998,7 +1002,6 @@ private fun EmptyMonth(
                     key = RutaIconKey.Play,
                     contentDescription = null,
                     size = 18.dp,
-                    tint = tokens.paper,
                 )
             },
         )
@@ -1199,16 +1202,21 @@ fun WorkoutDetailContent(
             color = tokens.ink,
         )
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             DetailShareButton(
                 label = stringResource(R.string.history_detail_share_gpx),
                 filled = true,
                 onClick = onExportGpxClick,
+                modifier = Modifier.weight(1f),
             )
             DetailShareButton(
                 label = stringResource(R.string.history_detail_share_kml),
                 filled = false,
                 onClick = onExportKmlClick,
+                modifier = Modifier.weight(1f),
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -1253,14 +1261,16 @@ fun WorkoutDetailContent(
                         .heightIn(min = 44.dp)
                         .clip(shape)
                         .background(tokens.ink)
-                        .clickable(role = Role.Button) {
+                        .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                             haptics(RutaHaptic.Light)
                             if (!replayActive) {
                                 replayActive = true
                                 replayPlaying = true
                             } else if (replayAnim.value >= 1f) {
-                                replayScope.launch { replayAnim.snapTo(0f) }
-                                replayPlaying = true
+                                replayScope.launch {
+                                    replayAnim.snapTo(0f)
+                                    replayPlaying = true
+                                }
                             } else {
                                 replayPlaying = !replayPlaying
                             }
@@ -1279,10 +1289,7 @@ fun WorkoutDetailContent(
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = "%${(shownFraction * 100).toInt()}",
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
+                        style = rutaDataStyle(13f),
                         color = tokens.muted,
                     )
                     Spacer(Modifier.weight(1f))
@@ -1290,7 +1297,7 @@ fun WorkoutDetailContent(
                         modifier = Modifier
                             .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(RutaRadii.sm))
-                            .clickable(role = Role.Button) {
+                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                 haptics(RutaHaptic.Light)
                                 replayPlaying = false
                                 replayActive = false
@@ -1567,7 +1574,7 @@ private fun MarkerRow(
                         .heightIn(min = 44.dp)
                         .clip(shape)
                         .background(tokens.ink)
-                        .clickable(role = Role.Button) {
+                        .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                             onNoteSave(draft.ifBlank { null })
                         }
                         .padding(horizontal = 16.dp),
@@ -1631,7 +1638,7 @@ private fun HistoryHeader(title: String, onBackClick: () -> Unit) {
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(RutaRadii.md))
-                .clickable(role = Role.Button) {
+                .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                     haptics(RutaHaptic.Light)
                     onBackClick()
                 }
@@ -1709,28 +1716,43 @@ private fun DetailShareButton(
     label: String,
     filled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
+    val fontScale = LocalDensity.current.fontScale
+    val labelSize = minOf(13f * fontScale, 17f) / fontScale
     val shape = RoundedCornerShape(RutaRadii.md)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 44.dp)
             .clip(shape)
             .background(if (filled) tokens.ink else Color.Transparent)
-            .border(1.dp, tokens.lineStrong, shape)
-            .clickable(role = Role.Button) {
+            .then(
+                if (filled) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, tokens.lineStrong, shape)
+                },
+            )
+            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                 haptics(RutaHaptic.Light)
                 onClick()
             }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+            style = RutaType.small.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = labelSize.sp,
+                lineHeight = (labelSize + 4f).sp,
+            ),
             color = if (filled) tokens.paper else tokens.ink,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
