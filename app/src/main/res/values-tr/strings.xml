@@ -56,6 +56,7 @@
     <string name="live_best">En hızlı %1$s</string>
     <string name="live_marker">İşaret</string>
     <string name="live_photo">Fotoğraf</string>
+    <string name="photo_not_saved">Fotoğraf kaydedilmedi. Kamerayı kontrol et veya konum gelince tekrar dene.</string>
     <string name="live_interval">Aralık</string>
     <string name="live_interval_on">Aralık açık</string>
     <string name="live_pause">Duraklat</string>
@@ -79,6 +80,7 @@
     <string name="finish_note">Yol notu</string>
     <string name="finish_note_placeholder">Bir cümle bırak</string>
     <string name="finish_add_photo">Fotoğraf ekle</string>
+    <string name="finish_photo_no_route">Yürüyüşte rota noktası olmadığı için fotoğraf kaydedilmedi.</string>
     <string name="finish_share">Yürüyüşü paylaş</string>
     <string name="finish_done">Bitti</string>
     <string name="finish_title_dialog">Yürüyüş adı</string>

@@ -264,8 +264,8 @@ fun StatsContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
             // Page head: month title + year, share action on the right.
@@ -598,6 +598,7 @@ fun StatsContent(
                                 snapshot?.earnedFreezes ?: 0,
                             ),
                             last = true,
+                            stacked = true,
                         )
                     }
                 }
@@ -1711,6 +1712,7 @@ private fun RecordRow(
     label: String,
     value: String,
     last: Boolean = false,
+    stacked: Boolean = false,
 ) {
     val tokens = RutaThemeTokens.extended
     Column {
@@ -1718,27 +1720,46 @@ private fun RecordRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 58.dp)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = if (stacked) 10.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RutaIconTile(icon = icon, iconSize = 17.dp)
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = label,
-                style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
-                color = tokens.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = value,
-                style = rutaDataStyle(16f),
-                color = tokens.ink,
-                maxLines = 2,
-                textAlign = TextAlign.End,
-            )
+            if (stacked) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = value,
+                        style = rutaDataStyle(14f),
+                        color = tokens.ink,
+                        maxLines = 3,
+                    )
+                }
+            } else {
+                Text(
+                    text = label,
+                    style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = tokens.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = value,
+                    style = rutaDataStyle(16f),
+                    color = tokens.ink,
+                    maxLines = 2,
+                    textAlign = TextAlign.End,
+                )
+            }
         }
         if (!last) {
             Box(

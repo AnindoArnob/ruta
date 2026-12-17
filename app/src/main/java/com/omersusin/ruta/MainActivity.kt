@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
@@ -49,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.omersusin.ruta.data.Calibration
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.RutaSettings
@@ -636,36 +636,135 @@ private fun RutaRoot(
         }
     }
 
+    var pendingCameraPhoto by remember { mutableStateOf<File?>(null) }
+    var pendingFinishPhoto by remember { mutableStateOf<File?>(null) }
+
     fun dropManualMarker(photoPath: String?) {
         val workoutId = liveState.workoutId
         val point = nowPoint
         if (workoutId == null || point == null) {
-            Toast.makeText(context, "Konum bekleniyor", Toast.LENGTH_SHORT).show()
+            if (photoPath != null) {
+                scope.launch {
+                    withContext(Dispatchers.IO) { File(photoPath).delete() }
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.photo_not_saved),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            } else {
+                Toast.makeText(context, "Konum bekleniyor", Toast.LENGTH_SHORT).show()
+            }
             return
         }
         scope.launch {
-            workoutRepository.addManualMarker(
-                workoutId = workoutId,
-                latitude = point.latitude,
-                longitude = point.longitude,
-                atMillis = System.currentTimeMillis(),
-                photoPath = photoPath,
-            )
+            try {
+                workoutRepository.addManualMarker(
+                    workoutId = workoutId,
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    atMillis = System.currentTimeMillis(),
+                    photoPath = photoPath,
+                )
+            } catch (error: Exception) {
+                if (photoPath != null) {
+                    withContext(Dispatchers.IO) { File(photoPath).delete() }
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.photo_not_saved),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    // Full-resolution capture writes straight into filesDir/photos through
+    // FileProvider, so modern camera apps have a real output URI to write to.
+    fun launchPhotoCapture(
+        prefix: String,
+        setPending: (File?) -> Unit,
+        launchCamera: (Uri) -> Unit,
+    ) {
+        scope.launch {
+            val file = try {
+                withContext(Dispatchers.IO) {
+                    val dir = File(context.filesDir, "photos")
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        throw IllegalStateException("Photo directory unavailable")
+                    }
+                    File(dir, "${prefix}_${System.currentTimeMillis()}.jpg").apply {
+                        if (!exists() && !createNewFile()) {
+                            throw IllegalStateException("Photo file unavailable")
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.photo_not_saved),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            val uri = try {
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            } catch (error: Exception) {
+                withContext(Dispatchers.IO) { file.delete() }
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.photo_not_saved),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            setPending(file)
+            try {
+                launchCamera(uri)
+            } catch (error: Exception) {
+                setPending(null)
+                withContext(Dispatchers.IO) { file.delete() }
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.photo_not_saved),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicturePreview(),
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) {
-            scope.launch {
-                val photoPath = withContext(Dispatchers.IO) {
-                    val dir = File(context.filesDir, "photos").apply { mkdirs() }
-                    val file = File(dir, "marker_${System.currentTimeMillis()}.jpg")
-                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                    file.absolutePath
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingCameraPhoto
+        pendingCameraPhoto = null
+        if (file != null) {
+            if (!success) {
+                scope.launch { withContext(Dispatchers.IO) { file.delete() } }
+            } else {
+                scope.launch {
+                    val hasPhoto = withContext(Dispatchers.IO) {
+                        if (file.exists() && file.length() > 0L) {
+                            true
+                        } else {
+                            file.delete()
+                            false
+                        }
+                    }
+                    if (hasPhoto) {
+                        dropManualMarker(file.absolutePath)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.photo_not_saved),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
-                dropManualMarker(photoPath)
             }
         }
     }
@@ -673,27 +772,92 @@ private fun RutaRoot(
     // A finish sheet photo becomes a manual marker on the saved walk at its
     // last fix, so History detail already knows how to show and export it.
     val finishCameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicturePreview(),
-    ) { bitmap: Bitmap? ->
-        val summary = finishSummary
-        if (bitmap != null && summary != null) {
-            scope.launch {
-                val photoPath = withContext(Dispatchers.IO) {
-                    val dir = File(context.filesDir, "photos").apply { mkdirs() }
-                    val file = File(dir, "finish_${System.currentTimeMillis()}.jpg")
-                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                    file.absolutePath
+        ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingFinishPhoto
+        pendingFinishPhoto = null
+        if (file != null) {
+            if (!success) {
+                scope.launch { withContext(Dispatchers.IO) { file.delete() } }
+            } else {
+                val summary = finishSummary
+                if (summary == null) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { file.delete() }
+                        Toast.makeText(
+                            context,
+                            resources.getString(R.string.photo_not_saved),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } else {
+                    val point = summary.routePoints.lastOrNull()
+                    if (point == null) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { file.delete() }
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.finish_photo_no_route),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    } else {
+                        val targetWorkoutId = summary.workoutId
+                        val targetPoint = point
+                        scope.launch {
+                            val hasPhoto = withContext(Dispatchers.IO) {
+                                if (file.exists() && file.length() > 0L) {
+                                    true
+                                } else {
+                                    file.delete()
+                                    false
+                                }
+                            }
+                            if (!hasPhoto) {
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.photo_not_saved),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                return@launch
+                            }
+                            try {
+                                workoutRepository.addManualMarker(
+                                    workoutId = targetWorkoutId,
+                                    latitude = targetPoint.latitude,
+                                    longitude = targetPoint.longitude,
+                                    atMillis = System.currentTimeMillis(),
+                                    photoPath = file.absolutePath,
+                                )
+                            } catch (error: Exception) {
+                                withContext(Dispatchers.IO) { file.delete() }
+                                Toast.makeText(
+                                    context,
+                                    resources.getString(R.string.photo_not_saved),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
                 }
-                val point = summary.routePoints.lastOrNull() ?: return@launch
-                workoutRepository.addManualMarker(
-                    workoutId = summary.workoutId,
-                    latitude = point.latitude,
-                    longitude = point.longitude,
-                    atMillis = System.currentTimeMillis(),
-                    photoPath = photoPath,
-                )
             }
         }
+    }
+
+    fun launchLivePhotoCapture() {
+        launchPhotoCapture(
+            prefix = "marker",
+            setPending = { pendingCameraPhoto = it },
+            launchCamera = { uri -> cameraLauncher.launch(uri) },
+        )
+    }
+
+    fun launchFinishPhotoCapture() {
+        launchPhotoCapture(
+            prefix = "finish",
+            setPending = { pendingFinishPhoto = it },
+            launchCamera = { uri -> finishCameraLauncher.launch(uri) },
+        )
     }
 
     // --- Data export/import (P1-B): files the user keeps ---
@@ -1279,7 +1443,7 @@ private fun RutaRoot(
             showMarkerControls = settings.showMarkerControls,
             calibrating = calibrating,
             onMarkerClick = { dropManualMarker(null) },
-            onCameraClick = { cameraLauncher.launch(null) },
+            onCameraClick = { launchLivePhotoCapture() },
             onMusicPreviousClick = { NowPlayingListenerService.skipToPrevious() },
             onMusicPlayPauseClick = {
                 if (nowPlaying.isPlaying) {
@@ -1338,7 +1502,7 @@ private fun RutaRoot(
                             }
                         }
                     },
-                    onAddPhoto = { finishCameraLauncher.launch(null) },
+                    onAddPhoto = { launchFinishPhotoCapture() },
                     onShare = { shareFinish(summary) },
                 )
             }

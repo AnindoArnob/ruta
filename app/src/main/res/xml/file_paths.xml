@@ -2,4 +2,6 @@
 <paths>
     <!-- Share cards rendered by ShareCardGenerator. -->
     <cache-path name="shared" path="shared/" />
+    <!-- Full resolution marker photos saved under filesDir/photos. -->
+    <files-path name="photos" path="photos/" />
 </paths>

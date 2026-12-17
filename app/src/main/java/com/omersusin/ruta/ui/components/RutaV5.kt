@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -833,6 +834,43 @@ fun RutaGlassIconButton(
     }
 }
 
+/**
+ * Glass surface with its drop shadow on a separate sibling layer.
+ * Keeping elevation off the translucent layer avoids the lighter inner
+ * rectangle that hardware shadows draw over glass content on Android 17.
+ */
+@Composable
+private fun RutaGlassLayer(
+    shape: Shape,
+    border: BorderStroke,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val tokens = RutaThemeTokens.extended
+    Box(
+        modifier = modifier,
+        propagateMinConstraints = true,
+        contentAlignment = contentAlignment,
+    ) {
+        if (!tokens.isDark && elevation > 0.dp) {
+            Box(Modifier.matchParentSize().shadow(elevation, shape, clip = false))
+        }
+        CompositionLocalProvider(LocalContentColor provides tokens.ink) {
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(tokens.glass)
+                    .border(border, shape),
+                propagateMinConstraints = true,
+                contentAlignment = contentAlignment,
+                content = content,
+            )
+        }
+    }
+}
+
 /** Glass pill floating on the map (weather, live timer). Height 44, r-md. */
 @Composable
 fun RutaMapGlassPill(
@@ -840,13 +878,11 @@ fun RutaMapGlassPill(
     content: @Composable () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
-    Surface(
-        modifier = modifier.height(44.dp),
+    RutaGlassLayer(
         shape = RoundedCornerShape(RutaRadii.md),
-        color = tokens.glass,
-        contentColor = tokens.ink,
         border = BorderStroke(1.dp, tokens.lineStrong),
-        shadowElevation = if (tokens.isDark) 0.dp else 4.dp,
+        elevation = 4.dp,
+        modifier = modifier.height(44.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -865,13 +901,11 @@ fun RutaStamp(
     val tokens = RutaThemeTokens.extended
     val fontScale = LocalDensity.current.fontScale
     val size = min(10.5f * fontScale, 13f) / fontScale
-    Surface(
-        modifier = modifier.rotate(-1.6f),
+    RutaGlassLayer(
         shape = RoundedCornerShape(RutaRadii.sm),
-        color = tokens.glass,
-        contentColor = tokens.ink,
         border = BorderStroke(1.5.dp, tokens.ink),
-        shadowElevation = if (tokens.isDark) 0.dp else 4.dp,
+        elevation = 4.dp,
+        modifier = modifier.rotate(-1.6f),
     ) {
         Row(
             modifier = Modifier.padding(start = 9.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
@@ -1104,19 +1138,28 @@ private fun RutaPressSurface(
     Box(
         modifier = modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(if (tokens.isDark) 0.dp else elevation, shape, clip = false)
-            .clip(shape)
-            .background(color)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             ),
+        propagateMinConstraints = true,
         contentAlignment = contentAlignment,
-        content = content,
-    )
+    ) {
+        if (!tokens.isDark && elevation > 0.dp) {
+            Box(Modifier.matchParentSize().shadow(elevation, shape, clip = false))
+        }
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .background(color)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier),
+            propagateMinConstraints = true,
+            contentAlignment = contentAlignment,
+            content = content,
+        )
+    }
 }
 
 /** Small press-scale wrapper for tappable surfaces that are not buttons. */

@@ -294,8 +294,8 @@ fun HistoryContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
             if (stacked) {
@@ -1184,9 +1184,9 @@ fun WorkoutDetailContent(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.paper)
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(top = 12.dp, bottom = 36.dp),
     ) {

@@ -64,6 +64,7 @@
     <string name="live_best">Best %1$s</string>
     <string name="live_marker">Marker</string>
     <string name="live_photo">Photo</string>
+    <string name="photo_not_saved">Photo was not saved. Check the camera or wait for a location fix, then try again.</string>
     <string name="live_interval">Interval</string>
     <string name="live_interval_on">Interval on</string>
     <string name="live_pause">Pause</string>
@@ -87,6 +88,7 @@
     <string name="finish_note">Road note</string>
     <string name="finish_note_placeholder">Leave a sentence</string>
     <string name="finish_add_photo">Add photo</string>
+    <string name="finish_photo_no_route">Photo was not saved because the walk has no route point.</string>
     <string name="finish_share">Share walk</string>
     <string name="finish_done">Done</string>
     <string name="finish_title_dialog">Walk name</string>
