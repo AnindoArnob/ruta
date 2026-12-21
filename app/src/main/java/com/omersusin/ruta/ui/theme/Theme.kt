@@ -34,7 +34,7 @@ import com.omersusin.ruta.R
 // Roles: paper, surface, surface-2, line, line-strong, ink, muted, coral,
 // coral-text, coral-soft, green, green-text, green-soft, amber, map-bg, heat1,
 // heat2, glass. Coral is ONLY for the route, today marker and the primary
-// start/finish action. Text coral is coralText.
+// start/finish action. Text on coral is onCoral; text coral is coralText.
 
 val RutaInk = Color(0xFF151A21)
 val RutaPaper = Color(0xFFF1EEE4)
@@ -43,9 +43,10 @@ val RutaSurface2 = Color(0xFFE9E5D8)
 val RutaLine = Color(0xFFDDD6C4)
 val RutaLineStrong = Color(0xFFC6BEA9)
 val RutaMuted = Color(0xFF5E645D)
-val RutaCoral = Color(0xFFD9482A)
+val RutaCoral = Color(0xFFFF8A3D)
 val RutaCoralText = Color(0xFFB33518)
-val RutaCoralSoft = Color(0x1AD9482A)
+val RutaCoralSoft = Color(0x1AFF8A3D)
+val RutaOnCoral = Color(0xFF151A21)
 val RutaDataFast = Color(0xFF2C7A4B)
 val RutaGreen = RutaDataFast
 val RutaGreenText = Color(0xFF1E6B3F)
@@ -73,9 +74,9 @@ val RutaSurface2Dark = Color(0xFF232B34)
 val RutaLineDark = Color(0xFF2B333D)
 val RutaLineStrongDark = Color(0xFF3C4753)
 val RutaMutedDark = Color(0xFF99A093)
-val RutaCoralDark = Color(0xFFE8603F)
+val RutaCoralDark = Color(0xFFFF9A52)
 val RutaCoralTextDark = Color(0xFFF07B5D)
-val RutaCoralSoftDark = Color(0x29E8603F)
+val RutaCoralSoftDark = Color(0x24FF9A52)
 val RutaDataFastDark = Color(0xFF6FC08A)
 val RutaGreenDark = RutaDataFastDark
 val RutaGreenTextDark = Color(0xFF6FC08A)
@@ -215,6 +216,7 @@ data class RutaExtendedColors(
     val coral: Color = RutaCoral,
     val coralText: Color = RutaCoralText,
     val coralSoft: Color = RutaCoralSoft,
+    val onCoral: Color = RutaOnCoral,
     val green: Color = RutaGreen,
     val greenText: Color = RutaGreenText,
     val greenSoft: Color = RutaGreenSoft,
@@ -333,7 +335,7 @@ private val RutaShapes = Shapes(
 
 private val RutaLightColors = lightColorScheme(
     primary = RutaCoral,
-    onPrimary = Color.White,
+    onPrimary = RutaOnCoral,
     primaryContainer = RutaCoralSoft,
     onPrimaryContainer = RutaCoralText,
     secondary = RutaGreen,
@@ -369,7 +371,7 @@ private val RutaLightColors = lightColorScheme(
 
 private val RutaDarkColors = darkColorScheme(
     primary = RutaCoralDark,
-    onPrimary = Color.White,
+    onPrimary = RutaOnCoral,
     primaryContainer = RutaCoralSoftDark,
     onPrimaryContainer = RutaCoralTextDark,
     secondary = RutaGreenDark,
@@ -405,7 +407,7 @@ private val RutaDarkColors = darkColorScheme(
 
 private val RutaAmoledColors = darkColorScheme(
     primary = RutaCoralDark,
-    onPrimary = Color.White,
+    onPrimary = RutaOnCoral,
     primaryContainer = RutaCoralSoftDark,
     onPrimaryContainer = RutaCoralTextDark,
     secondary = RutaGreenDark,

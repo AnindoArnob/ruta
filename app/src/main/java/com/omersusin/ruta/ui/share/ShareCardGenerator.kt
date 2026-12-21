@@ -37,7 +37,7 @@ object ShareCardGenerator {
         val paper = Color.parseColor("#F1EEE4")
         val ink = Color.parseColor("#151A21")
         val muted = Color.parseColor("#5E645D")
-        val coral = Color.parseColor("#D9482A")
+        val coral = Color.parseColor("#FF8A3D")
         val background = Paint().apply { color = paper }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), background)
 

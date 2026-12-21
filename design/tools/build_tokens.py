@@ -19,7 +19,7 @@ dark_over = block(r'html\[data-theme="dark"\],\s*\.dark-scope')
 dark = dict(light)
 dark.update(dark_over)
 
-COLOR_KEYS = ['paper', 'surface', 'surface-2', 'line', 'line-strong', 'ink', 'muted', 'coral', 'coral-text', 'coral-soft',
+COLOR_KEYS = ['paper', 'surface', 'surface-2', 'line', 'line-strong', 'ink', 'muted', 'coral', 'coral-text', 'coral-soft', 'on-coral',
               'green', 'green-text', 'green-soft', 'amber', 'map-bg', 'heat1', 'heat2', 'glass']
 RADIUS_KEYS = ['r-xs', 'r-sm', 'r-md', 'r-lg', 'r-xl', 'r-sheet']
 SHADOW_KEYS = ['shadow-card', 'shadow-float', 'shadow-sheet', 'shadow-coral']
@@ -64,11 +64,10 @@ def ratio(a, b):
 def contrast(theme):
     t = {k: parse(v) for k, v in theme.items() if k in COLOR_KEYS}
     paper, surface = t['paper'], t['surface']
-    white = (255, 255, 255, 1.0)
     pairs = [
         ('ink on paper', t['ink'], paper), ('ink on surface', t['ink'], surface),
         ('muted on paper', t['muted'], paper), ('muted on surface', t['muted'], surface),
-        ('white on coral', white, t['coral']), ('coral-text on paper', t['coral-text'], paper),
+        ('on-coral on coral', t['on-coral'], t['coral']), ('coral-text on paper', t['coral-text'], paper),
         ('coral-text on coral-soft', t['coral-text'], over(t['coral-soft'], surface)),
         ('green-text on paper', t['green-text'], paper), ('green-text on green-soft', t['green-text'], over(t['green-soft'], paper)),
         ('amber on paper', t['amber'], paper), ('paper on ink (primary button)', paper, t['ink']),
@@ -91,6 +90,7 @@ tokens = {
         'line': 'hairline dividers', 'line-strong': 'outlines, axes', 'ink': 'text, primary button, goal fill',
         'muted': 'secondary text', 'coral': 'ONLY: route, today marker, primary start/finish action',
         'coral-text': 'small coral text (contrast-safe)', 'coral-soft': 'tinted background of the single destructive row',
+        'on-coral': 'text and icons on coral fills',
         'green': 'fastest / good / improvement', 'green-text': 'small green text', 'green-soft': 'GPS and delta pill background',
         'amber': 'warning value text', 'map-bg': 'map background', 'heat1': 'calendar density 1', 'heat2': 'calendar density 2',
         'glass': 'translucent surface on top of the map (with 10px blur)',
@@ -247,7 +247,7 @@ fun RutaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable (
             // Material roles are mapped only so stock components do not leak default purple. Prefer RutaTheme.colors in own composables.
             colorScheme = androidx.compose.material3.lightColorScheme(
                 background = colors.paper, surface = colors.surface, onBackground = colors.ink, onSurface = colors.ink,
-                primary = colors.coral, onPrimary = Color.White, secondary = colors.ink, onSecondary = colors.paper,
+                primary = colors.coral, onPrimary = colors.onCoral, secondary = colors.ink, onSecondary = colors.paper,
                 outline = colors.lineStrong, outlineVariant = colors.line, surfaceVariant = colors.surface2, onSurfaceVariant = colors.muted,
             ),
             shapes = Shapes(extraSmall = RutaShapes.xs, small = RutaShapes.sm, medium = RutaShapes.md, large = RutaShapes.lg, extraLarge = RutaShapes.xl),
