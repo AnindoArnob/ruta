@@ -166,6 +166,8 @@
     <string name="stats_month_delta_up">geçen aya göre +%%%1$d</string>
     <string name="stats_month_delta_down">geçen aya göre %%%1$d</string>
     <string name="stats_share_month">Bu ayın özet kartını paylaş</string>
+    <string name="stats_this_week">Bu hafta</string>
+    <string name="stats_period_empty">Bu dönemde henüz kayıt yok.</string>
     <string name="stats_day_hint">Bir güne dokun: adım ve tahminî mesafe.</string>
     <string name="stats_day_steps_est">%1$s adım · ≈ %2$s tahminî</string>
     <string name="stats_day_corrected">%1$s adım · ≈ %2$s tahminî · düzeltilmiş</string>

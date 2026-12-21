@@ -59,7 +59,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
-import com.omersusin.ruta.StepProgress
 import com.omersusin.ruta.data.Achievements
 import com.omersusin.ruta.data.Journeys
 import com.omersusin.ruta.data.MonthlyChallenge
@@ -78,6 +77,8 @@ import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.components.rutaDataStyle
 import com.omersusin.ruta.ui.components.rutaLabelStyle
 import com.omersusin.ruta.ui.components.rutaPressable
+import com.omersusin.ruta.ui.history.StepHeat
+import com.omersusin.ruta.ui.history.stepHeat
 import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaTheme
@@ -93,13 +94,11 @@ import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 import kotlin.math.min
 
-private enum class StatsPeriod { WEEK, MONTH, YEAR }
-
 /**
  * Stats: a scrolling page (v5 pattern B). One hero number is the period's
- * daily average; the period segments switch the daily chart and trio. The
- * monthly density calendar, hourly distribution, records, journeys, badges
- * and opt-in AI insights stay below.
+ * daily average; the period segments switch the header, the daily chart,
+ * the trio and the density section. Hourly distribution, records, journeys,
+ * badges and opt-in AI insights stay below.
  */
 @Composable
 fun StatsContent(
@@ -164,8 +163,8 @@ fun StatsContent(
     }
     val monthTitle = "$monthName ${month.year}"
 
-    LaunchedEffect(month) {
-        selectedEpochDay = if (monthOffset == 0) {
+    LaunchedEffect(period, month) {
+        selectedEpochDay = if (period == StatsPeriod.WEEK || monthOffset == 0) {
             todayEpochDay
         } else {
             month.atDay(1).toEpochDay()
@@ -254,6 +253,13 @@ fun StatsContent(
     )
     val stepsUnit = stringResource(R.string.home_steps_unit)
     val periodDescription = stringResource(R.string.period_a11y)
+    val weekTitle = stringResource(R.string.stats_this_week)
+    val headerTitle = when (period) {
+        StatsPeriod.WEEK -> weekTitle
+        StatsPeriod.MONTH -> monthName
+        StatsPeriod.YEAR -> displayedYear.toString()
+    }
+    val headerYear = if (period == StatsPeriod.MONTH) displayedYear.toString() else null
 
     Column(
         modifier = Modifier
@@ -268,7 +274,7 @@ fun StatsContent(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            // Page head: month title + year, share action on the right.
+            // Page head: follows the selected period, share action on the right.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -276,25 +282,27 @@ fun StatsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = monthName,
+                    text = headerTitle,
                     style = RutaType.title,
                     color = tokens.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.width(8.dp))
-                val yearSize = min(11f * fontScale, 14f) / fontScale
-                Text(
-                    text = displayedYear.toString(),
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = yearSize.sp,
-                    lineHeight = (yearSize + 3f).sp,
-                    letterSpacing = 0.6.sp,
-                    color = tokens.muted,
-                    maxLines = 1,
-                )
+                if (headerYear != null) {
+                    Spacer(Modifier.width(8.dp))
+                    val yearSize = min(11f * fontScale, 14f) / fontScale
+                    Text(
+                        text = headerYear,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = yearSize.sp,
+                        lineHeight = (yearSize + 3f).sp,
+                        letterSpacing = 0.6.sp,
+                        color = tokens.muted,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 val shareDescription = stringResource(R.string.stats_share_card)
                 Box(
@@ -348,7 +356,12 @@ fun StatsContent(
                             .background(if (selected) tokens.ink else Color.Transparent)
                             .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
                                 haptics(RutaHaptic.Light)
-                                period = value
+                                if (period != value) {
+                                    period = value
+                                    // Week and Year start from today; browsing months
+                                    // is a Month-mode concern.
+                                    if (monthOffset != 0) onMonthOffsetChange(0)
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -528,16 +541,20 @@ fun StatsContent(
                     },
                 )
 
-                // Monthly density heatmap with month paging and day correction.
+                // Step density for the selected period: week days, month
+                // calendar or year months. Only Month keeps paging and share.
                 DensitySection(
+                    period = period,
                     month = displayedMonth,
                     monthName = monthName,
                     monthOffset = monthOffset,
                     today = today,
                     todayEpochDay = todayEpochDay,
-                    monthSteps = monthSteps,
-                    weekSteps = weekSteps,
-                    monthTotal = monthTotal,
+                    monthEntries = monthEntries,
+                    weekEntries = weekEntries,
+                    weekDays = weekDays,
+                    yearEntries = yearEntries,
+                    periodTotal = periodTotal,
                     prevTotal = prevTotal,
                     manualDays = manualDays,
                     goalSteps = goalSteps,
@@ -1267,14 +1284,17 @@ private fun InlineAction(
 
 @Composable
 private fun DensitySection(
+    period: StatsPeriod,
     month: YearMonth,
     monthName: String,
     monthOffset: Int,
     today: LocalDate,
     todayEpochDay: Long,
-    monthSteps: Map<Long, Long>,
-    weekSteps: Map<Long, Long>,
-    monthTotal: Long,
+    monthEntries: Map<Long, Long>,
+    weekEntries: Map<Long, Long>,
+    weekDays: List<Long>,
+    yearEntries: Map<Long, Long>,
+    periodTotal: Long,
     prevTotal: Long,
     manualDays: Set<Long>,
     goalSteps: Int,
@@ -1300,7 +1320,11 @@ private fun DensitySection(
         DayOfWeek.values().map { it.getDisplayName(JavaTextStyle.NARROW, locale) }
     }
     val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
-    val selectedSteps = monthSteps[selectedEpochDay] ?: weekSteps[selectedEpochDay] ?: 0L
+    val selectedSteps = when (period) {
+        StatsPeriod.WEEK -> weekEntries[selectedEpochDay] ?: 0L
+        StatsPeriod.MONTH -> monthEntries[selectedEpochDay] ?: 0L
+        StatsPeriod.YEAR -> 0L
+    }
     var correcting by remember { mutableStateOf(false) }
     var correctionDraft by remember { mutableStateOf("") }
     val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMMM EEEE", locale) }
@@ -1315,41 +1339,57 @@ private fun DensitySection(
                 color = tokens.muted,
                 modifier = Modifier.weight(1f),
             )
-            MonthPagerButton(
-                icon = RutaIconKey.Back,
-                description = stringResource(R.string.history_prev_month),
-                enabled = monthOffset > -24,
-            ) {
-                haptics(RutaHaptic.Light)
-                onMonthOffsetChange(monthOffset - 1)
-            }
-            Text(
-                text = monthName,
-                style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
-                color = tokens.ink,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            MonthPagerButton(
-                icon = RutaIconKey.Next,
-                description = stringResource(R.string.history_next_month),
-                enabled = monthOffset < 0,
-            ) {
-                haptics(RutaHaptic.Light)
-                onMonthOffsetChange(monthOffset + 1)
+            when (period) {
+                StatsPeriod.MONTH -> {
+                    MonthPagerButton(
+                        icon = RutaIconKey.Back,
+                        description = stringResource(R.string.history_prev_month),
+                        enabled = monthOffset > -24,
+                    ) {
+                        haptics(RutaHaptic.Light)
+                        onMonthOffsetChange(monthOffset - 1)
+                    }
+                    Text(
+                        text = monthName,
+                        style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.ink,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                    MonthPagerButton(
+                        icon = RutaIconKey.Next,
+                        description = stringResource(R.string.history_next_month),
+                        enabled = monthOffset < 0,
+                    ) {
+                        haptics(RutaHaptic.Light)
+                        onMonthOffsetChange(monthOffset + 1)
+                    }
+                }
+                StatsPeriod.WEEK -> Text(
+                    text = stringResource(R.string.stats_this_week),
+                    style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = tokens.ink,
+                    maxLines = 1,
+                )
+                StatsPeriod.YEAR -> Text(
+                    text = month.year.toString(),
+                    style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = tokens.ink,
+                    maxLines = 1,
+                )
             }
         }
 
         RutaCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(8.dp)) {
-                val monthSummaryText = if (monthTotal > 0L) {
+                val summaryText = if (periodTotal > 0L) {
                     val base = stringResource(
                         R.string.stats_month_summary,
-                        numberFormat.format(monthTotal),
-                        fmtDistanceKm(monthTotal * strideMeters / 1000.0),
+                        numberFormat.format(periodTotal),
+                        fmtDistanceKm(periodTotal * strideMeters / 1000.0),
                     )
-                    if (prevTotal > 0L) {
-                        val delta = ((monthTotal - prevTotal) * 100 / prevTotal).toInt()
+                    if (period == StatsPeriod.MONTH && prevTotal > 0L) {
+                        val delta = ((periodTotal - prevTotal) * 100 / prevTotal).toInt()
                         val deltaText = if (delta >= 0) {
                             stringResource(R.string.stats_month_delta_up, delta)
                         } else {
@@ -1360,15 +1400,15 @@ private fun DensitySection(
                         base
                     }
                 } else {
-                    stringResource(R.string.stats_day_empty)
+                    stringResource(R.string.stats_period_empty)
                 }
                 Text(
-                    text = monthSummaryText,
+                    text = summaryText,
                     style = RutaType.small,
                     color = tokens.muted,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
-                if (monthTotal > 0L) {
+                if (period == StatsPeriod.MONTH && periodTotal > 0L) {
                     Spacer(Modifier.height(8.dp))
                     val shareShape = RoundedCornerShape(RutaRadii.md)
                     Box(
@@ -1395,163 +1435,148 @@ private fun DensitySection(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.stats_day_hint),
-                    style = RutaType.small,
-                    color = tokens.muted,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    weekdayLetters.forEach { letter ->
-                        Text(
-                            text = letter.uppercase(locale),
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
-                            lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
-                            letterSpacing = 0.4.sp,
-                            color = tokens.muted,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
+                if (period == StatsPeriod.YEAR) {
+                    YearDensityGrid(
+                        tiles = yearDensity(month.year, yearEntries, goalSteps, today),
+                        numberFormat = numberFormat,
+                        locale = locale,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.stats_day_hint),
+                        style = RutaType.small,
+                        color = tokens.muted,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        weekdayLetters.forEach { letter ->
+                            Text(
+                                text = letter.uppercase(locale),
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = (min(10f * fontScale, 13f) / fontScale).sp,
+                                lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
+                                letterSpacing = 0.4.sp,
+                                color = tokens.muted,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                cells.chunked(7).forEach { weekRow ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        weekRow.forEach { dayNumber ->
-                            if (dayNumber == null) {
-                                Spacer(
-                                    Modifier
+                    Spacer(Modifier.height(6.dp))
+                    if (period == StatsPeriod.WEEK) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            weekDays.forEach { epochDay ->
+                                DensityDayCell(
+                                    date = LocalDate.ofEpochDay(epochDay),
+                                    steps = weekEntries[epochDay] ?: 0L,
+                                    todayEpochDay = todayEpochDay,
+                                    selectedEpochDay = selectedEpochDay,
+                                    goalSteps = goalSteps,
+                                    dateFormat = dateFormat,
+                                    onSelectDay = onSelectDay,
+                                    modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
                                         .heightIn(min = 44.dp),
                                 )
-                            } else {
-                                val date = month.atDay(dayNumber)
-                                val epochDay = date.toEpochDay()
-                                val steps = monthSteps[epochDay] ?: 0L
-                                val isToday = epochDay == todayEpochDay
-                                val isFuture = date.isAfter(today)
-                                val isSelected = epochDay == selectedEpochDay
-                                val level = stepHeat(steps, goalSteps)
-                                val fill = when {
-                                    isFuture -> Color.Transparent
-                                    level == StepHeat.Goal -> tokens.ink
-                                    level == StepHeat.Mid -> tokens.heat2
-                                    level == StepHeat.Low -> tokens.heat1
-                                    else -> tokens.surface
-                                }
-                                val textColor = when {
-                                    isFuture -> tokens.muted.copy(alpha = 0.42f)
-                                    level == StepHeat.Goal -> tokens.paper
-                                    else -> tokens.ink
-                                }
-                                val shape = RoundedCornerShape(RutaRadii.calendar)
-                                val dayLabel = dateFormat.format(date)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .heightIn(min = 44.dp)
-                                        .clip(shape)
-                                        .background(fill)
-                                        .then(
-                                            when {
-                                                isToday -> Modifier.border(2.dp, tokens.coral, shape)
-                                                isSelected -> Modifier.border(2.dp, tokens.ink, shape)
-                                                !isFuture && level == StepHeat.None ->
-                                                    Modifier.border(1.dp, tokens.line, shape)
-                                                else -> Modifier
-                                            },
+                            }
+                        }
+                    } else {
+                        cells.chunked(7).forEach { weekRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                weekRow.forEach { dayNumber ->
+                                    if (dayNumber == null) {
+                                        Spacer(
+                                            Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .heightIn(min = 44.dp),
                                         )
-                                        .rutaPressable(
-                                            enabled = !isFuture,
-                                            tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
-                                        ) {
-                                            haptics(RutaHaptic.Light)
-                                            onSelectDay(epochDay)
-                                        }
-                                        .semantics {
-                                            contentDescription = "$dayLabel, $steps"
-                                        },
-                                    contentAlignment = Alignment.TopStart,
-                                ) {
-                                    Text(
-                                        text = dayNumber.toString(),
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
-                                        fontSize = (min(10.5f * fontScale, 14f) / fontScale).sp,
-                                        lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
-                                        color = textColor,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(start = 7.dp, top = 6.dp),
-                                    )
+                                    } else {
+                                        val date = month.atDay(dayNumber)
+                                        DensityDayCell(
+                                            date = date,
+                                            steps = monthEntries[date.toEpochDay()] ?: 0L,
+                                            todayEpochDay = todayEpochDay,
+                                            selectedEpochDay = selectedEpochDay,
+                                            goalSteps = goalSteps,
+                                            dateFormat = dateFormat,
+                                            onSelectDay = onSelectDay,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .heightIn(min = 44.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val selectedLabel = dateFormat
-                        .format(selectedDate)
-                        .replaceFirstChar { it.uppercase(locale) }
-                    Text(
-                        text = selectedLabel,
-                        style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
-                        color = tokens.ink,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(RutaRadii.sm))
-                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
-                                haptics(RutaHaptic.Light)
-                                correctionDraft = selectedSteps.toString()
-                                correcting = true
-                            }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val selectedLabel = dateFormat
+                            .format(selectedDate)
+                            .replaceFirstChar { it.uppercase(locale) }
                         Text(
-                            text = stringResource(R.string.stats_correct),
+                            text = selectedLabel,
                             style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
                             color = tokens.ink,
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(RutaRadii.sm))
+                                .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
+                                    haptics(RutaHaptic.Light)
+                                    correctionDraft = selectedSteps.toString()
+                                    correcting = true
+                                }
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stats_correct),
+                                style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                                color = tokens.ink,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    if (selectedSteps > 0L) {
+                        val distanceText = fmtDistanceKm(selectedSteps * strideMeters / 1000.0)
+                        Text(
+                            text = stringResource(
+                                if (selectedEpochDay in manualDays) R.string.stats_day_corrected
+                                else R.string.stats_day_steps_est,
+                                numberFormat.format(selectedSteps),
+                                distanceText,
+                            ),
+                            style = RutaType.small,
+                            color = tokens.muted,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.stats_day_empty),
+                            style = RutaType.small,
+                            color = tokens.muted,
+                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
-                }
-                if (selectedSteps > 0L) {
-                    val distanceText = fmtDistanceKm(selectedSteps * strideMeters / 1000.0)
-                    Text(
-                        text = stringResource(
-                            if (selectedEpochDay in manualDays) R.string.stats_day_corrected
-                            else R.string.stats_day_steps_est,
-                            numberFormat.format(selectedSteps),
-                            distanceText,
-                        ),
-                        style = RutaType.small,
-                        color = tokens.muted,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.stats_day_empty),
-                        style = RutaType.small,
-                        color = tokens.muted,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
                 }
             }
         }
@@ -1637,15 +1662,144 @@ private fun DensitySection(
     }
 }
 
-private enum class StepHeat { None, Low, Mid, Goal }
+@Composable
+private fun DensityDayCell(
+    date: LocalDate,
+    steps: Long,
+    todayEpochDay: Long,
+    selectedEpochDay: Long?,
+    goalSteps: Int,
+    dateFormat: DateTimeFormatter,
+    onSelectDay: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = RutaThemeTokens.extended
+    val haptics = rememberRutaHaptics()
+    val fontScale = LocalDensity.current.fontScale
+    val epochDay = date.toEpochDay()
+    val isToday = epochDay == todayEpochDay
+    val isFuture = epochDay > todayEpochDay
+    val isSelected = epochDay == selectedEpochDay
+    val level = stepHeat(steps.toInt(), goalSteps)
+    val fill = when {
+        isFuture -> Color.Transparent
+        level == StepHeat.Goal -> tokens.ink
+        level == StepHeat.Mid -> tokens.heat2
+        level == StepHeat.Low -> tokens.heat1
+        else -> tokens.surface
+    }
+    val textColor = when {
+        isFuture -> tokens.muted.copy(alpha = 0.42f)
+        level == StepHeat.Goal -> tokens.paper
+        else -> tokens.ink
+    }
+    val shape = RoundedCornerShape(RutaRadii.calendar)
+    val dayLabel = dateFormat.format(date)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(fill)
+            .then(
+                when {
+                    isToday -> Modifier.border(2.dp, tokens.coral, shape)
+                    isSelected -> Modifier.border(2.dp, tokens.ink, shape)
+                    !isFuture && level == StepHeat.None ->
+                        Modifier.border(1.dp, tokens.line, shape)
+                    else -> Modifier
+                },
+            )
+            .rutaPressable(
+                enabled = !isFuture,
+                tintAlpha = if (tokens.isDark) 0.06f else 0.045f,
+            ) {
+                haptics(RutaHaptic.Light)
+                onSelectDay(epochDay)
+            }
+            .semantics {
+                contentDescription = "$dayLabel, $steps"
+            },
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Text(
+            text = date.dayOfMonth.toString(),
+            fontFamily = JetBrainsMono,
+            fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = (min(10.5f * fontScale, 14f) / fontScale).sp,
+            lineHeight = (min(13f * fontScale, 16f) / fontScale).sp,
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(start = 7.dp, top = 6.dp),
+        )
+    }
+}
 
-private fun stepHeat(steps: Long, goalSteps: Int): StepHeat {
-    if (steps <= 0L) return StepHeat.None
-    val fraction = StepProgress.fraction(steps.toInt(), goalSteps)
-    return when {
-        fraction >= 1f -> StepHeat.Goal
-        fraction >= 0.5f -> StepHeat.Mid
-        else -> StepHeat.Low
+@Composable
+private fun YearDensityGrid(
+    tiles: List<MonthDensity>,
+    numberFormat: NumberFormat,
+    locale: Locale,
+) {
+    val tokens = RutaThemeTokens.extended
+    val shortMonths = java.text.DateFormatSymbols(locale).shortMonths
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        tiles.chunked(3).forEach { rowTiles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                rowTiles.forEach { tile ->
+                    val fill = when (tile.heat) {
+                        StepHeat.Goal -> tokens.ink
+                        StepHeat.Mid -> tokens.heat2
+                        StepHeat.Low -> tokens.heat1
+                        StepHeat.None -> tokens.surface
+                    }
+                    val inkColor = if (tile.heat == StepHeat.Goal) tokens.paper else tokens.ink
+                    val shape = RoundedCornerShape(RutaRadii.calendar)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(fill)
+                            .then(
+                                if (tile.heat == StepHeat.None) {
+                                    Modifier.border(1.dp, tokens.line, shape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = shortMonths[tile.month.monthValue - 1]
+                                .replaceFirstChar { it.uppercase(locale) },
+                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                            color = inkColor,
+                            maxLines = 1,
+                        )
+                        if (tile.elapsedDays > 0 && tile.totalSteps > 0L) {
+                            Text(
+                                text = numberFormat.format(tile.totalSteps / tile.elapsedDays),
+                                style = RutaType.body.copy(fontWeight = FontWeight.SemiBold),
+                                color = inkColor,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Text(
+                                text = "-",
+                                style = RutaType.body,
+                                color = if (tile.heat == StepHeat.None) tokens.muted else inkColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                repeat(3 - rowTiles.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 
