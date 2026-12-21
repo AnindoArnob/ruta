@@ -32,7 +32,7 @@ class InsightsEngineTest {
         for (offset in 0L..27L) data[offset] = 6_250L
         val insights = InsightsEngine.build(days(data), emptyList(), 10_000, today)
         val trend = insights.first { it.title == "Trend" }
-        assertTrue(trend.body.contains("%25"))
+        assertTrue(trend.body.contains("25%"))
         assertTrue(trend.body.contains("6,250"))
     }
 
