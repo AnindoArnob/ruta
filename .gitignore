@@ -25,3 +25,8 @@ graphify-out/cache/
 code-map/
 graphify-out/
 .graphifyignore
+
+# Local release downloads and artifacts never belong in git
+/dist/
+/ruta-debug-apk.zip
+*.zip
