@@ -5,6 +5,7 @@ import com.omersusin.ruta.data.db.DailyStepsEntity
 import com.omersusin.ruta.data.db.HourlyStepsEntity
 import com.omersusin.ruta.data.db.RutaDatabase
 import com.omersusin.ruta.data.db.SensorStateEntity
+import com.omersusin.ruta.data.export.GoogleTakeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -42,6 +43,21 @@ class StepRepository(private val database: RutaDatabase) {
     suspend fun importDays(days: List<DailyStepsEntity>) {
         database.withTransaction {
             days.forEach { dao.upsertDay(it) }
+        }
+    }
+
+    /**
+     * Imports Google Takeout step days. Never lowers an existing day and
+     * keeps its manual-correction flag.
+     */
+    suspend fun mergeImportedDays(days: List<DailyStepsEntity>) {
+        database.withTransaction {
+            val existing = dao.getAllDaysOnce()
+            val merged = GoogleTakeout.mergeDailySteps(existing, days)
+            val before = existing.associate { it.epochDay to it }
+            merged.forEach { day ->
+                if (before[day.epochDay] != day) dao.upsertDay(day)
+            }
         }
     }
 

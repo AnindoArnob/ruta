@@ -246,10 +246,10 @@
     <string name="settings_hc_value_off">Not connected</string>
     <string name="settings_hc_value_unavailable">Unavailable</string>
     <string name="settings_backup">Backup</string>
-    <string name="settings_backup_desc">Your data stays on device; you keep the backup. Photos are not included, marker notes are.</string>
+    <string name="settings_backup_desc">Your data stays on device; you keep the backup. Photos are not included, marker notes are. Import also accepts Google Takeout Fit daily steps (CSV or the Takeout zip) without lowering existing days.</string>
     <string name="settings_backup_json">Create and share JSON backup</string>
     <string name="settings_backup_csv">Share steps as CSV</string>
-    <string name="settings_backup_import">Restore from backup</string>
+    <string name="settings_backup_import">Import backup or Google Takeout</string>
     <string name="settings_ai_title">AI insights (your own key)</string>
     <string name="settings_ai_desc">Produces a short commentary in Stats from your aggregate data (route and GPS never leave). The key is stored encrypted on device; requests only go when you press the button.</string>
     <string name="settings_ai_key">Your API key</string>
@@ -354,6 +354,7 @@
     <string name="restore_done">Restored: %1$d days, %2$d walks</string>
     <string name="restore_failed">Restore failed: %1$s</string>
     <string name="restore_invalid">invalid file</string>
+    <string name="takeout_done">Imported Google Takeout steps for %1$d days. Existing days kept the higher count.</string>
     <string name="ai_need_key_for_models">Write or save a key first for the model list</string>
     <string name="ai_models_empty">No models found (%1$s)</string>
     <string name="ai_models_found">%1$d models found (%2$s)</string>

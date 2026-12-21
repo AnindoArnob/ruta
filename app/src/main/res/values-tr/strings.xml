@@ -238,10 +238,10 @@
     <string name="settings_hc_value_off">Bağlı değil</string>
     <string name="settings_hc_value_unavailable">Kullanılamıyor</string>
     <string name="settings_backup">Yedekleme</string>
-    <string name="settings_backup_desc">Verin cihazında kalır; yedeği kendin saklarsın. Fotoğraflar yedeğe dahil değildir, işaret notları dahil.</string>
+    <string name="settings_backup_desc">Verin cihazında kalır; yedeği kendin saklarsın. Fotoğraflar yedeğe dahil değildir, işaret notları dahil. İçe aktarma, mevcut günleri düşürmeden Google Takeout Fit günlük adımlarını (CSV ya da Takeout zip) da kabul eder.</string>
     <string name="settings_backup_json">JSON yedeği oluştur ve paylaş</string>
     <string name="settings_backup_csv">Adımları CSV olarak paylaş</string>
-    <string name="settings_backup_import">Yedekten geri yükle</string>
+    <string name="settings_backup_import">Yedek veya Google Takeout içe aktar</string>
     <string name="settings_ai_title">AI içgörüler (kendi anahtarın)</string>
     <string name="settings_ai_desc">İstatistik ekranında toplu verinle (rota ve GPS asla gitmez) kısa yorum üretir. Anahtar cihazında şifreli saklanır; istek yalnızca sen butona basınca gider.</string>
     <string name="settings_ai_key">API anahtarın</string>
@@ -346,6 +346,7 @@
     <string name="restore_done">Geri yüklendi: %1$d gün, %2$d yürüyüş</string>
     <string name="restore_failed">Geri yükleme başarısız: %1$s</string>
     <string name="restore_invalid">geçersiz dosya</string>
+    <string name="takeout_done">Google Takeout adımları %1$d gün için içe aktarıldı. Mevcut günler daha yüksek sayımı korudu.</string>
     <string name="ai_need_key_for_models">Model listesi için önce anahtar yaz veya kaydet</string>
     <string name="ai_models_empty">Model bulunamadı (%1$s)</string>
     <string name="ai_models_found">%1$d model bulundu (%2$s)</string>

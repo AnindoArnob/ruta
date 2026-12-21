@@ -57,6 +57,7 @@ import com.omersusin.ruta.data.StatsRepository
 import com.omersusin.ruta.data.StepRepository
 import com.omersusin.ruta.data.WorkoutRepository
 import com.omersusin.ruta.data.export.BackupWorkout
+import com.omersusin.ruta.data.export.GoogleTakeout
 import com.omersusin.ruta.data.export.RutaExporter
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.service.NowPlayingListenerService
@@ -963,26 +964,46 @@ private fun RutaRoot(
             dataStatusText = resources.getString(R.string.restore_blocked_recording)
         } else if (uri != null) {
             scope.launch {
+                var tempFile: File? = null
                 try {
-                    val text = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    dataStatusText = withContext(Dispatchers.IO) {
+                        val file = File(context.cacheDir, "ruta-import-${System.nanoTime()}.tmp")
+                        tempFile = file
+                        val input = context.contentResolver.openInputStream(uri)
                             ?: throw IllegalArgumentException(
                                 resources.getString(R.string.restore_file_unreadable),
                             )
+                        input.use { source -> file.outputStream().use { source.copyTo(it) } }
+                        val head = ByteArray(2)
+                        val read = file.inputStream().use { it.read(head) }
+                        val now = System.currentTimeMillis()
+                        if (read == 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
+                            // Google Takeout ships a zip; only its CSV entries are read.
+                            val days = GoogleTakeout.parseTakeoutZip(file, now)
+                            stepRepository.mergeImportedDays(days)
+                            resources.getString(R.string.takeout_done, days.size)
+                        } else {
+                            val text = file.readText()
+                            if (text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("{")) {
+                                val backup = RutaExporter.parseBackupJson(text)
+                                stepRepository.importDays(backup.days)
+                                val inserted = workoutRepository.importWorkouts(backup.workouts)
+                                resources.getString(R.string.restore_done, backup.days.size, inserted)
+                            } else {
+                                // A bare Daily Activity Metrics.csv from Google Takeout.
+                                val days = GoogleTakeout.parseDailyActivityCsv(text, now)
+                                stepRepository.mergeImportedDays(days)
+                                resources.getString(R.string.takeout_done, days.size)
+                            }
+                        }
                     }
-                    val backup = RutaExporter.parseBackupJson(text)
-                    stepRepository.importDays(backup.days)
-                    val inserted = workoutRepository.importWorkouts(backup.workouts)
-                    dataStatusText = resources.getString(
-                        R.string.restore_done,
-                        backup.days.size,
-                        inserted,
-                    )
                 } catch (error: Exception) {
                     dataStatusText = resources.getString(
                         R.string.restore_failed,
                         error.message ?: resources.getString(R.string.restore_invalid),
                     )
+                } finally {
+                    tempFile?.delete()
                 }
             }
         }
@@ -1811,7 +1832,7 @@ private fun RutaRoot(
             },
             onExportBackupClick = { exportBackup() },
             onExportCsvClick = { exportCsv() },
-            onImportClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+            onImportClick = { importLauncher.launch(arrayOf("*/*")) },
             dataStatusText = dataStatusText,
             hcAvailable = hcAvailable,
             hcGranted = hcGranted,

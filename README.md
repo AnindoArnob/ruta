@@ -10,7 +10,9 @@ weather from Open-Meteo with coordinates rounded to about 1 km; both are
 third-party requests made only by those features. Backup and export are
 user-initiated through the system share sheet (JSON backup, CSV, GPX,
 KML). Health Connect sync writes daily step totals only, is opt-in in
-Settings, and Ruta never reads other apps' health data. Optional BYOK AI
+Settings, and Ruta never reads other apps' health data. Import also
+accepts Google Fit daily steps exported from Google Takeout (the Daily
+Activity Metrics CSV or the untouched Takeout zip). Optional BYOK AI
 insights (your own Groq, OpenRouter, or Gemini key) send step and workout
 aggregates only, never GPS routes, notes, or photos, and only when you
 tap generate after consenting per provider.
