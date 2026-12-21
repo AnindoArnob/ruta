@@ -1680,7 +1680,7 @@ private fun DensityDayCell(
     val isToday = epochDay == todayEpochDay
     val isFuture = epochDay > todayEpochDay
     val isSelected = epochDay == selectedEpochDay
-    val level = stepHeat(steps.toInt(), goalSteps)
+    val level = stepHeat(steps, goalSteps)
     val fill = when {
         isFuture -> Color.Transparent
         level == StepHeat.Goal -> tokens.ink
