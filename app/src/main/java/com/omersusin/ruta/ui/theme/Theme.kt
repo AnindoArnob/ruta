@@ -87,6 +87,17 @@ val RutaHeat1Dark = Color(0xFF232C35)
 val RutaHeat2Dark = Color(0xFF36414D)
 val RutaGlassDark = Color(0x8C12161C)
 
+// AMOLED mode: same accents as dark, backgrounds at true black.
+val RutaPaperAmoled = Color(0xFF000000)
+val RutaSurfaceAmoled = Color(0xFF000000)
+val RutaSurface2Amoled = Color(0xFF0E0E0E)
+val RutaLineAmoled = Color(0xFF1C1C1C)
+val RutaLineStrongAmoled = Color(0xFF303030)
+val RutaMapBgAmoled = Color(0xFF000000)
+val RutaHeat1Amoled = Color(0xFF0D0D0D)
+val RutaHeat2Amoled = Color(0xFF1A1A1A)
+val RutaGlassAmoled = Color(0xCC000000)
+
 val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_regular, FontWeight.Normal),
     Font(R.font.instrument_sans_medium, FontWeight.Medium),
@@ -218,6 +229,7 @@ data class RutaExtendedColors(
     val markerViolet: Color = Color(0xFF7C3AED),
     val mapRouteUnder: Color = RutaPaper,
     val isDark: Boolean = false,
+    val isAmoled: Boolean = false,
 ) {
     val sheet: Color get() = surface
     val coralDeep: Color get() = coralText
@@ -250,6 +262,20 @@ val RutaDarkExtended = RutaExtendedColors(
     markerViolet = Color(0xFFB9A0FA),
     mapRouteUnder = Color(0xFF1A2027),
     isDark = true,
+)
+
+val RutaAmoledExtended = RutaDarkExtended.copy(
+    paper = RutaPaperAmoled,
+    surface = RutaSurfaceAmoled,
+    surface2 = RutaSurface2Amoled,
+    line = RutaLineAmoled,
+    lineStrong = RutaLineStrongAmoled,
+    mapBg = RutaMapBgAmoled,
+    heat1 = RutaHeat1Amoled,
+    heat2 = RutaHeat2Amoled,
+    glass = RutaGlassAmoled,
+    mapRouteUnder = RutaMapBgAmoled,
+    isAmoled = true,
 )
 
 val LocalRutaExtended = staticCompositionLocalOf { RutaLightExtended }
@@ -377,31 +403,82 @@ private val RutaDarkColors = darkColorScheme(
     scrim = Color.Black,
 )
 
+private val RutaAmoledColors = darkColorScheme(
+    primary = RutaCoralDark,
+    onPrimary = Color.White,
+    primaryContainer = RutaCoralSoftDark,
+    onPrimaryContainer = RutaCoralTextDark,
+    secondary = RutaGreenDark,
+    onSecondary = RutaPaperAmoled,
+    secondaryContainer = RutaGreenSoftDark,
+    onSecondaryContainer = RutaGreenTextDark,
+    tertiary = RutaAmberDark,
+    onTertiary = RutaPaperAmoled,
+    tertiaryContainer = RutaSurface2Amoled,
+    onTertiaryContainer = RutaInkDark,
+    background = RutaPaperAmoled,
+    onBackground = RutaInkDark,
+    surface = RutaSurfaceAmoled,
+    onSurface = RutaInkDark,
+    surfaceVariant = RutaSurface2Amoled,
+    onSurfaceVariant = RutaMutedDark,
+    surfaceContainerLowest = RutaSurfaceAmoled,
+    surfaceContainerLow = RutaSurfaceAmoled,
+    surfaceContainer = RutaSurfaceAmoled,
+    surfaceContainerHigh = RutaSurface2Amoled,
+    surfaceContainerHighest = RutaSurface2Amoled,
+    outline = RutaLineStrongAmoled,
+    outlineVariant = RutaLineAmoled,
+    error = RutaCoralTextDark,
+    onError = RutaPaperAmoled,
+    errorContainer = RutaCoralSoftDark,
+    onErrorContainer = RutaCoralTextDark,
+    inverseSurface = RutaInkDark,
+    inverseOnSurface = RutaPaperAmoled,
+    inversePrimary = RutaCoralText,
+    scrim = Color.Black,
+)
+
 /**
  * v5 light and dark schemes. The kit remaps every surface and ink for dark;
- * the app follows the system theme by default.
+ * the app follows the system theme by default. [amoled] swaps the dark
+ * backgrounds for true black and leaves the accent colours untouched.
  */
 @Composable
 fun RutaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    amoled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
+    val amoledActive = darkTheme && amoled
     if (!view.isInEditMode) {
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
-            val background = if (darkTheme) RutaPaperDark else RutaPaper
+            val background = when {
+                amoledActive -> RutaPaperAmoled
+                darkTheme -> RutaPaperDark
+                else -> RutaPaper
+            }
             window.setBackgroundDrawable(ColorDrawable(background.toArgb()))
         }
     }
     CompositionLocalProvider(
-        LocalRutaExtended provides if (darkTheme) RutaDarkExtended else RutaLightExtended,
+        LocalRutaExtended provides when {
+            amoledActive -> RutaAmoledExtended
+            darkTheme -> RutaDarkExtended
+            else -> RutaLightExtended
+        },
     ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) RutaDarkColors else RutaLightColors,
+            colorScheme = when {
+                amoledActive -> RutaAmoledColors
+                darkTheme -> RutaDarkColors
+                else -> RutaLightColors
+            },
             shapes = RutaShapes,
             typography = RutaTypography,
             content = content,

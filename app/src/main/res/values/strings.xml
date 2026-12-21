@@ -279,6 +279,7 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_amoled">AMOLED black</string>
     <string name="settings_theme_dialog">Choose theme</string>
     <!-- History detail and map, map errors, widgets. -->
     <string name="common_back">Back</string>

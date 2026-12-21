@@ -53,6 +53,7 @@ Rules:
 - Fills and bars that are not data highlights are `ink` with opacity (0.24-0.3), not a new grey.
 - Charts have no second hue. Highlight = `ink` at full opacity, rest = reduced, today = `coral`, "good" = `green`.
 - Dark theme is a re-mapping, not an inversion: surfaces get lighter than paper, shadows become inset hairlines, coral and green get lighter.
+- AMOLED mode is the dark theme with `paper`, `surface` and `map-bg` at #000000, `surface-2` #0E0E0E, `line` #1C1C1C and `line-strong` #303030; accent colours are unchanged.
 - Map colours are a separate palette (`map` in tokens.json); the route is coral in both themes.
 
 Verified contrast (WCAG) is in `tokens.json -> contrast`. Re-run `tools/audit.py` after any colour change.

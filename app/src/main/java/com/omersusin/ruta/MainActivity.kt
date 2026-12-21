@@ -118,12 +118,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val topSettings by container.settingsRepository.settings
                 .collectAsState(initial = com.omersusin.ruta.data.RutaSettings())
-            val darkTheme = when (topSettings.themeMode) {
-                "dark" -> true
-                "light" -> false
-                else -> androidx.compose.foundation.isSystemInDarkTheme()
-            }
-            RutaTheme(darkTheme = darkTheme) {
+            val themeChoice = com.omersusin.ruta.data.resolveThemeChoice(
+                topSettings.themeMode,
+                androidx.compose.foundation.isSystemInDarkTheme(),
+            )
+            RutaTheme(darkTheme = themeChoice.dark, amoled = themeChoice.amoled) {
                 RutaRoot(
                     container.stepRepository,
                     container.workoutRepository,

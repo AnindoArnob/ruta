@@ -43,8 +43,9 @@ done
 
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR/app-release.apk"
+rm -f "$OUT_DIR"/*-release.apk
 gh run download "$RUN_ID" -n "$ARTIFACT" -D "$OUT_DIR" || exit 1
-APK="$OUT_DIR/app-release.apk"
+APK="$OUT_DIR/app-universal-release.apk"
 [ -f "$APK" ] || { echo "APK not found after download: $APK"; exit 1; }
 echo "sha256: $(sha256sum "$APK" | cut -c1-16)"
 

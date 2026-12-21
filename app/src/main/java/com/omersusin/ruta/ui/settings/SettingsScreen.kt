@@ -182,6 +182,7 @@ fun SettingsContent(
     val themeValue = when (settings.themeMode) {
         "light" -> stringResource(R.string.settings_theme_light)
         "dark" -> stringResource(R.string.settings_theme_dark)
+        "amoled" -> stringResource(R.string.settings_theme_amoled)
         else -> stringResource(R.string.settings_theme_system)
     }
     val profileValue = buildString {
@@ -1182,6 +1183,7 @@ fun SettingsContent(
                         "system" to R.string.settings_theme_system,
                         "light" to R.string.settings_theme_light,
                         "dark" to R.string.settings_theme_dark,
+                        "amoled" to R.string.settings_theme_amoled,
                     ).forEach { (mode, labelRes) ->
                         val selected = settings.themeMode == mode
                         val interaction = remember { MutableInteractionSource() }

@@ -67,6 +67,7 @@ import org.maplibre.geojson.Point
 // Dark mode uses the bundled asset re-colored with design/tokens.json map.dark.
 private const val POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val DARK_STYLE_ASSET = "map_style_dark.json"
+private const val AMOLED_STYLE_ASSET = "map_style_amoled.json"
 private const val NOW_SOURCE = "ruta-now"
 private const val NOW_HALO_LAYER = "ruta-now-halo"
 private const val NOW_LAYER = "ruta-now-dot"
@@ -160,6 +161,7 @@ fun RutaMap(
     val tokens = RutaThemeTokens.extended
     val glassBackdrop = LocalRutaGlassBackdrop.current
     val darkStyle = tokens.isDark
+    val amoledStyle = tokens.isAmoled
     val routeColor = tokens.coral.toArgb()
     val routeUnder = tokens.mapRouteUnder.toArgb()
     val breakColor = tokens.amber.toArgb()
@@ -168,7 +170,7 @@ fun RutaMap(
     var retryKey by remember { mutableIntStateOf(0) }
     // A theme switch recreates the MapView so the whole style, overlays and
     // caches rebuild in the new palette; toggling theme is rare.
-    val mapView = remember(retryKey, darkStyle) {
+    val mapView = remember(retryKey, darkStyle, amoledStyle) {
         MapLibre.getInstance(context.applicationContext)
         RutaMapView(context).also { it.onCreate(null) }
     }
@@ -281,7 +283,8 @@ fun RutaMap(
                 isAttributionEnabled = false
             }
             val styleBuilder = if (darkStyle) {
-                val json = context.assets.open(DARK_STYLE_ASSET)
+                val asset = if (amoledStyle) AMOLED_STYLE_ASSET else DARK_STYLE_ASSET
+                val json = context.assets.open(asset)
                     .bufferedReader()
                     .use { it.readText() }
                 Style.Builder().fromJson(json)

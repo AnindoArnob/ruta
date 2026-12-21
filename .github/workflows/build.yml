@@ -122,7 +122,10 @@ jobs:
         if: github.event_name == 'push' && steps.signing.outputs.present == 'true'
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | head -1)
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed 's/^Signer.*DN: /Signer DN: /' | head -5
+          for apk in app/build/outputs/apk/release/*.apk; do
+            echo "Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk" | sed 's/^Signer.*DN: /Signer DN: /' | head -5
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

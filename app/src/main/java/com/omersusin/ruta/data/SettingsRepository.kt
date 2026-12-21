@@ -69,7 +69,7 @@ data class RutaSettings(
     val aiConsentPayloadVersion: Int = 0,
     val aiCacheText: String = "",
     val aiCacheHash: String = "",
-    /** "system", "light" or "dark"; system follows the device setting. */
+    /** "system", "light", "dark" or "amoled"; system follows the device setting. */
     val themeMode: String = "system",
 )
 
@@ -237,7 +237,7 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun setThemeMode(mode: String) {
-        val allowed = if (mode in listOf("system", "light", "dark")) mode else "system"
+        val allowed = if (mode in RUTA_THEME_MODES) mode else "system"
         dataStore.edit { it[Keys.THEME_MODE] = allowed }
     }
 

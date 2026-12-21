@@ -271,6 +271,7 @@
     <string name="settings_theme_system">Sistem</string>
     <string name="settings_theme_light">Açık</string>
     <string name="settings_theme_dark">Koyu</string>
+    <string name="settings_theme_amoled">AMOLED siyah</string>
     <string name="settings_theme_dialog">Tema seç</string>
     <!-- Geçmiş detayı ve harita, harita hataları, widget. -->
     <string name="common_back">Geri</string>
