@@ -31,9 +31,9 @@ class InsightsEngineTest {
         for (offset in 28L..55L) data[offset] = 5_000L
         for (offset in 0L..27L) data[offset] = 6_250L
         val insights = InsightsEngine.build(days(data), emptyList(), 10_000, today)
-        val trend = insights.first { it.title == "Eğilim" }
+        val trend = insights.first { it.title == "Trend" }
         assertTrue(trend.body.contains("%25"))
-        assertTrue(trend.body.contains("6.250"))
+        assertTrue(trend.body.contains("6,250"))
     }
 
     @Test
@@ -42,8 +42,8 @@ class InsightsEngineTest {
         for (offset in 7L..27L) data[offset] = 5_000L
         for (offset in 0L..6L) data[offset] = 10_000L
         val insights = InsightsEngine.build(days(data), emptyList(), 10_000, today)
-        val load = insights.first { it.title == "Yük durumu" }
-        assertTrue(load.body.contains("yüksek"))
+        val load = insights.first { it.title == "Load status" }
+        assertTrue(load.body.contains("high"))
     }
 
     @Test
@@ -64,8 +64,8 @@ class InsightsEngineTest {
             walk(3, 2, 5.0, 3300),
         )
         val insights = InsightsEngine.build(emptyList(), workouts, 10_000, today)
-        val pace = insights.first { it.title == "Tempo" }
-        assertTrue(pace.body.contains("hızlanıyor"))
+        val pace = insights.first { it.title == "Pace" }
+        assertTrue(pace.body.contains("picking up"))
     }
 
     @Test

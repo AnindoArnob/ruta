@@ -15,7 +15,7 @@ insights (your own Groq, OpenRouter, or Gemini key) send step and workout
 aggregates only, never GPS routes, notes, or photos, and only when you
 tap generate after consenting per provider.
 
-Turkish-first UI (English included), km/mi choice.
+English-first UI (Turkish included), km/mi choice.
 
 ## Status
 

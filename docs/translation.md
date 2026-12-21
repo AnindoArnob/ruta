@@ -71,9 +71,8 @@ reach the APK.
 
 ## Migration policy
 
-The six v4 screens are being rebuilt now. Each rebuilt screen adds its strings
-to both files in the same commit and uses `stringResource` from the first
-line. Old screens that are about to be replaced are not translated twice.
-Shared surfaces (notifications, widgets, export, errors, achievements and
-journeys) move in their own pass before release. English is complete when the
-last old surface is gone, and the CI gate keeps it complete.
+Each screen adds its strings to both files in the same commit and uses
+`stringResource` from the first line. Shared surfaces (notifications, widgets,
+export, errors, achievements and journeys) are English-first in code and
+resources; Turkish follows in `values-tr`. The CI gate keeps the resource
+files complete.

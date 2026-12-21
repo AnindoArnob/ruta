@@ -192,11 +192,11 @@ class StepService : Service(), SensorEventListener {
                         startedAtMillis = stationaryTracker.stationarySinceMillis ?: atMillis,
                         isAuto = true,
                     )
-                    speak("Mola verildi")
+                    speak("Break started")
                 }
                 StationaryTracker.Event.BreakEnded -> {
                     closeBreakMarker(atMillis, isAuto = true)
-                    speak("Yürüyüş devam ediyor")
+                    speak("Walking resumed")
                 }
                 StationaryTracker.Event.None -> Unit
             }
@@ -254,7 +254,7 @@ class StepService : Service(), SensorEventListener {
                 } else {
                     elapsedSecondsNow(atMillis)
                 }
-                speak("$kmNow kilometre. Süre ${spokenDuration(secs)}.")
+                speak("$kmNow kilometers. Time ${spokenDuration(secs)}.")
             }
             publishLiveState()
             maybeUpdateNotification()
@@ -414,9 +414,9 @@ class StepService : Service(), SensorEventListener {
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
                 try {
-                    tts?.language = Locale.forLanguageTag("tr-TR")
+                    tts?.language = Locale.US
                 } catch (e: Exception) {
-                    // TTS engine without Turkish still speaks defaults.
+                    // TTS engine without English still speaks defaults.
                 }
             }
         }
@@ -436,7 +436,7 @@ class StepService : Service(), SensorEventListener {
     private fun spokenDuration(totalSeconds: Long): String {
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
-        return if (minutes > 0) "$minutes dakika $seconds saniye" else "$seconds saniye"
+        return if (minutes > 0) "$minutes min $seconds sec" else "$seconds sec"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -627,7 +627,7 @@ class StepService : Service(), SensorEventListener {
         manager.createNotificationChannel(
             NotificationChannel(
                 WALK_DETECT_CHANNEL_ID,
-                "Yürüyüş algılama",
+                "Walk detection",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
@@ -646,8 +646,8 @@ class StepService : Service(), SensorEventListener {
         )
         val notification = NotificationCompat.Builder(this, WALK_DETECT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ruta)
-            .setContentTitle("Yürüyüş algılandı")
-            .setContentText("Kaydetmek için dokun")
+            .setContentTitle("Walk detected")
+            .setContentText("Tap to record")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setSilent(true)
@@ -766,7 +766,7 @@ class StepService : Service(), SensorEventListener {
         if (lat != null && lon != null) {
             dropBreakMarker(lat, lon, pausedAtMillis, isAuto = false)
             stationaryTracker.markBreakOpenManually()
-            speak("Mola verildi")
+            speak("Break started")
         }
         publishLiveState(isPaused = true)
     }
@@ -781,7 +781,7 @@ class StepService : Service(), SensorEventListener {
         pauseAnchorLatitude = null
         pauseAnchorLongitude = null
         closeBreakMarker(now, isAuto = false)
-        speak("Yürüyüş devam ediyor")
+        speak("Walking resumed")
         startLocationUpdates()
         startForegroundCompat(workoutActive = true, paused = false)
         publishLiveState(isPaused = false)
@@ -792,7 +792,7 @@ class StepService : Service(), SensorEventListener {
         if (recordingWorkoutId != null) {
             val km = workoutDistanceMeters / 1000.0
             speak(
-                "Yürüyüş kaydedildi. ${String.format(Locale.forLanguageTag("tr-TR"), "%.1f", km)} kilometre.",
+                "Walk saved. ${String.format(Locale.US, "%.1f", km)} kilometers.",
             )
         }
         closeBreakMarker(System.currentTimeMillis(), isAuto = wasAutoBreak)
@@ -926,19 +926,19 @@ class StepService : Service(), SensorEventListener {
     private fun buildNotification(workoutActive: Boolean, paused: Boolean = false): Notification {
         val channelId = CHANNEL_ID
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(channelId, "Adım sayımı", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(channelId, "Step counting", NotificationManager.IMPORTANCE_LOW),
         )
-        val numberFormat = NumberFormat.getInstance(Locale.forLanguageTag("tr-TR"))
+        val numberFormat = NumberFormat.getInstance(Locale.US)
         val title = when {
-            paused -> "Ruta yürüyüşü duraklatıldı"
-            workoutActive -> "Ruta yürüyüşü kaydediyor"
-            else -> "Ruta adım sayıyor"
+            paused -> "Ruta walk paused"
+            workoutActive -> "Ruta is recording a walk"
+            else -> "Ruta is counting steps"
         }
         val text = when {
-            paused -> "Hareket edince otomatik devam eder"
+            paused -> "Resumes automatically when you move"
             workoutActive -> {
                 val km = String.format(
-                    Locale.forLanguageTag("tr-TR"),
+                    Locale.US,
                     "%.2f",
                     workoutDistanceMeters / 1000.0,
                 )
@@ -947,9 +947,9 @@ class StepService : Service(), SensorEventListener {
                 } else {
                     elapsedSecondsNow(System.currentTimeMillis())
                 }
-                "$km km · ${formatClock(secs)} · ${numberFormat.format(workoutSteps)} adım"
+                "$km km · ${formatClock(secs)} · ${numberFormat.format(workoutSteps)} steps"
             }
-            else -> "Bugün ${numberFormat.format(todayStepsForNotification)} adım sayıldı"
+            else -> "${numberFormat.format(todayStepsForNotification)} steps counted today"
         }
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_ruta)
@@ -968,7 +968,7 @@ class StepService : Service(), SensorEventListener {
             )
             builder.addAction(
                 if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
-                if (paused) "Devam et" else "Duraklat",
+                if (paused) "Resume" else "Pause",
                 pauseIntent,
             )
             val finishIntent = PendingIntent.getService(
@@ -979,7 +979,7 @@ class StepService : Service(), SensorEventListener {
             )
             builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                "Bitir",
+                "Finish",
                 finishIntent,
             )
         }

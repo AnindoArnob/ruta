@@ -34,7 +34,7 @@ class TrackingTileService : TileService() {
                     this@TrackingTileService,
                     R.drawable.ic_stat_ruta,
                 )
-                label = "Ruta takip"
+                label = "Ruta tracking"
                 updateTile()
             }
         }

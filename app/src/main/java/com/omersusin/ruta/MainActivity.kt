@@ -932,7 +932,7 @@ private fun RutaRoot(
                 val kml = RutaExporter.workoutKml(workout, points)
                 val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
                 val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-yuruyus-$stamp.kml").apply { writeText(kml) }
+                java.io.File(dir, "ruta-walk-$stamp.kml").apply { writeText(kml) }
             }
             shareExportFile(file, "application/vnd.google-earth.kml+xml", resources.getString(R.string.kml_share))
         }
@@ -950,7 +950,7 @@ private fun RutaRoot(
                 val gpx = RutaExporter.workoutGpx(workout, points)
                 val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
                 val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-yuruyus-$stamp.gpx").apply { writeText(gpx) }
+                java.io.File(dir, "ruta-walk-$stamp.gpx").apply { writeText(gpx) }
             }
             shareExportFile(file, "application/gpx+xml", resources.getString(R.string.gpx_share))
         }
@@ -1854,4 +1854,3 @@ private fun RutaRoot(
         }
     }
 }
-

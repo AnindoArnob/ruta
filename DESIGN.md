@@ -199,10 +199,10 @@ Lucide (ISC licence), 24 viewBox, 2 px stroke, round caps and joins, drawn at 13
 - Hero numeral changes by screen purpose, never by decoration. Never show a number you cannot compute from real data in the app.
 - Empty and zero states keep the layout: ruler at 0 %, "0 adım", no illustration.
 
-## 10. Copy (Turkish UI)
+## 10. Copy (English-first UI)
 
-- Turkish only in the UI. Sentence case; labels uppercase by style, not by typing.
-- Verbs for actions, short: Başla, Duraklat, Devam et, Bitir, Bitti, Vazgeç, Paylaş, Kaydet.
+- English is the default UI language; Turkish ships as a translation in `values-tr`. Sentence case; labels uppercase by style, not by typing.
+- Verbs for actions, short: Start, Pause, Resume, Finish, Done, Cancel, Share, Save.
 - Labels are one word where possible; never a label that wraps to two lines.
 - Say what is true now: "1.588 adım kaldı", "Hesap yok, bulut yok. Her şey bu cihazda."
 - No exclamation marks, no emoji, no gamified praise. Quiet confirmation: "KAYDEDİLDİ 14:50".
@@ -243,7 +243,7 @@ Quiet and short. Press 90 ms scale .97; colour 160-180 ms ease; switch knob 180 
 6. Render and audit (section 16): light, dark, 200% font. Zero audit issues. Look at the PNGs yourself.
 7. Update `kit.html` and this file if you added or changed a component. A component that is not in the kit does not exist.
 
-Checklist before handing over: one hero; coral only on route/today/primary; all values from tokens; all targets >= 44; no wrapped labels at 200%; dark mode viewed; numbers reconcile; Turkish formatting; icons Lucide only.
+Checklist before handing over: one hero; coral only on route/today/primary; all values from tokens; all targets >= 44; no wrapped labels at 200%; dark mode viewed; numbers reconcile; locale formatting; icons Lucide only.
 
 ## 15. Porting to Android
 
