@@ -18,16 +18,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omersusin.ruta.R
 import com.omersusin.ruta.ui.components.RutaGlassLayer
 import com.omersusin.ruta.ui.theme.JetBrainsMono
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * The two square credits the app draws at the bottom of a map. They sit
@@ -35,9 +39,19 @@ import com.omersusin.ruta.ui.theme.RutaThemeTokens
  * screen so attribution never drifts.
  */
 @Composable
-fun MapScaleChip(modifier: Modifier = Modifier) {
+fun MapScaleChip(metersPerPixel: Double?, modifier: Modifier = Modifier) {
+    if (metersPerPixel == null || metersPerPixel <= 0.0) return
     val tokens = RutaThemeTokens.extended
     val shape = RoundedCornerShape(RutaRadii.xs)
+    val density = LocalDensity.current
+    val maxBarWidth = 33.dp
+    val maxBarWidthPx = with(density) { maxBarWidth.toPx() }
+    val scaleMeters = remember(metersPerPixel, maxBarWidthPx) {
+        niceScaleMeters(metersPerPixel, maxBarWidthPx)
+    }
+    val barWidth = with(density) {
+        (scaleMeters / metersPerPixel).toFloat().toDp().coerceIn(2.dp, maxBarWidth)
+    }
     RutaGlassLayer(
         shape = shape,
         border = BorderStroke(1.dp, tokens.lineStrong),
@@ -46,7 +60,7 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
     ) {
         Column(modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
             Text(
-                text = stringResource(R.string.map_scale_100m),
+                text = formatScaleDistance(scaleMeters),
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
                 lineHeight = 11.sp,
@@ -55,7 +69,7 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             Box(
                 Modifier
-                    .width(33.dp)
+                    .width(barWidth)
                     .height(5.dp)
                     .drawBehind {
                         val stroke = 1.dp.toPx()
@@ -81,6 +95,27 @@ fun MapScaleChip(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Largest 1/2/5 x 10^n distance that fits the chip's bar at this zoom. */
+internal fun niceScaleMeters(metersPerPixel: Double, barWidthPx: Float): Double {
+    if (metersPerPixel <= 0.0 || barWidthPx <= 0f) return 0.0
+    val maxMeters = metersPerPixel * barWidthPx
+    val exponent = floor(log10(maxMeters))
+    val unit = 10.0.pow(exponent)
+    val base = maxMeters / unit
+    val nice = when {
+        base >= 5.0 -> 5.0
+        base >= 2.0 -> 2.0
+        else -> 1.0
+    }
+    return nice * unit
+}
+
+internal fun formatScaleDistance(meters: Double): String = when {
+    meters >= 1000.0 -> "${(meters / 1000.0).roundToInt()} km"
+    meters >= 1.0 -> "${meters.roundToInt()} m"
+    else -> "${(meters * 100.0).roundToInt()} cm"
 }
 
 @Composable

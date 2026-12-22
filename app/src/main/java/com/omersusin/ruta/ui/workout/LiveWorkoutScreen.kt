@@ -206,6 +206,7 @@ fun LiveWorkoutContent(
 
     var intervalOn by remember { mutableStateOf(false) }
     var recenterSignal by remember { mutableStateOf(0) }
+    var metersPerPixel by remember { mutableStateOf<Double?>(null) }
 
     val hasMusicSession = showNowPlaying &&
         (nowPlaying.isPlaying || nowPlaying.title.isNotBlank() || nowPlaying.artwork != null)
@@ -223,6 +224,7 @@ fun LiveWorkoutContent(
                     markerPoints = markerPoints,
                     followLocation = true,
                     recenterSignal = recenterSignal,
+                    onScaleChanged = { metersPerPixel = it },
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -269,6 +271,7 @@ fun LiveWorkoutContent(
                 }
 
                 MapScaleChip(
+                    metersPerPixel = metersPerPixel,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = 16.dp, bottom = 38.dp),

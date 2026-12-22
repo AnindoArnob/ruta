@@ -26,8 +26,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.omersusin.ruta.R
@@ -64,8 +66,9 @@ import org.maplibre.geojson.Point
 
 // Positron (muted Carto light) instead of Liberty: pale roads, quiet labels,
 // so the coral route is the only saturated thing on screen (design D rule).
-// Dark mode uses the bundled asset re-colored with design/tokens.json map.dark.
-private const val POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+// All three styles are bundled so the Bengali font faces (font-faces) apply in
+// light and dark; dark styles are re-colored with design/tokens.json map.dark.
+private const val LIGHT_STYLE_ASSET = "map_style_light.json"
 private const val DARK_STYLE_ASSET = "map_style_dark.json"
 private const val AMOLED_STYLE_ASSET = "map_style_amoled.json"
 private const val NOW_SOURCE = "ruta-now"
@@ -145,7 +148,10 @@ private class GlassSnapshotRequester(
  * follows every fix (live workout); otherwise it centers on the first fix
  * only and then leaves the camera alone. [recenterSignal] bumps the camera
  * back onto [nowPoint] with the 320ms route timing; the app draws its own
- * square OSM credit above the panel.
+ * square OSM credit above the panel. [viewportBottomPadding] keeps the camera
+ * center in the map area above a bottom sheet. [onScaleChanged] reports the
+ * current meters per pixel at the camera target so the scale chip can follow
+ * zooming and panning.
  */
 @Composable
 fun RutaMap(
@@ -157,6 +163,8 @@ fun RutaMap(
     fitBoundsPoints: List<LatLng> = emptyList(),
     followLocation: Boolean = false,
     recenterSignal: Int = 0,
+    viewportBottomPadding: Dp = 0.dp,
+    onScaleChanged: (Double) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tokens = RutaThemeTokens.extended
@@ -208,8 +216,11 @@ fun RutaMap(
     var lastDrawnBreaks by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnMarkers by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     val currentNowPoint by rememberUpdatedState(nowPoint)
+    val currentOnScaleChanged by rememberUpdatedState(onScaleChanged)
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
     var showLoadError by remember(mapView) { mutableStateOf(false) }
+    val bottomPaddingPx = with(LocalDensity.current) { viewportBottomPadding.roundToPx() }
+    var lastBottomPaddingPx by remember(mapView) { mutableIntStateOf(-1) }
 
     val snapshotRequester = remember(mapView, libreMap, styleLoaded, glassBackdrop) {
         val map = libreMap
@@ -228,6 +239,22 @@ fun RutaMap(
         } else {
             requester.attach()
             onDispose { requester.detach() }
+        }
+    }
+
+    DisposableEffect(libreMap, mapView) {
+        val map = libreMap
+        if (map == null) {
+            onDispose { }
+        } else {
+            val listener = OnCameraIdleListener {
+                val target = map.cameraPosition.target
+                currentOnScaleChanged(
+                    map.projection.getMetersPerPixelAtLatitude(target.latitude),
+                )
+            }
+            map.addOnCameraIdleListener(listener)
+            onDispose { map.removeOnCameraIdleListener(listener) }
         }
     }
 
@@ -283,15 +310,15 @@ fun RutaMap(
                 isLogoEnabled = false
                 isAttributionEnabled = false
             }
-            val styleBuilder = if (darkStyle) {
-                val asset = if (amoledStyle) AMOLED_STYLE_ASSET else DARK_STYLE_ASSET
-                val json = context.assets.open(asset)
-                    .bufferedReader()
-                    .use { it.readText() }
-                Style.Builder().fromJson(json)
-            } else {
-                Style.Builder().fromUri(POSITRON_STYLE_URL)
+            val asset = when {
+                !darkStyle -> LIGHT_STYLE_ASSET
+                amoledStyle -> AMOLED_STYLE_ASSET
+                else -> DARK_STYLE_ASSET
             }
+            val json = context.assets.open(asset)
+                .bufferedReader()
+                .use { it.readText() }
+            val styleBuilder = Style.Builder().fromJson(json)
             map.setStyle(styleBuilder) { style ->
                 val now = GeoJsonSource(
                     NOW_SOURCE,
@@ -368,6 +395,9 @@ fun RutaMap(
                     .target(FALLBACK_CENTER)
                     .zoom(FALLBACK_ZOOM)
                     .build()
+                currentOnScaleChanged(
+                    map.projection.getMetersPerPixelAtLatitude(FALLBACK_CENTER.latitude),
+                )
                 styleLoaded = true
                 // A fix may have arrived before the style finished loading;
                 // center on it now that the camera actually sticks.
@@ -396,8 +426,18 @@ fun RutaMap(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
         update = {
+            val map = libreMap
+            if (map != null && styleLoaded) {
+                val targetPadding = bottomPaddingPx.coerceIn(
+                    0,
+                    (mapView.height - 1).coerceAtLeast(0),
+                )
+                if (targetPadding != lastBottomPaddingPx) {
+                    lastBottomPaddingPx = targetPadding
+                    map.setPadding(0, 0, 0, targetPadding)
+                }
+            }
             if (fitBoundsPoints.size >= 2 && fitBoundsPoints != lastFittedPoints) {
-                val map = libreMap
                 if (map != null && styleLoaded) {
                     lastFittedPoints = fitBoundsPoints
                     val boundsBuilder = LatLngBounds.Builder()

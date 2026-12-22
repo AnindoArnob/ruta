@@ -1,9 +1,14 @@
 package com.omersusin.ruta.ui.home
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,18 +32,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
@@ -66,9 +80,11 @@ import com.omersusin.ruta.ui.components.RutaWeekStrip
 import com.omersusin.ruta.ui.components.rememberRutaGlassBackdropState
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
 import com.omersusin.ruta.ui.theme.InstrumentSans
+import com.omersusin.ruta.ui.theme.RutaMotion
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
+import com.omersusin.ruta.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -78,6 +94,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -94,6 +111,8 @@ private val ModeKeys = listOf(
     "indoor" to R.string.mode_indoor,
     "wheelchair" to R.string.mode_wheelchair,
 )
+
+private enum class HomeSheetState { Map, Default, Stats }
 
 private fun modeIcon(key: String): RutaIconKey = when (key) {
     "dog" -> RutaIconKey.Dog
@@ -214,25 +233,91 @@ fun HomeContent(
     val modeA11y = stringResource(R.string.home_mode_a11y, modeLabel)
     val dateText = dateFormat.format(LocalDate.ofEpochDay(todayEpochDay))
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    var sheetState by remember { mutableStateOf(HomeSheetState.Default) }
+    var sheetHeightDp by remember { mutableFloatStateOf(-1f) }
+    var dragging by remember { mutableStateOf(false) }
+    var snapSignal by remember { mutableIntStateOf(0) }
+    var navHeightPx by remember { mutableIntStateOf(0) }
+    var metersPerPixel by remember { mutableStateOf<Double?>(null) }
+    val reducedMotion = rememberReducedMotion()
+    val handleA11y = stringResource(R.string.home_sheet_handle_a11y)
+    val handleStateText = stringResource(
+        when (sheetState) {
+            HomeSheetState.Map -> R.string.home_sheet_state_map
+            HomeSheetState.Default -> R.string.home_sheet_state_default
+            HomeSheetState.Stats -> R.string.home_sheet_state_stats
+        },
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
+        val density = LocalDensity.current
+        val pxPerDp = density.density
         val panelMaxHeight = maxHeight * 0.62f
-        Column(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val glassBackdrop = rememberRutaGlassBackdropState()
-                CompositionLocalProvider(LocalRutaGlassBackdrop provides glassBackdrop) {
-                RutaMap(
-                    nowPoint = nowPoint,
-                    routePoints = routePoints,
-                    breakPoints = breakPoints,
-                    markerPoints = markerPoints,
-                    followLocation = false,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                HomeMapLabels(
-                    dateText = dateText,
-                    weatherC = weatherC,
-                    onSettingsClick = onSettingsClick,
-                )
+        val navHeightDp = with(density) { navHeightPx.toDp() }
+        val collapsedHeight = 44.dp + navHeightDp
+        val defaultHeight = (panelMaxHeight + 44.dp + navHeightDp).coerceAtMost(maxHeight)
+        val statsHeight = maxHeight
+        val sheetHeight = if (sheetHeightDp < 0f) defaultHeight.value else sheetHeightDp
+
+        fun snapToNearest() {
+            val current = if (sheetHeightDp < 0f) defaultHeight.value else sheetHeightDp
+            val heights = listOf(
+                HomeSheetState.Map to collapsedHeight.value,
+                HomeSheetState.Default to defaultHeight.value,
+                HomeSheetState.Stats to statsHeight.value,
+            )
+            sheetState = heights.minByOrNull { abs(it.second - current) }?.first
+                ?: HomeSheetState.Default
+            snapSignal += 1
+        }
+
+        LaunchedEffect(
+            sheetState,
+            snapSignal,
+            collapsedHeight,
+            defaultHeight,
+            statsHeight,
+            dragging,
+            reducedMotion,
+        ) {
+            if (dragging) return@LaunchedEffect
+            val target = when (sheetState) {
+                HomeSheetState.Map -> collapsedHeight
+                HomeSheetState.Default -> defaultHeight
+                HomeSheetState.Stats -> statsHeight
+            }.value.coerceIn(collapsedHeight.value, statsHeight.value)
+            if (sheetHeightDp < 0f || reducedMotion) {
+                sheetHeightDp = target
+            } else {
+                animate(
+                    initialValue = sheetHeightDp,
+                    targetValue = target,
+                    animationSpec = tween(RutaMotion.ScreenInMs, easing = RutaMotion.Ease),
+                ) { value, _ ->
+                    sheetHeightDp = value
+                }
+            }
+        }
+
+        val glassBackdrop = rememberRutaGlassBackdropState()
+        CompositionLocalProvider(LocalRutaGlassBackdrop provides glassBackdrop) {
+            RutaMap(
+                nowPoint = nowPoint,
+                routePoints = routePoints,
+                breakPoints = breakPoints,
+                markerPoints = markerPoints,
+                followLocation = false,
+                viewportBottomPadding = sheetHeight.dp,
+                onScaleChanged = { metersPerPixel = it },
+                modifier = Modifier.fillMaxSize(),
+            )
+            HomeMapLabels(
+                dateText = dateText,
+                weatherC = weatherC,
+                sheetHeight = sheetHeight.dp,
+                metersPerPixel = metersPerPixel,
+                onSettingsClick = onSettingsClick,
+            )
                 AnimatedMessage(
                     visible = showActivityPermissionBanner,
                     modifier = Modifier
@@ -266,17 +351,93 @@ fun HomeContent(
                         onSecondary = onCalibrateDismiss,
                     )
                 }
-                }
-            }
+        }
 
-            RutaSheet {
-                Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(sheetHeight.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent()
+                        }
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            RutaSheet(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (sheetState == HomeSheetState.Stats) {
+                                    Modifier.statusBarsPadding()
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .height(44.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = {
+                                    haptics(RutaHaptic.Light)
+                                    sheetState = when (sheetState) {
+                                        HomeSheetState.Map -> HomeSheetState.Default
+                                        HomeSheetState.Default -> HomeSheetState.Stats
+                                        HomeSheetState.Stats -> HomeSheetState.Map
+                                    }
+                                    snapSignal += 1
+                                },
+                            )
+                            .semantics {
+                                contentDescription = handleA11y
+                                stateDescription = handleStateText
+                            }
+                            .pointerInput(collapsedHeight, defaultHeight, statsHeight) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragging = true },
+                                    onDragEnd = {
+                                        dragging = false
+                                        snapToNearest()
+                                    },
+                                    onDragCancel = {
+                                        dragging = false
+                                        snapSignal += 1
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val current = if (sheetHeightDp < 0f) {
+                                            defaultHeight.value
+                                        } else {
+                                            sheetHeightDp
+                                        }
+                                        sheetHeightDp = (current - dragAmount / pxPerDp)
+                                            .coerceIn(collapsedHeight.value, statsHeight.value)
+                                    },
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(tokens.lineStrong),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = panelMaxHeight)
+                            .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 12.dp),
+                            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -422,16 +583,22 @@ fun HomeContent(
                             )
                         }
                     }
-                    RutaNavBar(
-                        selected = RutaDestination.Home,
-                        onSelect = { destination ->
-                            when (destination) {
-                                RutaDestination.Home -> Unit
-                                RutaDestination.History -> onOpenHistory()
-                                RutaDestination.Stats -> onOpenStats()
-                            }
-                        },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { navHeightPx = it.height },
+                    ) {
+                        RutaNavBar(
+                            selected = RutaDestination.Home,
+                            onSelect = { destination ->
+                                when (destination) {
+                                    RutaDestination.Home -> Unit
+                                    RutaDestination.History -> onOpenHistory()
+                                    RutaDestination.Stats -> onOpenStats()
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -509,6 +676,8 @@ fun HomeContent(
 private fun HomeMapLabels(
     dateText: String,
     weatherC: Int?,
+    sheetHeight: Dp,
+    metersPerPixel: Double?,
     onSettingsClick: () -> Unit,
 ) {
     val tokens = RutaThemeTokens.extended
@@ -573,14 +742,15 @@ private fun HomeMapLabels(
             )
         }
         MapScaleChip(
+            metersPerPixel = metersPerPixel,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 38.dp),
+                .padding(start = 16.dp, bottom = sheetHeight + 10.dp),
         )
         MapAttributionChip(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 24.dp),
+                .padding(end = 12.dp, bottom = (sheetHeight - 4.dp).coerceAtLeast(0.dp)),
         )
     }
 }

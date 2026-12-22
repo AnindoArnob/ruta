@@ -35,6 +35,10 @@
     <string name="home_calibration_body">%1$d adım yürü; adım boyun otomatik saklansın.</string>
     <string name="home_calibration_start">Başlat</string>
     <string name="home_calibration_skip">Geç</string>
+    <string name="home_sheet_handle_a11y">Harita ve istatistik paneli. Tam harita için aşağı, tam istatistikler için yukarı sürükleyin. Yeniden boyutlandırmak için iki kez dokunun.</string>
+    <string name="home_sheet_state_map">Harita genişletildi</string>
+    <string name="home_sheet_state_default">Harita ve istatistikler</string>
+    <string name="home_sheet_state_stats">İstatistikler genişletildi</string>
     <string name="common_close">Kapat</string>
 
     <!-- Walk modes. -->

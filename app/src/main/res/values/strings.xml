@@ -41,9 +41,12 @@
     <string name="home_calibration_body">Walk %1$d steps and Ruta saves your stride.</string>
     <string name="home_calibration_start">Start</string>
     <string name="home_calibration_skip">Skip</string>
+    <string name="home_sheet_handle_a11y">Map and stats panel. Drag down for full map, drag up for full stats. Double tap to resize.</string>
+    <string name="home_sheet_state_map">Map expanded</string>
+    <string name="home_sheet_state_default">Map and stats</string>
+    <string name="home_sheet_state_stats">Stats expanded</string>
     <string name="common_close">Close</string>
     <string name="map_attribution" translatable="false">© OpenStreetMap</string>
-    <string name="map_scale_100m" translatable="false">100 m</string>
 
     <!-- Walk modes. -->
     <string name="mode_walk">Walk</string>

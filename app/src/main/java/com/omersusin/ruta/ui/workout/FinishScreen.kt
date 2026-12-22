@@ -208,6 +208,7 @@ fun FinishContent(
     }
     var titleDialogOpen by remember { mutableStateOf(false) }
     var noteDialogOpen by remember { mutableStateOf(false) }
+    var metersPerPixel by remember { mutableStateOf<Double?>(null) }
 
     val fullKms = summary.splitsSeconds.size
     val shownSplits = summary.splitsSeconds.takeLast(4)
@@ -234,6 +235,7 @@ fun FinishContent(
                 routePoints = summary.routePoints,
                 fitBoundsPoints = summary.routePoints,
                 followLocation = false,
+                onScaleChanged = { metersPerPixel = it },
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -264,6 +266,7 @@ fun FinishContent(
             )
 
             MapScaleChip(
+                metersPerPixel = metersPerPixel,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp, bottom = 38.dp),
