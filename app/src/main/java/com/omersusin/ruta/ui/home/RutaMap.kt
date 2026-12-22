@@ -79,8 +79,9 @@ private const val BREAK_LAYER = "ruta-breaks-layer"
 private const val MARKER_SOURCE = "ruta-markers"
 private const val MARKER_LAYER = "ruta-markers-layer"
 
-// Fallback camera until the first GPS fix (roughly Türkiye center, zoomed out).
-private val FALLBACK_CENTER = LatLng(39.0, 35.0)
+// Fallback camera until the first GPS fix (Bangladesh center, whole-country view).
+private val FALLBACK_CENTER = LatLng(23.6850, 90.3563)
+private const val FALLBACK_ZOOM = 5.5
 
 /**
  * MapView that returns a blank overlay bitmap for MapLibre snapshots.
@@ -365,7 +366,7 @@ fun RutaMap(
                 )
                 map.cameraPosition = CameraPosition.Builder()
                     .target(FALLBACK_CENTER)
-                    .zoom(10.0)
+                    .zoom(FALLBACK_ZOOM)
                     .build()
                 styleLoaded = true
                 // A fix may have arrived before the style finished loading;

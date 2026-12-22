@@ -16,7 +16,7 @@ Ruta is an Android step and walk tracker with route maps. Its UI is a printed tr
 ## Hard rules
 
 - One hero number per screen (`t-hero`: Instrument Sans 700, 64/58, tabular). Settings-like screens have none.
-- Coral (#FF8A3D light, #FF9A52 dark) is ONLY for the route, the today marker and the primary start/finish action. Never error/warning/selected/link. Text on coral is on-coral (#151A21), never white.
+- Coral (#FF6E00 light and dark) is ONLY for the route, the today marker and the primary start/finish action. Never error/warning/selected/link. Text on coral is on-coral (#151A21), never white.
 - Instrument Sans for language and big numerals; JetBrains Mono for labels, values, units, times, paces. Labels UPPERCASE mono 11/14 +0.9 (Turkish casing). All numerals tabular. Units are separate muted spans.
 - Radii 4/10/14/18/22/28/pill; cards and buttons 18; map sheet 28 overlapping the map by 28. Shadows: card, float, sheet, coral only.
 - Goal progress = 51-tick ruler (+ "N adım kaldı" and "%NN"). No bars, rings or gauges.

@@ -126,9 +126,9 @@ const PAL_DARK = {
   lakeLabel: '#9DBEC9',
   parkLabel: '#A8C79A',
   routeUnder: '#1A2027',
-  route: '#FF9A52',
+  route: '#FF6E00',
   start: '#EDEAE0',
-  ring: '#FF9A52'
+  ring: '#FF6E00'
 };
 
 const PAL_LIGHT = {
@@ -156,9 +156,9 @@ const PAL_LIGHT = {
   lakeLabel: '#33505A',
   parkLabel: '#3E5A33',
   routeUnder: '#F1EEE4',
-  route: '#FF8A3D',
+  route: '#FF6E00',
   start: '#151A21',
-  ring: '#FF8A3D'
+  ring: '#FF6E00'
 };
 
 const P = DARK ? PAL_DARK : PAL_LIGHT;

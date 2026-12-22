@@ -38,7 +38,7 @@ Defined as CSS variables in `reference/proto.css`; both themes share every key. 
 | `line-strong` | #C6BEA9 | #3C4753 | outlines, chart axes, ruler ticks |
 | `ink` | #151A21 | #EDEAE0 | text, primary button fill, goal fill |
 | `muted` | #5E645D | #99A093 | secondary text, units |
-| `coral` | #FF8A3D | #FF9A52 | route, today marker, start/finish only |
+| `coral` | #FF6E00 | #FF6E00 | route, today marker, start/finish only |
 | `coral-text` | #B33518 | #F07B5D | small coral text and the destructive row label |
 | `coral-soft` | 10% coral | 14% coral | the single destructive row's tile |
 | `on-coral` | #151A21 | #151A21 | text and icons on coral fills |
@@ -49,7 +49,7 @@ Defined as CSS variables in `reference/proto.css`; both themes share every key. 
 | `map-bg`, `heat1`, `heat2` | see tokens | | map background, calendar density |
 
 Rules:
-- Text on `coral` is `on-coral` (#151A21), never white: 7.4:1 light and 8.3:1 dark clears 4.5:1 at any size. White on coral is only 2.4:1 and fails.
+- Text on `coral` is `on-coral` (#151A21), never white: 6.2:1 in both themes clears 4.5:1 at any size. White on coral is only 2.8:1 and fails.
 - Small text in a brand colour uses `coral-text` / `green-text`, never the fill colour.
 - Fills and bars that are not data highlights are `ink` with opacity (0.24-0.3), not a new grey.
 - Charts have no second hue. Highlight = `ink` at full opacity, rest = reduced, today = `coral`, "good" = `green`.
