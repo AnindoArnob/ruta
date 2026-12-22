@@ -249,9 +249,11 @@ fun RutaMap(
         } else {
             val listener = OnCameraIdleListener {
                 val target = map.cameraPosition.target
-                currentOnScaleChanged(
-                    map.projection.getMetersPerPixelAtLatitude(target.latitude),
-                )
+                if (target != null) {
+                    currentOnScaleChanged(
+                        map.projection.getMetersPerPixelAtLatitude(target.latitude),
+                    )
+                }
             }
             map.addOnCameraIdleListener(listener)
             onDispose { map.removeOnCameraIdleListener(listener) }
