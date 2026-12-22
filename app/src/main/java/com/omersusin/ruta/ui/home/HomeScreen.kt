@@ -235,6 +235,7 @@ fun HomeContent(
 
     var sheetState by remember { mutableStateOf(HomeSheetState.Default) }
     var sheetHeightDp by remember { mutableFloatStateOf(-1f) }
+    var defaultHeightDp by remember { mutableFloatStateOf(-1f) }
     var dragging by remember { mutableStateOf(false) }
     var snapSignal by remember { mutableIntStateOf(0) }
     var navHeightPx by remember { mutableIntStateOf(0) }
@@ -253,9 +254,15 @@ fun HomeContent(
         val density = LocalDensity.current
         val pxPerDp = density.density
         val panelMaxHeight = maxHeight * 0.62f
+        val contentMaxHeight = (panelMaxHeight - 44.dp).coerceAtLeast(0.dp)
         val navHeightDp = with(density) { navHeightPx.toDp() }
         val collapsedHeight = 44.dp + navHeightDp
-        val defaultHeight = (panelMaxHeight + 44.dp + navHeightDp).coerceAtMost(maxHeight)
+        val measuringDefault = defaultHeightDp <= 0f
+        val defaultHeight = if (measuringDefault) {
+            (panelMaxHeight + navHeightDp).coerceAtMost(maxHeight)
+        } else {
+            defaultHeightDp.dp.coerceAtMost(maxHeight)
+        }
         val statsHeight = maxHeight
         val sheetHeight = if (sheetHeightDp < 0f) defaultHeight.value else sheetHeightDp
 
@@ -279,7 +286,9 @@ fun HomeContent(
             statsHeight,
             dragging,
             reducedMotion,
+            measuringDefault,
         ) {
+            if (measuringDefault) return@LaunchedEffect
             if (dragging) return@LaunchedEffect
             val target = when (sheetState) {
                 HomeSheetState.Map -> collapsedHeight
@@ -357,7 +366,14 @@ fun HomeContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(sheetHeight.dp)
+                .then(
+                    if (measuringDefault) Modifier else Modifier.height(sheetHeight.dp),
+                )
+                .onSizeChanged { size ->
+                    if (measuringDefault) {
+                        defaultHeightDp = size.height / pxPerDp + RutaRadii.sheet.value
+                    }
+                }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -367,8 +383,16 @@ fun HomeContent(
                 },
             contentAlignment = Alignment.BottomCenter,
         ) {
-            RutaSheet(modifier = Modifier.fillMaxSize()) {
-                Column(modifier = Modifier.fillMaxSize()) {
+            RutaSheet(
+                modifier = if (measuringDefault) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = if (measuringDefault) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -435,7 +459,13 @@ fun HomeContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .then(
+                                if (measuringDefault) {
+                                    Modifier.heightIn(max = contentMaxHeight)
+                                } else {
+                                    Modifier.weight(1f)
+                                },
+                            )
                             .verticalScroll(rememberScrollState())
                             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
                     ) {
