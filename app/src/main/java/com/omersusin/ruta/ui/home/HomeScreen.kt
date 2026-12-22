@@ -362,10 +362,9 @@ fun HomeContent(
                 }
         }
 
-        Box(
+        RutaSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth()
                 .then(
                     if (measuringDefault) Modifier else Modifier.height(sheetHeight.dp),
                 )
@@ -381,254 +380,249 @@ fun HomeContent(
                         }
                     }
                 },
-            contentAlignment = Alignment.BottomCenter,
         ) {
-            RutaSheet(
-                modifier = if (measuringDefault) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            Column(
+                modifier = if (measuringDefault) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier.fillMaxSize()
+                },
             ) {
-                Column(
-                    modifier = if (measuringDefault) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.fillMaxSize()
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (sheetState == HomeSheetState.Stats) {
-                                    Modifier.statusBarsPadding()
-                                } else {
-                                    Modifier
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (sheetState == HomeSheetState.Stats) {
+                                Modifier.statusBarsPadding()
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .height(44.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = {
+                                haptics(RutaHaptic.Light)
+                                sheetState = when (sheetState) {
+                                    HomeSheetState.Map -> HomeSheetState.Default
+                                    HomeSheetState.Default -> HomeSheetState.Stats
+                                    HomeSheetState.Stats -> HomeSheetState.Map
+                                }
+                                snapSignal += 1
+                            },
+                        )
+                        .semantics {
+                            contentDescription = handleA11y
+                            stateDescription = handleStateText
+                        }
+                        .pointerInput(collapsedHeight, defaultHeight, statsHeight) {
+                            detectVerticalDragGestures(
+                                onDragStart = { dragging = true },
+                                onDragEnd = {
+                                    dragging = false
+                                    snapToNearest()
                                 },
-                            )
-                            .height(44.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Button,
-                                onClick = {
-                                    haptics(RutaHaptic.Light)
-                                    sheetState = when (sheetState) {
-                                        HomeSheetState.Map -> HomeSheetState.Default
-                                        HomeSheetState.Default -> HomeSheetState.Stats
-                                        HomeSheetState.Stats -> HomeSheetState.Map
-                                    }
+                                onDragCancel = {
+                                    dragging = false
                                     snapSignal += 1
                                 },
-                            )
-                            .semantics {
-                                contentDescription = handleA11y
-                                stateDescription = handleStateText
-                            }
-                            .pointerInput(collapsedHeight, defaultHeight, statsHeight) {
-                                detectVerticalDragGestures(
-                                    onDragStart = { dragging = true },
-                                    onDragEnd = {
-                                        dragging = false
-                                        snapToNearest()
-                                    },
-                                    onDragCancel = {
-                                        dragging = false
-                                        snapSignal += 1
-                                    },
-                                    onVerticalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val current = if (sheetHeightDp < 0f) {
-                                            defaultHeight.value
-                                        } else {
-                                            sheetHeightDp
-                                        }
-                                        sheetHeightDp = (current - dragAmount / pxPerDp)
-                                            .coerceIn(collapsedHeight.value, statsHeight.value)
-                                    },
-                                )
-                            },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(tokens.lineStrong),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (measuringDefault) {
-                                    Modifier.heightIn(max = contentMaxHeight)
-                                } else {
-                                    Modifier.weight(1f)
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val current = if (sheetHeightDp < 0f) {
+                                        defaultHeight.value
+                                    } else {
+                                        sheetHeightDp
+                                    }
+                                    sheetHeightDp = (current - dragAmount / pxPerDp)
+                                        .coerceIn(collapsedHeight.value, statsHeight.value)
                                 },
                             )
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_today).uppercase(locale),
-                                style = labelStyle,
-                                color = tokens.muted,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = stringResource(R.string.home_goal).uppercase(locale),
-                                style = labelStyle,
-                                color = tokens.muted,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = integerFormat.format(goalSteps.toLong()),
-                                style = RutaType.data.copy(
-                                    fontSize = (14f * dataScale / fontScale).sp,
-                                    lineHeight = (17f * dataScale / fontScale).sp,
-                                ),
-                                color = tokens.ink,
-                                maxLines = 1,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Text(
-                                text = integerFormat.format(stepsToday),
-                                style = heroStyle,
-                                color = tokens.ink,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.home_steps_unit),
-                                style = suffixStyle,
-                                color = tokens.muted,
-                                maxLines = 1,
-                                modifier = Modifier.padding(bottom = (if (fontScale < 1.8f) 8.dp else 2.dp)),
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        RutaGoalRuler(
-                            fraction = fraction,
-                            contentDescription = stringResource(
-                                R.string.home_goal_progress_a11y,
-                                goalPercent,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        RutaGoalCaption(
-                            remainingText = if (remainingSteps == 0L) {
-                                stringResource(R.string.home_goal_reached)
-                            } else {
-                                stringResource(
-                                    R.string.home_steps_left,
-                                    integerFormat.format(remainingSteps),
-                                )
-                            },
-                            percentText = stringResource(R.string.home_percent, goalPercent),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        RutaTrio(
-                            items = listOf(
-                                RutaTrioItem(
-                                    icon = RutaIconKey.Route,
-                                    label = stringResource(R.string.home_distance),
-                                    value = decimalFormat.format(distanceValue),
-                                    unit = distanceUnit,
-                                ),
-                                RutaTrioItem(
-                                    icon = RutaIconKey.Timer,
-                                    label = stringResource(R.string.home_duration),
-                                    value = minutes.toString(),
-                                    unit = stringResource(R.string.home_minutes_unit),
-                                ),
-                                RutaTrioItem(
-                                    icon = RutaIconKey.Gauge,
-                                    label = stringResource(R.string.home_pace),
-                                    value = paceText,
-                                ),
-                            ),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_last_seven_days).uppercase(locale),
-                                style = labelStyle,
-                                color = tokens.muted,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (streakDays > 0) {
-                                RutaStreakPill(days = streakDays)
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        RutaWeekStrip(
-                            weekSteps = weekSteps,
-                            todayEpochDay = todayEpochDay,
-                            goalSteps = goalSteps,
-                            dayFormat = dayFormat,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RutaModeButton(
-                                icon = modeIcon(selectedWalkMode),
-                                label = modeLabel,
-                                contentDescription = modeA11y,
-                                onClick = { modeDialogOpen = true },
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            RutaButton(
-                                text = stringResource(
-                                    if (isRecording) R.string.home_recording else R.string.home_start_walk,
-                                ),
-                                onClick = {
-                                    haptics(if (isRecording) RutaHaptic.Light else RutaHaptic.Double)
-                                    onStartWalkClick()
-                                },
-                                modifier = Modifier.weight(1f),
-                                leading = {
-                                    RutaIcon(
-                                        key = RutaIconKey.Play,
-                                        contentDescription = null,
-                                        size = 18.dp,
-                                        filled = true,
-                                    )
-                                },
-                            )
-                        }
-                    }
+                        },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { navHeightPx = it.height },
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(tokens.lineStrong),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (measuringDefault) {
+                                Modifier.heightIn(max = contentMaxHeight)
+                            } else {
+                                Modifier.weight(1f)
+                            },
+                        )
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RutaNavBar(
-                            selected = RutaDestination.Home,
-                            onSelect = { destination ->
-                                when (destination) {
-                                    RutaDestination.Home -> Unit
-                                    RutaDestination.History -> onOpenHistory()
-                                    RutaDestination.Stats -> onOpenStats()
-                                }
+                        Text(
+                            text = stringResource(R.string.home_today).uppercase(locale),
+                            style = labelStyle,
+                            color = tokens.muted,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(R.string.home_goal).uppercase(locale),
+                            style = labelStyle,
+                            color = tokens.muted,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = integerFormat.format(goalSteps.toLong()),
+                            style = RutaType.data.copy(
+                                fontSize = (14f * dataScale / fontScale).sp,
+                                lineHeight = (17f * dataScale / fontScale).sp,
+                            ),
+                            color = tokens.ink,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Text(
+                            text = integerFormat.format(stepsToday),
+                            style = heroStyle,
+                            color = tokens.ink,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.home_steps_unit),
+                            style = suffixStyle,
+                            color = tokens.muted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = (if (fontScale < 1.8f) 8.dp else 2.dp)),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    RutaGoalRuler(
+                        fraction = fraction,
+                        contentDescription = stringResource(
+                            R.string.home_goal_progress_a11y,
+                            goalPercent,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    RutaGoalCaption(
+                        remainingText = if (remainingSteps == 0L) {
+                            stringResource(R.string.home_goal_reached)
+                        } else {
+                            stringResource(
+                                R.string.home_steps_left,
+                                integerFormat.format(remainingSteps),
+                            )
+                        },
+                        percentText = stringResource(R.string.home_percent, goalPercent),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    RutaTrio(
+                        items = listOf(
+                            RutaTrioItem(
+                                icon = RutaIconKey.Route,
+                                label = stringResource(R.string.home_distance),
+                                value = decimalFormat.format(distanceValue),
+                                unit = distanceUnit,
+                            ),
+                            RutaTrioItem(
+                                icon = RutaIconKey.Timer,
+                                label = stringResource(R.string.home_duration),
+                                value = minutes.toString(),
+                                unit = stringResource(R.string.home_minutes_unit),
+                            ),
+                            RutaTrioItem(
+                                icon = RutaIconKey.Gauge,
+                                label = stringResource(R.string.home_pace),
+                                value = paceText,
+                            ),
+                        ),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_last_seven_days).uppercase(locale),
+                            style = labelStyle,
+                            color = tokens.muted,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (streakDays > 0) {
+                            RutaStreakPill(days = streakDays)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    RutaWeekStrip(
+                        weekSteps = weekSteps,
+                        todayEpochDay = todayEpochDay,
+                        goalSteps = goalSteps,
+                        dayFormat = dayFormat,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RutaModeButton(
+                            icon = modeIcon(selectedWalkMode),
+                            label = modeLabel,
+                            contentDescription = modeA11y,
+                            onClick = { modeDialogOpen = true },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        RutaButton(
+                            text = stringResource(
+                                if (isRecording) R.string.home_recording else R.string.home_start_walk,
+                            ),
+                            onClick = {
+                                haptics(if (isRecording) RutaHaptic.Light else RutaHaptic.Double)
+                                onStartWalkClick()
+                            },
+                            modifier = Modifier.weight(1f),
+                            leading = {
+                                RutaIcon(
+                                    key = RutaIconKey.Play,
+                                    contentDescription = null,
+                                    size = 18.dp,
+                                    filled = true,
+                                )
                             },
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { navHeightPx = it.height },
+                ) {
+                    RutaNavBar(
+                        selected = RutaDestination.Home,
+                        onSelect = { destination ->
+                            when (destination) {
+                                RutaDestination.Home -> Unit
+                                RutaDestination.History -> onOpenHistory()
+                                RutaDestination.Stats -> onOpenStats()
+                            }
+                        },
+                    )
                 }
             }
         }
