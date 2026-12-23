@@ -99,4 +99,56 @@ class RutaExporterTest {
     fun parseRejectsForeignJson() {
         RutaExporter.parseBackupJson("""{"hello": "world"}""")
     }
+
+    @Test
+    fun backupV2RoundTripsJournalManualFlagAndHourlySteps() {
+        val day = LocalDate.of(2026, 12, 14).toEpochDay()
+        val titledWorkout = workout.copy(title = "Morning <Park> & Pier", note = "calm water")
+        val hours = listOf(
+            com.omersusin.ruta.data.db.HourlyStepsEntity(day, 8, 1200L),
+            com.omersusin.ruta.data.db.HourlyStepsEntity(day, 18, 2400L),
+        )
+        val json = RutaExporter.backupJson(
+            days = listOf(DailyStepsEntity(day, 8412, 123L, manuallyCorrected = true)),
+            workouts = listOf(BackupWorkout(titledWorkout, points, markers)),
+            exportedAtMillis = 999L,
+            hourlySteps = hours,
+        )
+        val parsed = RutaExporter.parseBackupJson(json)
+        assertTrue(parsed.days[0].manuallyCorrected)
+        assertEquals("Morning <Park> & Pier", parsed.workouts[0].workout.title)
+        assertEquals("calm water", parsed.workouts[0].workout.note)
+        assertEquals(2, parsed.hourlySteps.size)
+        assertEquals(2400L, parsed.hourlySteps[1].steps)
+
+        val gpx = RutaExporter.workoutGpx(titledWorkout, points)
+        assertTrue(gpx.contains("Morning &lt;Park&gt; &amp; Pier"))
+    }
+
+    @Test
+    fun parseAcceptsV1BackupFormat() {
+        val v1 = """{"format":"ruta-backup","version":1,"dailySteps":[{"epochDay":20000,"steps":4000}],"workouts":[]}"""
+        val parsed = RutaExporter.parseBackupJson(v1)
+        assertEquals(1, parsed.days.size)
+        assertEquals(4000L, parsed.days[0].steps)
+        assertTrue(parsed.hourlySteps.isEmpty())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun parseRejectsMissingRequiredFieldAsIllegalArgument() {
+        val bad = """{"format":"ruta-backup","version":2,"dailySteps":[{"steps":100}],"workouts":[]}"""
+        RutaExporter.parseBackupJson(bad)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun parseRejectsNegativeSteps() {
+        val bad = """{"format":"ruta-backup","version":2,"dailySteps":[{"epochDay":20000,"steps":-5}],"workouts":[]}"""
+        RutaExporter.parseBackupJson(bad)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun parseRejectsOutOfRangeCoordinates() {
+        val bad = """{"format":"ruta-backup","version":2,"dailySteps":[],"workouts":[{"startedAtMillis":1,"points":[{"latitude":999.0,"longitude":28.0}]}]}"""
+        RutaExporter.parseBackupJson(bad)
+    }
 }

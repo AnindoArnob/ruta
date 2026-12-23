@@ -325,7 +325,7 @@
     <string name="map_retry">Try again</string>
     <string name="widget_today">Today</string>
     <string name="widget_today_streak">Today · %1$d day streak</string>
-    <string name="widget_remaining">%%%1$d · %2$s left</string>
+    <string name="widget_remaining">%1$d%% · %2$s left</string>
     <string name="widget_steps_percent">%1$s steps · %2$d%%</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_share">Share</string>

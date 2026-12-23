@@ -123,8 +123,7 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         if (previousHour.hour !in 9..20) return
 
         val epochDay = now.toLocalDate().toEpochDay()
-        val days = container.stepRepository.getAllDaysOnce()
-        val todaySteps = days.firstOrNull { it.epochDay == epochDay }?.steps ?: 0L
+        val todaySteps = container.stepRepository.getDayOnce(epochDay)?.steps ?: 0L
         if (todaySteps >= settings.goalSteps) return
 
         val hourSteps = container.stepRepository.getHourSteps(epochDay, previousHour.hour)

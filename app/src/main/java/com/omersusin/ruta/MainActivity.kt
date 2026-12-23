@@ -188,11 +188,15 @@ private fun RutaRoot(
     // recomposes callers instead of serving a stale string.
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(RutaScreen.HOME) }
-    var mapFromHistory by remember { mutableStateOf(false) }
+    var screen by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(RutaScreen.HOME)
+    }
+    var mapFromHistory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var finishSummary by remember { mutableStateOf<FinishSummary?>(null) }
     var calibrating by remember { mutableStateOf(false) }
-    var selectedWorkoutId by remember { mutableStateOf<Long?>(null) }
+    var startingWorkout by remember { mutableStateOf(false) }
+    var finishingWorkout by remember { mutableStateOf(false) }
+    var selectedWorkoutId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     var dataStatusText by remember { mutableStateOf<String?>(null) }
     var hcAvailable by remember { mutableStateOf(false) }
     var hcGranted by remember { mutableStateOf(false) }
@@ -342,33 +346,40 @@ private fun RutaRoot(
         ) {
             needed += Manifest.permission.POST_NOTIFICATIONS
         }
-        if (!hasLocationPermission) needed += Manifest.permission.ACCESS_FINE_LOCATION
+        // Location is requested lazily when starting an outdoor walk so daily
+        // step counting never asks for GPS on cold launch.
         if (needed.isNotEmpty()) {
             multiPermissionLauncher.launch(needed.toTypedArray())
         }
     }
 
     var today by remember { mutableStateOf(LocalDate.now()) }
+    var isStarted by remember { mutableStateOf(true) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                // Rolls dates over at midnight and refreshes permission
-                // states after returning from system settings.
-                today = LocalDate.now()
-                hasActivityPermission = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACTIVITY_RECOGNITION,
-                ) == PackageManager.PERMISSION_GRANTED
-                hasLocationPermission = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                ) == PackageManager.PERMISSION_GRANTED
-                batteryExempt =
-                    powerManager.isIgnoringBatteryOptimizations(context.packageName)
-                if (hasActivityPermission && settings.trackingEnabled) {
-                    StepService.start(context)
+            when (event) {
+                Lifecycle.Event.ON_START -> isStarted = true
+                Lifecycle.Event.ON_STOP -> isStarted = false
+                Lifecycle.Event.ON_RESUME -> {
+                    // Rolls dates over at midnight and refreshes permission
+                    // states after returning from system settings.
+                    today = LocalDate.now()
+                    hasActivityPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.ACTIVITY_RECOGNITION,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    hasLocationPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    batteryExempt =
+                        powerManager.isIgnoringBatteryOptimizations(context.packageName)
+                    if (hasActivityPermission && settings.trackingEnabled) {
+                        runCatching { StepService.start(context) }
+                    }
                 }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -416,12 +427,12 @@ private fun RutaRoot(
     val allStepsByDay = remember(allDays) { allDays.associate { it.epochDay to it.steps } }
     // History paging is its own state so the archive keeps the month the
     // owner was reading while Stats may sit on another one.
-    var historyMonthOffset by remember { mutableIntStateOf(0) }
+    var historyMonthOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val historyMonth = remember(today, historyMonthOffset) {
         YearMonth.from(today).plusMonths(historyMonthOffset.toLong())
     }
     // Stats month paging: offset 0 = current month, negative goes back.
-    var statsMonthOffset by remember { mutableIntStateOf(0) }
+    var statsMonthOffset by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val yearMonth = remember(today, statsMonthOffset) {
         YearMonth.from(today).plusMonths(statsMonthOffset.toLong())
     }
@@ -507,43 +518,10 @@ private fun RutaRoot(
         workoutRepository.observeAllRoutePoints()
     }.collectAsState(initial = emptyList())
     val allRouteSegments = remember(allRoutePointEntities) {
-        // Display-side GPS outlier filter: drop points far from the
-        // workout's median fix, then points that jump >300 m from the
-        // last accepted one (network fixes indoors can jump kilometres
-        // and would blow up the cumulative map bounds). Stored data is
-        // untouched — this only affects what the cumulative map draws.
-        allRoutePointEntities
-            .groupBy { it.workoutId }
-            .values
-            .map { points ->
-                val sorted = points.sortedBy { it.seq }
-                val medianLat = sorted.map { it.latitude }.sorted()[sorted.size / 2]
-                val medianLon = sorted.map { it.longitude }.sorted()[sorted.size / 2]
-                val nearMedian = sorted.filter { point ->
-                    GeoMath.distanceMeters(
-                        point.latitude, point.longitude, medianLat, medianLon,
-                    ) <= 1_000.0
-                }
-                val accepted = mutableListOf<LatLng>()
-                nearMedian.forEach { point ->
-                    val last = accepted.lastOrNull()
-                    if (last == null) {
-                        accepted += LatLng(point.latitude, point.longitude)
-                    } else {
-                        val stepMeters = GeoMath.distanceMeters(
-                            last.latitude, last.longitude,
-                            point.latitude, point.longitude,
-                        )
-                        // 25 m floor kills stationary jitter scribbles;
-                        // 300 m ceiling kills remaining teleports.
-                        if (stepMeters in 25.0..300.0) {
-                            accepted += LatLng(point.latitude, point.longitude)
-                        }
-                    }
-                }
-                accepted
-            }
+        com.omersusin.ruta.data.CumulativeStats
+            .filterOutlierPointsByWorkout(allRoutePointEntities)
             .filter { it.size >= 2 }
+            .map { points -> points.map { LatLng(it.latitude, it.longitude) } }
     }
     val cumulativeStats = remember(allRoutePointEntities) {
         com.omersusin.ruta.data.CumulativeStats.compute(
@@ -598,8 +576,10 @@ private fun RutaRoot(
     }
 
     var nowPoint by remember { mutableStateOf<LatLng?>(null) }
-    DisposableEffect(hasLocationPermission) {
-        if (!hasLocationPermission) {
+    val needsMapLocation = hasLocationPermission && isStarted &&
+        (screen == RutaScreen.HOME || screen == RutaScreen.LIVE)
+    DisposableEffect(needsMapLocation) {
+        if (!needsMapLocation) {
             onDispose { }
         } else {
             val locationManager =
@@ -872,51 +852,84 @@ private fun RutaRoot(
 
     // --- Data export/import (P1-B): files the user keeps ---
 
-    fun shareExportFile(file: java.io.File, mimeType: String, chooserTitle: String) {
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-        )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    fun pruneOldExports(dir: java.io.File, maxAgeMillis: Long = 24 * 60 * 60_000L) {
+        val cutoff = System.currentTimeMillis() - maxAgeMillis
+        dir.listFiles()?.forEach { candidate ->
+            if (candidate.isFile && candidate.lastModified() < cutoff) {
+                candidate.delete()
+            }
         }
-        context.startActivity(Intent.createChooser(intent, chooserTitle))
+    }
+
+    fun shareExportFile(file: java.io.File, mimeType: String, chooserTitle: String) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, chooserTitle))
+        } catch (error: Exception) {
+            Toast.makeText(
+                context,
+                error.message ?: resources.getString(R.string.common_unknown_error),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     fun exportBackup() {
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                val days = stepRepository.getAllDaysOnce()
-                val backups = workoutRepository.getFinishedOnce().map { workout ->
-                    BackupWorkout(
-                        workout = workout,
-                        points = workoutRepository.getRoutePointsOnce(workout.id),
-                        markers = workoutRepository.getAllMarkersOnce(workout.id),
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val days = stepRepository.getAllDaysOnce()
+                    val hourly = stepRepository.getAllHoursOnce()
+                    val backups = workoutRepository.getFinishedOnce().map { workout ->
+                        BackupWorkout(
+                            workout = workout,
+                            points = workoutRepository.getRoutePointsOnce(workout.id),
+                            markers = workoutRepository.getAllMarkersOnce(workout.id),
+                        )
+                    }
+                    val json = RutaExporter.backupJson(
+                        days = days,
+                        workouts = backups,
+                        exportedAtMillis = System.currentTimeMillis(),
+                        hourlySteps = hourly,
                     )
+                    val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                    pruneOldExports(dir)
+                    val stamp = java.time.LocalDate.now().toString()
+                    java.io.File(dir, "ruta-backup-$stamp.json").apply { writeText(json) }
                 }
-                val json = RutaExporter.backupJson(days, backups, System.currentTimeMillis())
-                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
-                val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-yedek-$stamp.json").apply { writeText(json) }
+                dataStatusText = resources.getString(R.string.backup_ready, file.name)
+                shareExportFile(file, "application/json", resources.getString(R.string.backup_share))
+            } catch (error: Exception) {
+                dataStatusText = error.message ?: resources.getString(R.string.common_unknown_error)
             }
-            dataStatusText = resources.getString(R.string.backup_ready, file.name)
-            shareExportFile(file, "application/json", resources.getString(R.string.backup_share))
         }
     }
 
     fun exportCsv() {
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                val csv = RutaExporter.dailyStepsCsv(stepRepository.getAllDaysOnce())
-                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
-                val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-adimlar-$stamp.csv").apply { writeText(csv) }
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val csv = RutaExporter.dailyStepsCsv(stepRepository.getAllDaysOnce())
+                    val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                    pruneOldExports(dir)
+                    val stamp = java.time.LocalDate.now().toString()
+                    java.io.File(dir, "ruta-steps-$stamp.csv").apply { writeText(csv) }
+                }
+                dataStatusText = resources.getString(R.string.csv_ready, file.name)
+                shareExportFile(file, "text/csv", resources.getString(R.string.csv_share))
+            } catch (error: Exception) {
+                dataStatusText = error.message ?: resources.getString(R.string.common_unknown_error)
             }
-            dataStatusText = resources.getString(R.string.csv_ready, file.name)
-            shareExportFile(file, "text/csv", resources.getString(R.string.csv_share))
         }
     }
 
@@ -928,13 +941,22 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                val kml = RutaExporter.workoutKml(workout, points)
-                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
-                val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-walk-$stamp.kml").apply { writeText(kml) }
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val kml = RutaExporter.workoutKml(workout, points)
+                    val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                    pruneOldExports(dir)
+                    val stamp = java.time.LocalDate.now().toString()
+                    java.io.File(dir, "ruta-walk-$stamp.kml").apply { writeText(kml) }
+                }
+                shareExportFile(file, "application/vnd.google-earth.kml+xml", resources.getString(R.string.kml_share))
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            shareExportFile(file, "application/vnd.google-earth.kml+xml", resources.getString(R.string.kml_share))
         }
     }
 
@@ -946,13 +968,22 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                val gpx = RutaExporter.workoutGpx(workout, points)
-                val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
-                val stamp = java.time.LocalDate.now().toString()
-                java.io.File(dir, "ruta-walk-$stamp.gpx").apply { writeText(gpx) }
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val gpx = RutaExporter.workoutGpx(workout, points)
+                    val dir = java.io.File(context.cacheDir, "shared/exports").apply { mkdirs() }
+                    pruneOldExports(dir)
+                    val stamp = java.time.LocalDate.now().toString()
+                    java.io.File(dir, "ruta-walk-$stamp.gpx").apply { writeText(gpx) }
+                }
+                shareExportFile(file, "application/gpx+xml", resources.getString(R.string.gpx_share))
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            shareExportFile(file, "application/gpx+xml", resources.getString(R.string.gpx_share))
         }
     }
 
@@ -965,6 +996,8 @@ private fun RutaRoot(
             scope.launch {
                 var tempFile: File? = null
                 try {
+                    val maxZipBytes = 128L * 1024L * 1024L
+                    val maxTextBytes = 32L * 1024L * 1024L
                     dataStatusText = withContext(Dispatchers.IO) {
                         val file = File(context.cacheDir, "ruta-import-${System.nanoTime()}.tmp")
                         tempFile = file
@@ -972,7 +1005,23 @@ private fun RutaRoot(
                             ?: throw IllegalArgumentException(
                                 resources.getString(R.string.restore_file_unreadable),
                             )
-                        input.use { source -> file.outputStream().use { source.copyTo(it) } }
+                        var copied = 0L
+                        val buffer = ByteArray(8 * 1024)
+                        input.use { source ->
+                            file.outputStream().use { out ->
+                                while (true) {
+                                    val read = source.read(buffer)
+                                    if (read < 0) break
+                                    copied += read
+                                    if (copied > maxZipBytes) {
+                                        throw IllegalArgumentException(
+                                            resources.getString(R.string.restore_invalid),
+                                        )
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
+                            }
+                        }
                         val head = ByteArray(2)
                         val read = file.inputStream().use { it.read(head) }
                         val now = System.currentTimeMillis()
@@ -982,12 +1031,16 @@ private fun RutaRoot(
                             stepRepository.mergeImportedDays(days)
                             resources.getString(R.string.takeout_done, days.size)
                         } else {
+                            if (file.length() > maxTextBytes) {
+                                throw IllegalArgumentException(
+                                    resources.getString(R.string.restore_invalid),
+                                )
+                            }
                             val text = file.readText()
                             if (text.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith("{")) {
                                 val backup = RutaExporter.parseBackupJson(text)
-                                stepRepository.importDays(backup.days)
-                                val inserted = workoutRepository.importWorkouts(backup.workouts)
-                                resources.getString(R.string.restore_done, backup.days.size, inserted)
+                                val (dayCount, inserted) = stepRepository.importBackup(backup)
+                                resources.getString(R.string.restore_done, dayCount, inserted)
                             } else {
                                 // A bare Daily Activity Metrics.csv from Google Takeout.
                                 val days = GoogleTakeout.parseDailyActivityCsv(text, now)
@@ -1045,7 +1098,12 @@ private fun RutaRoot(
             val cipher = if (keyPlain.isBlank()) {
                 settings.aiKeyCipher
             } else {
-                withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
+                try {
+                    withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.encrypt(keyPlain) }
+                } catch (error: Exception) {
+                    aiStatusText = error.message ?: resources.getString(R.string.common_unknown_error)
+                    return@launch
+                }
             }
             val effectiveModel = model.ifBlank {
                 com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).defaultModel
@@ -1059,7 +1117,12 @@ private fun RutaRoot(
                     com.omersusin.ruta.data.AiInsightsClient.providerById(providerId).displayName,
                 )
             }
-            if (cipher.isNotBlank()) fetchAiModels(providerId, keyPlain)
+            if (cipher.isNotBlank()) {
+                val plainToUse = keyPlain.ifBlank {
+                    withContext(Dispatchers.IO) { com.omersusin.ruta.data.AiKeyStore.decrypt(cipher) } ?: ""
+                }
+                if (plainToUse.isNotBlank()) fetchAiModels(providerId, plainToUse)
+            }
         }
     }
 
@@ -1067,6 +1130,7 @@ private fun RutaRoot(
         scope.launch {
             settingsRepository.clearAiKey()
             aiText = null
+            aiModels = emptyList()
             aiStatusText = resources.getString(R.string.ai_key_deleted)
         }
     }
@@ -1112,6 +1176,7 @@ private fun RutaRoot(
                 }
                 if (key.isNullOrBlank()) {
                     aiText = insights.firstOrNull()?.body
+                    aiStatusText = resources.getString(R.string.ai_need_key)
                     return@launch
                 }
                 // SEC-06 defense in depth: never build or send the payload
@@ -1143,13 +1208,25 @@ private fun RutaRoot(
                 )
                 if (com.omersusin.ruta.data.AiInsightsClient.numbersGrounded(reply, payload)) {
                     aiText = reply
+                    aiStatusText = null
                     settingsRepository.setAiCache(reply, hash)
                 } else {
-                    // Ungrounded numbers: fall back to the local template.
+                    // Ungrounded numbers: fall back to the local template and note it.
                     aiText = insights.firstOrNull()?.body
+                    aiStatusText = resources.getString(
+                        R.string.ai_connection_failed,
+                        "Response contained unverified numbers",
+                    )
                 }
+            } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
+                aiText = insights.firstOrNull()?.body
+                aiStatusText = error.message
             } catch (error: Exception) {
                 aiText = insights.firstOrNull()?.body
+                aiStatusText = resources.getString(
+                    R.string.ai_connection_failed,
+                    error.message ?: resources.getString(R.string.common_network_error),
+                )
             } finally {
                 aiGenerating = false
             }
@@ -1162,9 +1239,10 @@ private fun RutaRoot(
         distanceText: String,
         durationText: String,
         stepsText: String,
+        routePoints: List<LatLng> = latestRoutePoints,
+        requireRoute: Boolean = true,
     ) {
-        val points = latestRoutePoints
-        if (points.size < 2) {
+        if (requireRoute && routePoints.size < 2) {
             Toast.makeText(
                 context,
                 resources.getString(R.string.share_no_workout),
@@ -1173,27 +1251,26 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val file = withContext(Dispatchers.IO) {
-                ShareCardGenerator.generate(
-                    context = context,
-                    points = points,
-                    dateText = dateText,
-                    distanceText = distanceText,
-                    durationText = durationText,
-                    stepsText = stepsText,
-                )
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    pruneOldExports(java.io.File(context.cacheDir, "shared"))
+                    ShareCardGenerator.generate(
+                        context = context,
+                        points = routePoints,
+                        dateText = dateText,
+                        distanceText = distanceText,
+                        durationText = durationText,
+                        stepsText = stepsText,
+                    )
+                }
+                shareExportFile(file, "image/png", resources.getString(R.string.common_share))
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(Intent.createChooser(intent, resources.getString(R.string.common_share)))
         }
     }
 
@@ -1239,7 +1316,7 @@ private fun RutaRoot(
             ).show()
             return
         }
-        val monthWorkouts = finishedWorkouts.count { workout ->
+        val monthWorkoutIds = finishedWorkouts.filter { workout ->
             YearMonth.from(
                 Instant.ofEpochMilli(workout.startedAtMillis).atZone(ZoneId.systemDefault()),
             ) == yearMonth
@@ -1252,6 +1329,16 @@ private fun RutaRoot(
         val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
             .format(yearMonth)
             .replaceFirstChar { it.uppercase(locale) }
+        val latestInMonth = monthWorkoutIds.maxByOrNull { it.startedAtMillis }
+        val monthRoute = if (latestInMonth != null) {
+            allRoutePointEntities
+                .filter { it.workoutId == latestInMonth.id }
+                .sortedBy { it.seq }
+                .let { GeoMath.simplified(it, 15.0) }
+                .map { LatLng(it.latitude, it.longitude) }
+        } else {
+            emptyList()
+        }
         shareCardWith(
             dateText = monthTitle,
             distanceText = String.format(
@@ -1259,18 +1346,22 @@ private fun RutaRoot(
                 "%.1f ${if (settings.useKm) "km" else "mi"}",
                 distanceValue,
             ),
-            durationText = resources.getString(R.string.stats_walks_count, monthWorkouts),
+            durationText = resources.getString(R.string.stats_walks_count, monthWorkoutIds.size),
             stepsText = resources.getString(
                 R.string.finish_share_steps,
                 NumberFormat.getIntegerInstance(locale).format(totalSteps),
             ),
+            routePoints = monthRoute,
+            requireRoute = false,
         )
     }
 
-    var walkMode by remember { mutableStateOf("walk") }
+    var walkMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("walk") }
 
     fun startWorkout(mode: String = "walk") {
-        if (!hasActivityPermission || !hasLocationPermission) {
+        if (startingWorkout || liveState.isRecording) return
+        val needsGps = mode != "indoor" && mode != "wheelchair"
+        if (!hasActivityPermission) {
             Toast.makeText(
                 context,
                 resources.getString(R.string.start_permission_needed),
@@ -1278,60 +1369,112 @@ private fun RutaRoot(
             ).show()
             return
         }
+        if (needsGps && !hasLocationPermission) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            Toast.makeText(
+                context,
+                resources.getString(R.string.start_permission_needed),
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        startingWorkout = true
         scope.launch {
-            val startedAt = System.currentTimeMillis()
-            val workoutId = workoutRepository.startWorkout(startedAt, mode)
-            StepService.startWorkout(context, workoutId, startedAt, mode)
-            screen = RutaScreen.LIVE
+            try {
+                val startedAt = System.currentTimeMillis()
+                val workoutId = workoutRepository.startWorkout(startedAt, mode)
+                StepService.startWorkout(context, workoutId, startedAt, mode)
+                screen = RutaScreen.LIVE
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                startingWorkout = false
+            }
+        }
+    }
+
+    /** Ends a calibration walk: save measured stride, discard the workout. */
+    fun finishCalibration() {
+        if (finishingWorkout) return
+        finishingWorkout = true
+        scope.launch {
+            try {
+                val snapshot = StepService.liveState.value
+                val workoutId = snapshot.workoutId
+                Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
+                    settingsRepository.setStrideMeters(stride)
+                }
+                if (workoutId != null) {
+                    workoutRepository.deleteWorkout(workoutId)
+                    StepService.stopWorkout(context)
+                }
+                calibrating = false
+                screen = RutaScreen.HOME
+            } finally {
+                finishingWorkout = false
+            }
         }
     }
 
     fun finishWorkout() {
+        if (calibrating) {
+            finishCalibration()
+            return
+        }
+        if (finishingWorkout) return
+        finishingWorkout = true
         scope.launch {
-            calibrating = false
-            val snapshot = StepService.liveState.value
-            val workoutId = snapshot.workoutId
-            if (workoutId == null) {
-                StepService.stopWorkout(context)
-                screen = RutaScreen.HOME
-                return@launch
-            }
-            val endedAt = System.currentTimeMillis()
-            // First real GPS walk calibrates stride when never set, but only
-            // through the same step policy and stride bounds as the guided walk.
-            if (!settings.strideCalibrated && snapshot.steps >= Calibration.TARGET_STEPS) {
-                Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
-                    settingsRepository.setStrideMeters(stride)
+            try {
+                val snapshot = StepService.liveState.value
+                val workoutId = snapshot.workoutId
+                if (workoutId == null) {
+                    StepService.stopWorkout(context)
+                    screen = RutaScreen.HOME
+                    return@launch
                 }
+                val endedAt = System.currentTimeMillis()
+                // First real GPS walk calibrates stride when never set, but only
+                // through the same step policy and stride bounds as the guided walk.
+                if (!settings.strideCalibrated && snapshot.steps >= Calibration.TARGET_STEPS) {
+                    Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
+                        settingsRepository.setStrideMeters(stride)
+                    }
+                }
+                workoutRepository.finishWorkout(
+                    workoutId = workoutId,
+                    endedAtMillis = endedAt,
+                    distanceMeters = snapshot.distanceMeters,
+                    durationSeconds = snapshot.movingSeconds,
+                    totalDurationSeconds = snapshot.totalSeconds,
+                    steps = snapshot.steps,
+                )
+                val workout = workoutRepository.getWorkoutOnce(workoutId)
+                val route = workoutRepository.getRoutePointsOnce(workoutId)
+                val summary = FinishSummary(
+                    workoutId = workoutId,
+                    startedAtMillis = workout?.startedAtMillis
+                        ?: (endedAt - snapshot.totalSeconds * 1000L),
+                    endedAtMillis = workout?.endedAtMillis ?: endedAt,
+                    steps = snapshot.steps,
+                    distanceMeters = snapshot.distanceMeters,
+                    movingSeconds = snapshot.movingSeconds,
+                    totalSeconds = snapshot.totalSeconds,
+                    splitsSeconds = GeoMath.kmSplitsSeconds(route),
+                    routePoints = route.map { LatLng(it.latitude, it.longitude) },
+                    title = workout?.title,
+                    note = workout?.note,
+                    mode = workout?.mode ?: snapshot.mode,
+                )
+                StepService.stopWorkout(context)
+                finishSummary = summary
+                screen = RutaScreen.FINISH
+            } finally {
+                finishingWorkout = false
             }
-            workoutRepository.finishWorkout(
-                workoutId = workoutId,
-                endedAtMillis = endedAt,
-                distanceMeters = snapshot.distanceMeters,
-                durationSeconds = snapshot.movingSeconds,
-                totalDurationSeconds = snapshot.totalSeconds,
-                steps = snapshot.steps,
-            )
-            val workout = workoutRepository.getWorkoutOnce(workoutId)
-            val route = workoutRepository.getRoutePointsOnce(workoutId)
-            val summary = FinishSummary(
-                workoutId = workoutId,
-                startedAtMillis = workout?.startedAtMillis
-                    ?: (endedAt - snapshot.totalSeconds * 1000L),
-                endedAtMillis = workout?.endedAtMillis ?: endedAt,
-                steps = snapshot.steps,
-                distanceMeters = snapshot.distanceMeters,
-                movingSeconds = snapshot.movingSeconds,
-                totalSeconds = snapshot.totalSeconds,
-                splitsSeconds = GeoMath.kmSplitsSeconds(route),
-                routePoints = route.map { LatLng(it.latitude, it.longitude) },
-                title = workout?.title,
-                note = workout?.note,
-                mode = workout?.mode ?: snapshot.mode,
-            )
-            StepService.stopWorkout(context)
-            finishSummary = summary
-            screen = RutaScreen.FINISH
         }
     }
 
@@ -1345,70 +1488,50 @@ private fun RutaRoot(
             return
         }
         scope.launch {
-            val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(
-                Instant.ofEpochMilli(summary.startedAtMillis)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate(),
-            )
-            val distance = if (settings.useKm) {
-                summary.distanceMeters / 1000.0
-            } else {
-                summary.distanceMeters / 1609.344
-            }
-            val distanceText = String.format(
-                locale,
-                "%.1f %s",
-                distance,
-                if (settings.useKm) "km" else "mi",
-            )
-            val durationText = resources.getString(
-                R.string.finish_share_duration,
-                summary.movingSeconds / 60,
-            )
-            val stepsText = resources.getString(
-                R.string.finish_share_steps,
-                NumberFormat.getInstance(locale).format(summary.steps),
-            )
-            val file = withContext(Dispatchers.IO) {
-                ShareCardGenerator.generate(
-                    context = context,
-                    points = summary.routePoints,
-                    dateText = dateText,
-                    distanceText = distanceText,
-                    durationText = durationText,
-                    stepsText = stepsText,
+            try {
+                val dateText = DateTimeFormatter.ofPattern("d MMMM yyyy", locale).format(
+                    Instant.ofEpochMilli(summary.startedAtMillis)
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate(),
                 )
+                val distance = if (settings.useKm) {
+                    summary.distanceMeters / 1000.0
+                } else {
+                    summary.distanceMeters / 1609.344
+                }
+                val distanceText = String.format(
+                    locale,
+                    "%.1f %s",
+                    distance,
+                    if (settings.useKm) "km" else "mi",
+                )
+                val durationText = resources.getString(
+                    R.string.finish_share_duration,
+                    summary.movingSeconds / 60,
+                )
+                val stepsText = resources.getString(
+                    R.string.finish_share_steps,
+                    NumberFormat.getInstance(locale).format(summary.steps),
+                )
+                val file = withContext(Dispatchers.IO) {
+                    pruneOldExports(java.io.File(context.cacheDir, "shared"))
+                    ShareCardGenerator.generate(
+                        context = context,
+                        points = summary.routePoints,
+                        dateText = dateText,
+                        distanceText = distanceText,
+                        durationText = durationText,
+                        stepsText = stepsText,
+                    )
+                }
+                shareExportFile(file, "image/png", resources.getString(R.string.common_share))
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            val uri = androidx.core.content.FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, resources.getString(R.string.common_share)),
-            )
-        }
-    }
-
-    /** Ends a calibration walk: save measured stride, discard the workout. */
-    fun finishCalibration() {
-        scope.launch {
-            val snapshot = StepService.liveState.value
-            val workoutId = snapshot.workoutId
-            Calibration.sampledStride(snapshot.distanceMeters, snapshot.steps)?.let { stride ->
-                settingsRepository.setStrideMeters(stride)
-            }
-            if (workoutId != null) {
-                workoutRepository.deleteWorkout(workoutId)
-                StepService.stopWorkout(context)
-            }
-            calibrating = false
-            screen = RutaScreen.HOME
         }
     }
 
@@ -1656,6 +1779,8 @@ private fun RutaRoot(
                     onExportGpxClick = { exportGpx() },
                     onExportKmlClick = { exportKml() },
                 )
+            } else if (selectedWorkoutId == null) {
+                LaunchedEffect(Unit) { screen = RutaScreen.HISTORY }
             }
         }
 
@@ -1789,9 +1914,17 @@ private fun RutaRoot(
             },
             nowPlayingAccessGranted = nowPlayingAccessGranted,
             onNowPlayingAccessClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-                )
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                    )
+                } catch (ignored: Exception) {
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.common_unknown_error),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             },
             stepSensorAvailable = stepSensorAvailable,
             batteryExempt = batteryExempt,
@@ -1823,11 +1956,19 @@ private fun RutaRoot(
                 locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             },
             onOpenSystemSettingsClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    },
-                )
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        },
+                    )
+                } catch (ignored: Exception) {
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.common_unknown_error),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
             },
             onExportBackupClick = { exportBackup() },
             onExportCsvClick = { exportCsv() },

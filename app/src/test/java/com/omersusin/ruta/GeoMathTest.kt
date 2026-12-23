@@ -56,4 +56,11 @@ class GeoMathTest {
         )
         assertEquals(emptyList<Long>(), GeoMath.kmSplitsSeconds(points))
     }
+
+    @Test
+    fun haversine_antipodalPointsStayFinite() {
+        val meters = GeoMath.distanceMeters(0.0, 0.0, 0.0, 180.0)
+        assertEquals(true, meters.isFinite())
+        assertEquals(Math.PI * 6371000.0, meters, 1.0)
+    }
 }

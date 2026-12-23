@@ -107,8 +107,6 @@ object ShareCardGenerator {
             ?: Typeface.DEFAULT_BOLD
         val regularTypeface = ResourcesCompat.getFont(context, R.font.instrument_sans_regular)
             ?: Typeface.DEFAULT
-        val monoTypeface = ResourcesCompat.getFont(context, R.font.jetbrains_mono_medium)
-            ?: Typeface.MONOSPACE
 
         val titlePaint = Paint().apply {
             color = ink
@@ -135,22 +133,31 @@ object ShareCardGenerator {
             typeface = regularTypeface
             isAntiAlias = true
         }
-        val footerPaint = Paint().apply {
-            color = muted
-            textSize = 28f
-            typeface = monoTypeface
-            isAntiAlias = true
+        fun fitTextSize(paint: Paint, text: String, maxWidth: Float, minSize: Float = 24f) {
+            var size = paint.textSize
+            while (size > minSize && paint.measureText(text) > maxWidth) {
+                size -= 4f
+                paint.textSize = size
+            }
         }
+
+        val maxTextWidth = width - 180f
+        val subText = "$durationText · $stepsText"
+        fitTextSize(bigPaint, distanceText, maxTextWidth, minSize = 64f)
+        fitTextSize(subPaint, subText, maxTextWidth, minSize = 28f)
 
         canvas.drawText("RUTA", 90f, 140f, titlePaint)
         canvas.drawText(dateText, 90f, 205f, datePaint)
         canvas.drawText(distanceText, 90f, 1010f, bigPaint)
-        canvas.drawText("$durationText · $stepsText", 90f, 1100f, subPaint)
-        canvas.drawText("© OpenStreetMap contributors", 90f, 1280f, footerPaint)
+        canvas.drawText(subText, 90f, 1100f, subPaint)
 
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(dir, "route_card_${System.currentTimeMillis()}.png")
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        try {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            bitmap.recycle()
+        }
         return file
     }
 }

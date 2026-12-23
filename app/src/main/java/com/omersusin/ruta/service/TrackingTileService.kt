@@ -34,7 +34,7 @@ class TrackingTileService : TileService() {
                     this@TrackingTileService,
                     R.drawable.ic_stat_ruta,
                 )
-                label = "Ruta tracking"
+                label = getString(R.string.auto_start_label)
                 updateTile()
             }
         }
@@ -44,10 +44,24 @@ class TrackingTileService : TileService() {
         super.onClick()
         scope.launch {
             val repository = (application as RutaApp).container.settingsRepository
-            val nowEnabled = !repository.settings.first().trackingEnabled
+            val currentlyEnabled = repository.settings.first().trackingEnabled
+            val nowEnabled = !currentlyEnabled
+            if (!nowEnabled && StepService.liveState.value.isRecording) {
+                qsTile?.apply {
+                    state = Tile.STATE_ACTIVE
+                    updateTile()
+                }
+                return@launch
+            }
             repository.setTrackingEnabled(nowEnabled)
             if (nowEnabled) {
-                StepService.start(this@TrackingTileService)
+                val activityGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    this@TrackingTileService,
+                    android.Manifest.permission.ACTIVITY_RECOGNITION,
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (activityGranted) {
+                    runCatching { StepService.start(this@TrackingTileService) }
+                }
             } else {
                 StepService.stopCounting(this@TrackingTileService)
             }

@@ -21,9 +21,11 @@ object GeoMath {
     ): Double {
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
-        val a = sin(dLat / 2).pow(2) +
-            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
-        return 2 * EARTH_RADIUS_METERS * atan2(sqrt(a), sqrt(1 - a))
+        val a = (
+            sin(dLat / 2).pow(2) +
+                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+            ).coerceIn(0.0, 1.0)
+        return 2 * EARTH_RADIUS_METERS * atan2(sqrt(a), sqrt((1.0 - a).coerceAtLeast(0.0)))
     }
 
     /**
@@ -88,7 +90,7 @@ object GeoMath {
                 // point noise at the final point): count the split there.
                 if (cumulative.last() < target - 0.01) break
                 val crossingMillis = points.last().recordedAtMillis
-                splits += (crossingMillis - previousSplitMillis) / 1000L
+                splits += ((crossingMillis - previousSplitMillis) / 1000.0).roundToLong().coerceAtLeast(0L)
                 previousSplitMillis = crossingMillis
                 continue
             }
@@ -103,7 +105,7 @@ object GeoMath {
             // Round, don't truncate: fraction can be 0.9999999999 when the
             // crossing lands on a point, and truncating shaves a whole second.
             val crossingMillis = t0 + ((t1 - t0) * fraction).roundToLong()
-            splits += (crossingMillis - previousSplitMillis) / 1000L
+            splits += ((crossingMillis - previousSplitMillis) / 1000.0).roundToLong().coerceAtLeast(0L)
             previousSplitMillis = crossingMillis
         }
         return splits

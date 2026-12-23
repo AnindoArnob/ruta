@@ -154,7 +154,7 @@ fun HomeContent(
 ) {
     val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
-    val locale = remember { Locale.getDefault() }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val integerFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val decimalFormat = remember(locale) {
         NumberFormat.getInstance(locale).apply {
@@ -854,19 +854,56 @@ private fun AnimatedMessage(
     }
 }
 
+private data class CachedTemp(
+    val lat: Double,
+    val lon: Double,
+    val tempC: Int,
+    val fetchedAtMillis: Long,
+)
+
+@Volatile
+private var cachedHomeTemp: CachedTemp? = null
+private const val WEATHER_CACHE_TTL_MS = 30 * 60_000L
+
 /**
  * One-shot Open-Meteo temperature. Coordinates stay rounded to two decimals
  * (about 1 km) before they leave the device; the effect keys on that cell,
- * so GPS jitter never refetches per fix.
+ * and responses are cached for 30 minutes per cell so tab switches never
+ * refetch unnecessarily.
  */
-private suspend fun fetchTemperatureC(latitude: Double, longitude: Double): Int? =
-    runCatching {
+private suspend fun fetchTemperatureC(latitude: Double, longitude: Double): Int? {
+    val now = System.currentTimeMillis()
+    val cached = cachedHomeTemp
+    if (cached != null &&
+        cached.lat == latitude &&
+        cached.lon == longitude &&
+        now - cached.fetchedAtMillis < WEATHER_CACHE_TTL_MS
+    ) {
+        return cached.tempC
+    }
+    return runCatching {
         withContext(Dispatchers.IO) {
             val roundedLat = String.format(Locale.US, "%.2f", latitude)
             val roundedLon = String.format(Locale.US, "%.2f", longitude)
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$roundedLat" +
-                "&longitude=$roundedLon&current=temperature_2m"
-            val text = URL(url).openStream().bufferedReader().use { it.readText() }
-            JSONObject(text).getJSONObject("current").getDouble("temperature_2m").roundToInt()
+            val url = java.net.URL(
+                "https://api.open-meteo.com/v1/forecast?latitude=$roundedLat" +
+                    "&longitude=$roundedLon&current=temperature_2m",
+            )
+            val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 5_000
+                requestMethod = "GET"
+            }
+            try {
+                if (connection.responseCode !in 200..299) return@withContext null
+                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                val temp = JSONObject(text).getJSONObject("current")
+                    .getDouble("temperature_2m").roundToInt()
+                cachedHomeTemp = CachedTemp(latitude, longitude, temp, System.currentTimeMillis())
+                temp
+            } finally {
+                connection.disconnect()
+            }
         }
     }.getOrNull()
+}

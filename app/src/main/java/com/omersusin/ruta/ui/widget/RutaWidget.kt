@@ -80,8 +80,9 @@ internal suspend fun loadRutaWidgetData(context: Context): RutaWidgetData {
     val container = (context.applicationContext as RutaApp).container
     val settings = runCatching { container.settingsRepository.settings.first() }.getOrNull()
     val goal = settings?.goalSteps ?: 10_000
-    val days = runCatching { container.stepRepository.getAllDaysOnce() }.getOrDefault(emptyList())
     val today = LocalDate.now().toEpochDay()
+    val days = runCatching { container.stepRepository.getDaysFromOnce(today - 365L) }
+        .getOrDefault(emptyList())
     val steps = days.firstOrNull { it.epochDay == today }?.steps ?: 0L
     val restDays = if (settings != null &&
         settings.restEndEpochDay >= settings.restStartEpochDay &&
@@ -242,11 +243,7 @@ class RutaRingWidget : GlanceAppWidget() {
                     maxLines = 1,
                 )
                 Text(
-                    text = context.getString(
-                        R.string.widget_steps_percent,
-                        numberFormat.format(data.steps),
-                        (fraction * 100).toInt(),
-                    ),
+                    text = "${(fraction * 100).toInt()}%",
                     style = TextStyle(
                         color = ColorProvider(RutaMuted),
                         fontSize = 11.sp,
@@ -317,11 +314,7 @@ class RutaPlainWidget : GlanceAppWidget() {
                     maxLines = 1,
                 )
                 Text(
-                    text = context.getString(
-                        R.string.widget_steps_percent,
-                        numberFormat.format(data.steps),
-                        (fraction * 100).toInt(),
-                    ),
+                    text = "${(fraction * 100).toInt()}%",
                     style = TextStyle(
                         color = ColorProvider(RutaMuted),
                         fontSize = 11.sp,

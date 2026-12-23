@@ -20,7 +20,8 @@ data class Insight(
  */
 object InsightsEngine {
 
-    private val numberFormat = NumberFormat.getInstance(Locale.US)
+    private val numberFormat: NumberFormat
+        get() = NumberFormat.getInstance(Locale.US)
 
     private val weekdayNames = listOf(
         "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",

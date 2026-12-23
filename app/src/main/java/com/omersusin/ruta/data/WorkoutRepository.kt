@@ -169,13 +169,20 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     /**
      * Inserts backup workouts as NEW rows (fresh ids, points/markers
-     * remapped). Photo paths are dropped — photos are not in the backup.
+     * remapped), skipping entries that match an existing workout's
+     * (startedAtMillis, endedAtMillis). Photo paths are dropped because
+     * photos are not in the backup.
      * Returns how many workouts were inserted.
      */
     suspend fun importWorkouts(
         backups: List<com.omersusin.ruta.data.export.BackupWorkout>,
     ): Int {
+        val existingKeys = workoutDao.getFinishedOnce()
+            .mapTo(mutableSetOf()) { it.startedAtMillis to it.endedAtMillis }
+        var inserted = 0
         backups.forEach { backup ->
+            val key = backup.workout.startedAtMillis to backup.workout.endedAtMillis
+            if (!existingKeys.add(key)) return@forEach
             val newId = workoutDao.insertWorkout(backup.workout.copy(id = 0))
             if (backup.points.isNotEmpty()) {
                 workoutDao.insertRoutePoints(
@@ -187,7 +194,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
                     marker.copy(id = 0, workoutId = newId, photoPath = null),
                 )
             }
+            inserted++
         }
-        return backups.size
+        return inserted
     }
 }

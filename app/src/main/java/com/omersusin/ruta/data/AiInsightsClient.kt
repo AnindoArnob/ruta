@@ -7,15 +7,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
  * BYOK chat-completions client (P5a). One OpenAI-shaped client covers
  * Groq / OpenRouter / Gemini (official OpenAI-compatible endpoints,
- * verified in research). Only precomputed aggregates are sent — never
+ * verified in research). Only precomputed aggregates are sent. Never
  * coordinates or raw GPS. Manual trigger only; caller caches by
  * [payloadHash] and validates numbers with [numbersGrounded].
  */
@@ -28,6 +31,8 @@ object AiInsightsClient {
      * that matches what is actually sent.
      */
     const val PAYLOAD_VERSION = 1
+
+    private const val MAX_RESPONSE_BYTES = 1024 * 1024
 
     data class Provider(
         val id: String,
@@ -78,6 +83,7 @@ object AiInsightsClient {
         goalSteps: Int,
         today: LocalDate,
         useKm: Boolean,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): String {
         val todayEpoch = today.toEpochDay()
         val byDay = days.associate { it.epochDay to it.steps }
@@ -117,6 +123,7 @@ object AiInsightsClient {
             )
         }
 
+        val cutoff90dMillis = today.minusDays(90).atStartOfDay(zone).toInstant().toEpochMilli()
         val root = JSONObject()
         root.put("goalSteps", goalSteps)
         root.put("useKm", useKm)
@@ -125,9 +132,7 @@ object AiInsightsClient {
         root.put("avgStepsPrev28", total(28, 55) / 28.0)
         root.put("weekdayMeans", weekdayMeans)
         root.put("recentWorkouts", paceWorkouts)
-        root.put("workoutCount90d", workouts.count {
-            it.startedAtMillis >= today.minusDays(90).toEpochDay() * 86_400_000L
-        })
+        root.put("workoutCount90d", workouts.count { it.startedAtMillis >= cutoff90dMillis })
         return root.toString()
     }
 
@@ -138,28 +143,76 @@ object AiInsightsClient {
     }
 
     /**
+     * Parses a numeric token that may use English (1,234.56), European/Turkish
+     * (1.234,56), or plain JSON (1234.56) formatting.
+     */
+    private fun parseFlexibleNumber(raw: String): Double? {
+        val cleaned = raw.trimEnd('.', ',')
+        if (cleaned.isEmpty()) return null
+        val lastDot = cleaned.lastIndexOf('.')
+        val lastComma = cleaned.lastIndexOf(',')
+        val normalized = when {
+            lastDot >= 0 && lastComma >= 0 -> {
+                if (lastDot > lastComma) {
+                    cleaned.replace(",", "")
+                } else {
+                    cleaned.replace(".", "").replace(",", ".")
+                }
+            }
+            lastComma >= 0 -> {
+                val afterComma = cleaned.length - lastComma - 1
+                if (cleaned.count { it == ',' } > 1 || afterComma == 3) {
+                    cleaned.replace(",", "")
+                } else {
+                    cleaned.replace(",", ".")
+                }
+            }
+            lastDot >= 0 -> {
+                if (cleaned.count { it == '.' } > 1) {
+                    cleaned.replace(".", "")
+                } else {
+                    cleaned
+                }
+            }
+            else -> cleaned
+        }
+        return normalized.toDoubleOrNull()
+    }
+
+    /**
      * Grounding check: every sizeable number in the reply must exist in
-     * the payload (after stripping thousand separators). Numbers
-     * like years inside dates are in the payload too, so they pass.
-     * Returns false on any invented figure >= 100.
+     * the payload. Numbers like years inside dates are in the payload too,
+     * so they pass. Returns false on any invented figure >= 100.
      */
     fun numbersGrounded(reply: String, payloadJson: String): Boolean {
-        fun normalizedNumbers(text: String): Set<String> =
-            Regex("""\d[\d.,]*""").findAll(text).map { match ->
-                match.value.replace(".", "").replace(",", ".").trimEnd('.')
-                    .trimStart('0').ifBlank { "0" }
-            }.toSet()
-        val allowed = normalizedNumbers(payloadJson)
-        val replyNumbers = normalizedNumbers(reply)
-        return replyNumbers.all { number ->
-            val digits = number.replace(".", "").length
-            number.toDoubleOrNull()?.let { value ->
-                value < 100.0 || digits <= 3 || number in allowed ||
-                    allowed.any { allowedNumber ->
-                        kotlin.math.abs((allowedNumber.toDoubleOrNull() ?: -1.0) - value) < 0.6
-                    }
-            } ?: true
+        val tokenRegex = Regex("""\d[\d.,]*""")
+        val allowedValues = tokenRegex.findAll(payloadJson)
+            .mapNotNull { parseFlexibleNumber(it.value) }
+            .toList()
+        return tokenRegex.findAll(reply).all { match ->
+            val value = parseFlexibleNumber(match.value) ?: return@all true
+            value < 100.0 ||
+                allowedValues.any { allowed ->
+                    kotlin.math.abs(allowed - value) < 0.6
+                }
         }
+    }
+
+    private fun readBounded(stream: java.io.InputStream?): String {
+        if (stream == null) return ""
+        val buffer = ByteArray(8 * 1024)
+        val out = java.io.ByteArrayOutputStream()
+        stream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (out.size() + read > MAX_RESPONSE_BYTES) {
+                    throw AiException(0, "The provider response was unexpectedly large")
+                }
+                out.write(buffer, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 
     suspend fun generate(
@@ -190,43 +243,51 @@ object AiInsightsClient {
                     setRequestProperty("Authorization", "Bearer $apiKey")
                 }
             }
-            val status = connection.responseCode
-            val responseText = (if (status in 200..299) {
-                connection.inputStream
-            } else {
-                connection.errorStream
-            })?.bufferedReader()?.use { it.readText() } ?: ""
-            if (status !in 200..299) {
-                val friendly = when (status) {
-                    401, 403 -> "The key appears to be invalid"
-                    404 -> "This provider has no model list"
-                    else -> "Could not fetch the model list (HTTP $status)"
+            try {
+                val status = connection.responseCode
+                val responseText = readBounded(
+                    if (status in 200..299) connection.inputStream else connection.errorStream,
+                )
+                if (status !in 200..299) {
+                    val friendly = when (status) {
+                        401, 403 -> "The key appears to be invalid"
+                        404 -> "This provider has no model list"
+                        else -> "Could not fetch the model list (HTTP $status)"
+                    }
+                    throw AiException(status, friendly)
                 }
-                throw AiException(status, friendly)
-            }
-            val root = JSONObject(responseText)
-            val ids = mutableListOf<String>()
-            val dataArray = root.optJSONArray("data")
-            if (dataArray != null) {
-                for (i in 0 until dataArray.length()) {
-                    // Gemini lists ids with a "models/" prefix; the chat
-                    // endpoint expects the bare model name (device finding
-                    // DT-17: prefixed names and stale defaults 404).
-                    dataArray.optJSONObject(i)?.optString("id")
-                        ?.removePrefix("models/")?.takeIf { it.isNotBlank() }
-                        ?.let(ids::add)
+                val root = try {
+                    JSONObject(responseText)
+                } catch (e: JSONException) {
+                    throw AiException(status, "Could not parse the model list from ${provider.displayName}")
                 }
-            } else {
-                val modelsArray = root.optJSONArray("models")
-                if (modelsArray != null) {
-                    for (i in 0 until modelsArray.length()) {
-                        val obj = modelsArray.optJSONObject(i) ?: continue
-                        val raw = obj.optString("id").ifBlank { obj.optString("name") }
-                        raw.removePrefix("models/").takeIf { it.isNotBlank() }?.let(ids::add)
+                val ids = mutableListOf<String>()
+                val dataArray = root.optJSONArray("data")
+                if (dataArray != null) {
+                    for (i in 0 until dataArray.length()) {
+                        // Gemini lists ids with a "models/" prefix; the chat
+                        // endpoint expects the bare model name (device finding
+                        // DT-17: prefixed names and stale defaults 404).
+                        dataArray.optJSONObject(i)?.optString("id")
+                            ?.removePrefix("models/")?.takeIf { it.isNotBlank() }
+                            ?.let(ids::add)
+                    }
+                } else {
+                    val modelsArray = root.optJSONArray("models")
+                    if (modelsArray != null) {
+                        for (i in 0 until modelsArray.length()) {
+                            val obj = modelsArray.optJSONObject(i) ?: continue
+                            val raw = obj.optString("id").ifBlank { obj.optString("name") }
+                            raw.removePrefix("models/").takeIf { it.isNotBlank() }?.let(ids::add)
+                        }
                     }
                 }
+                ids.distinct()
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                connection.disconnect()
             }
-            ids.distinct()
         }
 
     suspend fun testConnection(
@@ -262,59 +323,65 @@ object AiInsightsClient {
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
         }
-        val systemPrompt = "You are the statistics interpreter for a walking app. " +
-            "Use only the numbers in the JSON you are given; do not invent numbers, dates, or causes. " +
-            "If the data is insufficient, say so. Do not give medical advice. " +
-            "Write in English, at most 4 sentences, plain text."
-        val userPrompt = if (payloadJson == "{}") {
-            "Connection test: reply with only \"ok\"."
-        } else {
-            "Interpret this data:\n$payloadJson"
-        }
-        val body = JSONObject()
-            .put("model", model)
-            .put("temperature", 0.3)
-            .put("max_tokens", maxTokens)
-            .put(
-                "messages",
-                JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", userPrompt)),
-            )
-        OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-            writer.write(body.toString())
-        }
-        val status = connection.responseCode
-        val responseText = (if (status in 200..299) {
-            connection.inputStream
-        } else {
-            connection.errorStream
-        })?.bufferedReader()?.use { it.readText() } ?: ""
-        if (status !in 200..299) {
-            val friendly = when (status) {
-                401, 403 -> "The key appears to be invalid"
-                400 -> "Model not found or not supported; check the model name in Settings"
-                429 -> "Quota exceeded; wait a bit and try again"
-                else -> "Provider error (HTTP $status)"
+        try {
+            val systemPrompt = "You are the statistics interpreter for a walking app. " +
+                "Use only the numbers in the JSON you are given; do not invent numbers, dates, or causes. " +
+                "If the data is insufficient, say so. Do not give medical advice. " +
+                "Write in English, at most 4 sentences, plain text."
+            val userPrompt = if (payloadJson == "{}") {
+                "Connection test: reply with only \"ok\"."
+            } else {
+                "Interpret this data:\n$payloadJson"
             }
-            throw AiException(status, friendly)
-        }
-        val root = JSONObject(responseText)
-        // Lenient parsing (DT-17): strict get* chains threw
-        // "No value for content" on provider-shaped error/success
-        // variants and surfaced as a raw JSON exception. Providers
-        // differ (message.content vs legacy text vs reasoning-only),
-        // so walk the shape defensively and fail with a friendly
-        // AiException the Settings status line can show.
-        val choice = root.optJSONArray("choices")?.optJSONObject(0)
-        val content = choice?.optJSONObject("message")?.optString("content")?.trim()
-            ?.ifBlank { null }
-            ?: choice?.optString("text")?.trim()?.ifBlank { null }
-            ?: choice?.optJSONObject("message")?.optString("reasoning_content")?.trim()
+            val body = JSONObject()
+                .put("model", model)
+                .put("temperature", 0.3)
+                .put("max_tokens", maxTokens)
+                .put(
+                    "messages",
+                    JSONArray()
+                        .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                        .put(JSONObject().put("role", "user").put("content", userPrompt)),
+                )
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(body.toString())
+            }
+            val status = connection.responseCode
+            val responseText = readBounded(
+                if (status in 200..299) connection.inputStream else connection.errorStream,
+            )
+            if (status !in 200..299) {
+                val friendly = when (status) {
+                    401, 403 -> "The key appears to be invalid"
+                    400 -> "Model not found or not supported; check the model name in Settings"
+                    429 -> "Quota exceeded; wait a bit and try again"
+                    else -> "Provider error (HTTP $status)"
+                }
+                throw AiException(status, friendly)
+            }
+            val root = try {
+                JSONObject(responseText)
+            } catch (e: JSONException) {
+                throw AiException(status, "The provider returned an unexpected response; try again")
+            }
+            // Lenient parsing (DT-17): strict get* chains threw
+            // "No value for content" on provider-shaped error/success
+            // variants and surfaced as a raw JSON exception. Providers
+            // differ (message.content vs legacy text vs reasoning-only),
+            // so walk the shape defensively and fail with a friendly
+            // AiException the Settings status line can show.
+            val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            val content = choice?.optJSONObject("message")?.optString("content")?.trim()
                 ?.ifBlank { null }
-        if (content.isNullOrBlank()) {
-            throw AiException(status, "The provider returned an unexpected response; pick a current model name in Settings and try again")
+                ?: choice?.optString("text")?.trim()?.ifBlank { null }
+                ?: choice?.optJSONObject("message")?.optString("reasoning_content")?.trim()
+                    ?.ifBlank { null }
+            if (content.isNullOrBlank()) {
+                throw AiException(status, "The provider returned an unexpected response; pick a current model name in Settings and try again")
+            }
+            return content
+        } finally {
+            connection.disconnect()
         }
-        return content
     }
 }

@@ -37,12 +37,55 @@ class StepRepository(private val database: RutaDatabase) {
     fun observeWeekSteps(fromEpochDay: Long): Flow<Map<Long, Long>> =
         observeStepsBetween(fromEpochDay, fromEpochDay + 6)
 
+    suspend fun getDayOnce(epochDay: Long): DailyStepsEntity? = dao.getDay(epochDay)
+
+    suspend fun getDaysFromOnce(fromEpochDay: Long): List<DailyStepsEntity> =
+        dao.getDaysFromOnce(fromEpochDay)
+
     suspend fun getAllDaysOnce(): List<DailyStepsEntity> = dao.getAllDaysOnce()
+
+    suspend fun getAllHoursOnce(): List<HourlyStepsEntity> = dao.getAllHoursOnce()
 
     /** Import days from a backup: existing days are overwritten by file values. */
     suspend fun importDays(days: List<DailyStepsEntity>) {
         database.withTransaction {
             days.forEach { dao.upsertDay(it) }
+        }
+    }
+
+    /**
+     * Imports a full backup (days, hourly buckets, workouts, points, and
+     * markers) in one transaction and skips workouts already present by
+     * (startedAtMillis, endedAtMillis) so repeated imports stay idempotent.
+     * @return Pair(daysUpserted, workoutsInserted).
+     */
+    suspend fun importBackup(
+        backup: com.omersusin.ruta.data.export.BackupData,
+    ): Pair<Int, Int> {
+        return database.withTransaction {
+            val workoutDao = database.workoutDao()
+            backup.days.forEach { dao.upsertDay(it) }
+            backup.hourlySteps.forEach { dao.upsertHour(it) }
+            val existingKeys = workoutDao.getFinishedOnce()
+                .mapTo(mutableSetOf()) { it.startedAtMillis to it.endedAtMillis }
+            var insertedWorkouts = 0
+            backup.workouts.forEach { item ->
+                val key = item.workout.startedAtMillis to item.workout.endedAtMillis
+                if (!existingKeys.add(key)) return@forEach
+                val newId = workoutDao.insertWorkout(item.workout.copy(id = 0))
+                if (item.points.isNotEmpty()) {
+                    workoutDao.insertRoutePoints(
+                        item.points.map { it.copy(id = 0, workoutId = newId) },
+                    )
+                }
+                item.markers.forEach { marker ->
+                    workoutDao.insertBreakMarker(
+                        marker.copy(id = 0, workoutId = newId, photoPath = null),
+                    )
+                }
+                insertedWorkouts++
+            }
+            backup.days.size to insertedWorkouts
         }
     }
 

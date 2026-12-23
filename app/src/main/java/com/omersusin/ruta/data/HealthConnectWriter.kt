@@ -41,7 +41,7 @@ object HealthConnectWriter {
         val client = client(context) ?: return 0
         if (!hasWritePermission(context)) return 0
 
-        val recent = days.filter { it.steps > 0 }.takeLast(maxDays)
+        val recent = days.filter { it.steps > 0 }.sortedBy { it.epochDay }.takeLast(maxDays)
         if (recent.isEmpty()) return 0
 
         val zone = ZoneId.systemDefault()
@@ -58,13 +58,14 @@ object HealthConnectWriter {
             val date = LocalDate.ofEpochDay(day.epochDay)
             val start = date.atStartOfDay(zone).toInstant()
             val end = date.plusDays(1).atStartOfDay(zone).toInstant()
-            val offset = zone.rules.getOffset(start)
+            val startOffset = zone.rules.getOffset(start)
+            val endOffset = zone.rules.getOffset(end)
             StepsRecord(
                 count = day.steps,
                 startTime = start,
                 endTime = end,
-                startZoneOffset = offset,
-                endZoneOffset = offset,
+                startZoneOffset = startOffset,
+                endZoneOffset = endOffset,
                 metadata = Metadata.manualEntry(
                     clientRecordId = "ruta-steps-${day.epochDay}",
                 ),

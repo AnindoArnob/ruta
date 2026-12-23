@@ -1452,8 +1452,10 @@ private fun MarkerRow(
     val tokens = RutaThemeTokens.extended
     val locale = LocalConfiguration.current.locales[0]
     var draft by remember(marker.id, marker.note) { mutableStateOf(marker.note ?: "") }
-    val photo = remember(marker.photoPath) {
-        marker.photoPath?.let { decodeSampledBitmap(it) }
+    val photo by androidx.compose.runtime.produceState<Bitmap?>(initialValue = null, marker.photoPath) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            marker.photoPath?.let { runCatching { decodeSampledBitmap(it) }.getOrNull() }
+        }
     }
     val timeText = if (fromStartMinutes > 0) {
         stringResource(
@@ -1664,16 +1666,35 @@ private fun HistoryHeader(title: String, onBackClick: () -> Unit) {
     }
 }
 
-/** Downsampled decode so a full-res photo can't blow up the detail screen. */
+/** Downsampled decode with EXIF rotation so photos stay upright and bounded. */
 private fun decodeSampledBitmap(path: String, reqSize: Int = 640): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
     while (bounds.outWidth / (sample * 2) >= reqSize && bounds.outHeight / (sample * 2) >= reqSize) {
         sample *= 2
     }
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeFile(path, options)
+    val decoded = BitmapFactory.decodeFile(path, options) ?: return null
+    val degrees = runCatching {
+        when (
+            android.media.ExifInterface(path).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL,
+            )
+        ) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    }.getOrDefault(0f)
+    if (degrees == 0f) return decoded
+    val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+    val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    if (rotated !== decoded) decoded.recycle()
+    return rotated
 }
 
 @Preview(showBackground = true)

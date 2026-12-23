@@ -30,6 +30,7 @@ data class NowPlayingUiState(
 class NowPlayingListenerService : NotificationListenerService() {
 
     private var boundController: MediaController? = null
+    private var sessionsListenerRegistered: Boolean = false
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
@@ -50,7 +51,7 @@ class NowPlayingListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        try {
+        sessionsListenerRegistered = try {
             val sessionManager =
                 getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
             sessionManager.addOnActiveSessionsChangedListener(
@@ -58,21 +59,24 @@ class NowPlayingListenerService : NotificationListenerService() {
                 ComponentName(this, NowPlayingListenerService::class.java),
                 Handler(Looper.getMainLooper()),
             )
+            true
         } catch (_: Exception) {
             // The listener still refreshes on notification events below.
+            false
         }
         refresh()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        refresh()
+        if (!sessionsListenerRegistered) refresh()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        refresh()
+        if (!sessionsListenerRegistered) refresh()
     }
 
     override fun onListenerDisconnected() {
+        sessionsListenerRegistered = false
         try {
             val sessionManager =
                 getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -91,6 +95,16 @@ class NowPlayingListenerService : NotificationListenerService() {
         boundController = null
     }
 
+    private fun downscaleArtwork(bitmap: Bitmap?, maxSize: Int = 192): Bitmap? {
+        if (bitmap == null || bitmap.isRecycled) return null
+        val largest = maxOf(bitmap.width, bitmap.height)
+        if (largest <= maxSize || largest <= 0) return bitmap
+        val scale = maxSize.toFloat() / largest.toFloat()
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, width, height, true)
+    }
+
     private fun refresh() {
         try {
             val sessionManager =
@@ -99,10 +113,10 @@ class NowPlayingListenerService : NotificationListenerService() {
                 ComponentName(this, NowPlayingListenerService::class.java),
             ) ?: emptyList()
             val currentToken = activeController?.sessionToken
-            val selected = sessions.firstOrNull { it.sessionToken == currentToken }
-                ?: sessions.firstOrNull {
-                    it.playbackState?.state == PlaybackState.STATE_PLAYING
-                }
+            val selected = sessions.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            }
+                ?: sessions.firstOrNull { it.sessionToken == currentToken }
                 ?: sessions.firstOrNull {
                     !it.metadata
                         ?.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -131,6 +145,8 @@ class NowPlayingListenerService : NotificationListenerService() {
             }
             val metadata = controller.metadata
             val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+            val rawArtwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             state.value = NowPlayingUiState(
                 title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
                     ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
@@ -140,8 +156,7 @@ class NowPlayingListenerService : NotificationListenerService() {
                     ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
                     ?: "",
                 isPlaying = playing,
-                artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                    ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART),
+                artwork = downscaleArtwork(rawArtwork),
             )
         } catch (_: Exception) {
             // Sessions can vanish mid-read; the strip simply hides.

@@ -35,6 +35,12 @@ interface DailyStepsDao {
     @Query("SELECT * FROM daily_steps ORDER BY epochDay ASC")
     suspend fun getAllDaysOnce(): List<DailyStepsEntity>
 
+    @Query("SELECT * FROM daily_steps WHERE epochDay >= :fromEpochDay ORDER BY epochDay ASC")
+    suspend fun getDaysFromOnce(fromEpochDay: Long): List<DailyStepsEntity>
+
+    @Query("SELECT * FROM hourly_steps ORDER BY epochDay ASC, hourOfDay ASC")
+    suspend fun getAllHoursOnce(): List<HourlyStepsEntity>
+
     @Query("SELECT epochDay FROM daily_steps WHERE manuallyCorrected = 1")
     fun observeManualDays(): Flow<List<Long>>
 

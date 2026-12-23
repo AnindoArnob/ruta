@@ -64,4 +64,16 @@ class CumulativeStatsTest {
         assertEquals(0, result.newCellsThisMonth)
         assertEquals(0.0, result.totalDistanceKm, 0.0001)
     }
+
+    @Test
+    fun rejectsTeleportOutlierPoint() {
+        val points = listOf(
+            point(1, 0, 41.0000, 28.0000, dec2026),
+            point(1, 1, 41.0005, 28.0000, dec2026 + 30_000L),
+            point(1, 2, 41.5000, 28.5000, dec2026 + 31_000L), // fake jump > 50 km
+        )
+        val result = CumulativeStats.compute(points, dec2026, zone)
+        assertEquals(1, result.exploredCells)
+        assertTrue(result.totalDistanceKm < 0.2)
+    }
 }
