@@ -151,6 +151,11 @@ fun HomeContent(
     onCalibrateDismiss: () -> Unit,
     useKm: Boolean,
     strideMeters: Float,
+    showNoSensorBanner: Boolean = false,
+    interruptedWorkout: com.omersusin.ruta.data.db.WorkoutEntity? = null,
+    onResumeInterruptedClick: () -> Unit = {},
+    onFinishInterruptedClick: () -> Unit = {},
+    onDiscardInterruptedClick: () -> Unit = {},
 ) {
     val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
@@ -328,7 +333,52 @@ fun HomeContent(
                 onSettingsClick = onSettingsClick,
             )
                 AnimatedMessage(
-                    visible = showActivityPermissionBanner,
+                    visible = interruptedWorkout != null,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 76.dp),
+                ) {
+                    val workout = interruptedWorkout
+                    if (workout != null) {
+                        val savedMeters = workout.distanceMeters
+                        val savedDist = if (useKm) {
+                            "${decimalFormat.format(DistanceUnits.metersToKm(savedMeters))} km"
+                        } else {
+                            "${decimalFormat.format(DistanceUnits.metersToMiles(savedMeters))} mi"
+                        }
+                        val mins = (workout.durationSeconds / 60L)
+                        val secs = (workout.durationSeconds % 60L)
+                        val savedClock = "%d:%02d".format(mins, secs)
+                        InterruptedWalkCard(
+                            body = stringResource(
+                                R.string.home_interrupted_body,
+                                savedDist,
+                                savedClock,
+                                integerFormat.format(workout.steps),
+                            ),
+                            onResume = onResumeInterruptedClick,
+                            onFinish = onFinishInterruptedClick,
+                            onDiscard = onDiscardInterruptedClick,
+                        )
+                    }
+                }
+                AnimatedMessage(
+                    visible = interruptedWorkout == null && showNoSensorBanner,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 76.dp),
+                ) {
+                    MessageCard(
+                        title = stringResource(R.string.home_no_sensor_title),
+                        body = stringResource(R.string.home_no_sensor_body),
+                        actionLabel = stringResource(R.string.home_no_sensor_action),
+                        onAction = onStartWalkClick,
+                    )
+                }
+                AnimatedMessage(
+                    visible = interruptedWorkout == null && !showNoSensorBanner && showActivityPermissionBanner,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
@@ -342,7 +392,8 @@ fun HomeContent(
                     )
                 }
                 AnimatedMessage(
-                    visible = showCalibrationBanner && !showActivityPermissionBanner,
+                    visible = interruptedWorkout == null && !showNoSensorBanner &&
+                        showCalibrationBanner && !showActivityPermissionBanner,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
@@ -831,6 +882,61 @@ private fun MessageCard(
                         maxLines = 2,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InterruptedWalkCard(
+    body: String,
+    onResume: () -> Unit,
+    onFinish: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val tokens = RutaThemeTokens.extended
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(RutaRadii.lg),
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.lineStrong),
+        shadowElevation = if (tokens.isDark) 0.dp else 2.dp,
+    ) {
+        Column(modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 6.dp, end = 10.dp)) {
+            Text(
+                text = stringResource(R.string.home_interrupted_title),
+                style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                color = tokens.ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = body,
+                style = RutaType.small,
+                color = tokens.muted,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                RutaTextAction(
+                    text = stringResource(R.string.home_interrupted_discard),
+                    onClick = onDiscard,
+                    color = tokens.muted,
+                    style = RutaType.small,
+                )
+                RutaTextAction(
+                    text = stringResource(R.string.home_interrupted_finish),
+                    onClick = onFinish,
+                    color = tokens.ink,
+                    style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                )
+                RutaTextAction(
+                    text = stringResource(R.string.home_interrupted_resume),
+                    onClick = onResume,
+                    color = tokens.coralText,
+                    style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                )
             }
         }
     }

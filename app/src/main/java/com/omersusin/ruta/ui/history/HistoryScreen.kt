@@ -222,6 +222,7 @@ fun HistoryContent(
     onStartWalkClick: () -> Unit,
     modifier: Modifier = Modifier,
     navBar: (@Composable () -> Unit)? = null,
+    routeMatches: Map<Long, com.omersusin.ruta.data.RouteMatchInfo> = emptyMap(),
 ) {
     val colors = MaterialTheme.colorScheme
     val tokens = RutaThemeTokens.extended
@@ -370,6 +371,7 @@ fun HistoryContent(
                             date = date,
                             workouts = dayWorkouts,
                             routePointsByWorkout = routePointsByWorkout,
+                            routeMatches = routeMatches,
                             today = today,
                             useKm = useKm,
                             locale = locale,
@@ -760,6 +762,7 @@ private fun DayGroup(
     date: LocalDate,
     workouts: List<WorkoutEntity>,
     routePointsByWorkout: Map<Long, List<LatLng>>,
+    routeMatches: Map<Long, com.omersusin.ruta.data.RouteMatchInfo>,
     today: LocalDate,
     useKm: Boolean,
     locale: Locale,
@@ -793,6 +796,7 @@ private fun DayGroup(
             WalkRow(
                 workout = workout,
                 routePoints = routePointsByWorkout[workout.id].orEmpty(),
+                routeMatch = routeMatches[workout.id],
                 useKm = useKm,
                 locale = locale,
                 numberFormat = numberFormat,
@@ -808,6 +812,7 @@ private fun DayGroup(
 private fun WalkRow(
     workout: WorkoutEntity,
     routePoints: List<LatLng>,
+    routeMatch: com.omersusin.ruta.data.RouteMatchInfo?,
     useKm: Boolean,
     locale: Locale,
     numberFormat: NumberFormat,
@@ -828,6 +833,13 @@ private fun WalkRow(
     val title = workout.title?.takeIf { it.isNotBlank() }
         ?: stringResource(autoTitleRes(workout))
     val stepLabel = stringResource(R.string.home_steps_unit).uppercase(locale)
+    val routeBadge = routeMatch?.let { match ->
+        if (match.isFastest) {
+            stringResource(R.string.history_route_match_pr, match.matchCount)
+        } else {
+            stringResource(R.string.history_route_match_count, match.matchCount)
+        }
+    }
     val rowMeta = "$timeText · $metaText"
 
     Column(Modifier.fillMaxWidth()) {
@@ -869,6 +881,16 @@ private fun WalkRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (routeBadge != null && routeMatch != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = routeBadge,
+                        style = styles.meta.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (routeMatch.isFastest) tokens.coralText else tokens.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -1120,6 +1142,7 @@ fun WorkoutDetailContent(
     onBackClick: () -> Unit,
     onExportGpxClick: () -> Unit = {},
     onExportKmlClick: () -> Unit = {},
+    routeMatch: com.omersusin.ruta.data.RouteMatchInfo? = null,
 ) {
     val tokens = RutaThemeTokens.extended
     val haptics = rememberRutaHaptics()
@@ -1349,8 +1372,22 @@ fun WorkoutDetailContent(
                 DetailRow(
                     label = stringResource(R.string.history_detail_calories),
                     value = stringResource(R.string.history_detail_kcal, kcal),
-                    last = true,
+                    last = routeMatch == null,
                 )
+                if (routeMatch != null) {
+                    val value = if (routeMatch.isFastest) {
+                        stringResource(R.string.history_detail_route_fastest, routeMatch.matchCount)
+                    } else {
+                        val deltaSec = routeMatch.paceDeltaSecondsPerKm.toInt()
+                        val deltaText = "${deltaSec / 60}′${(deltaSec % 60).toString().padStart(2, '0')}″"
+                        stringResource(R.string.history_detail_route_slower, deltaText, routeMatch.matchCount)
+                    }
+                    DetailRow(
+                        label = stringResource(R.string.history_detail_route_record),
+                        value = value,
+                        last = true,
+                    )
+                }
             }
         }
 

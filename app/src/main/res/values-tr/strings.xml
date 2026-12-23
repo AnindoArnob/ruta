@@ -430,4 +430,17 @@
     <string name="badge_photo_first_subtitle">İlk fotoğraflı marker\'ın</string>
     <string name="badge_night_owl_title">Gece Yürüyüşçüsü</string>
     <string name="badge_night_owl_subtitle">Gece yarısı yürüyüşü yaptın</string>
+    <string name="home_no_sensor_title">Adım sensörü bulunamadı</string>
+    <string name="home_no_sensor_body">Günlük sayım donanım sensörü gerektirir. GPS yürüyüşleri normal kaydedilir.</string>
+    <string name="home_no_sensor_action">Yürüyüş başlat</string>
+    <string name="home_interrupted_title">Yarıda kalan yürüyüş</string>
+    <string name="home_interrupted_body">Uygulama kapanmadan önce %1$s · %2$s · %3$s adım kaydedildi.</string>
+    <string name="home_interrupted_resume">Sürdür</string>
+    <string name="home_interrupted_finish">Kaydet</string>
+    <string name="home_interrupted_discard">Sil</string>
+    <string name="history_route_match_pr">Rekor · %1$dx</string>
+    <string name="history_route_match_count">%1$dx rota</string>
+    <string name="history_detail_route_record">Rota rekoru</string>
+    <string name="history_detail_route_fastest">En hızlı (%1$d yürüyüş)</string>
+    <string name="history_detail_route_slower">En iyiden +%1$s/km (%2$d yürüyüş)</string>
 </resources>

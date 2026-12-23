@@ -34,6 +34,34 @@ interface WorkoutDao {
     @Query(
         """
         UPDATE workouts
+        SET distanceMeters = :distanceMeters,
+            durationSeconds = :durationSeconds,
+            totalDurationSeconds = :totalDurationSeconds,
+            steps = :steps
+        WHERE id = :workoutId AND endedAtMillis IS NULL
+        """,
+    )
+    suspend fun checkpointWorkout(
+        workoutId: Long,
+        distanceMeters: Double,
+        durationSeconds: Long,
+        totalDurationSeconds: Long,
+        steps: Long,
+    )
+
+    @Query(
+        """
+        SELECT * FROM workouts
+        WHERE endedAtMillis IS NULL
+        ORDER BY startedAtMillis DESC
+        LIMIT 1
+        """,
+    )
+    fun observeLatestOpenWorkout(): Flow<WorkoutEntity?>
+
+    @Query(
+        """
+        UPDATE workouts
         SET temperatureC = :temperatureC,
             humidityPercent = :humidityPercent,
             windKph = :windKph

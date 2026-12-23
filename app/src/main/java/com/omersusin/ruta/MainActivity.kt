@@ -314,9 +314,9 @@ private fun RutaRoot(
             context,
             Manifest.permission.ACTIVITY_RECOGNITION,
         ) == PackageManager.PERMISSION_GRANTED
-        if (settings.trackingEnabled) {
-            if (activityGranted) StepService.start(context)
-        } else {
+        if (settings.trackingEnabled && stepSensorAvailable) {
+            if (activityGranted) runCatching { StepService.start(context) }
+        } else if (!settings.trackingEnabled) {
             StepService.stopCounting(context)
         }
     }
@@ -328,7 +328,9 @@ private fun RutaRoot(
     ) { results ->
         results[Manifest.permission.ACTIVITY_RECOGNITION]?.let { granted ->
             hasActivityPermission = granted
-            if (granted && settings.trackingEnabled) StepService.start(context)
+            if (granted && settings.trackingEnabled && stepSensorAvailable) {
+                runCatching { StepService.start(context) }
+            }
         }
         results[Manifest.permission.ACCESS_FINE_LOCATION]?.let { granted ->
             hasLocationPermission = granted
@@ -337,7 +339,9 @@ private fun RutaRoot(
 
     LaunchedEffect(Unit) {
         val needed = mutableListOf<String>()
-        if (!hasActivityPermission) needed += Manifest.permission.ACTIVITY_RECOGNITION
+        if (stepSensorAvailable && !hasActivityPermission) {
+            needed += Manifest.permission.ACTIVITY_RECOGNITION
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -375,7 +379,7 @@ private fun RutaRoot(
                     ) == PackageManager.PERMISSION_GRANTED
                     batteryExempt =
                         powerManager.isIgnoringBatteryOptimizations(context.packageName)
-                    if (hasActivityPermission && settings.trackingEnabled) {
+                    if (stepSensorAvailable && hasActivityPermission && settings.trackingEnabled) {
                         runCatching { StepService.start(context) }
                     }
                 }
@@ -512,11 +516,23 @@ private fun RutaRoot(
     val finishedWorkouts by remember(workoutRepository) {
         workoutRepository.observeFinishedWorkouts()
     }.collectAsState(initial = emptyList())
+    val openWorkout by remember(workoutRepository) {
+        workoutRepository.observeLatestOpenWorkout()
+    }.collectAsState(initial = null)
+    val interruptedWorkout = openWorkout?.takeIf {
+        !liveState.isRecording && !startingWorkout && !finishingWorkout
+    }
 
     // Cumulative map (P2): every stored point, grouped per workout.
     val allRoutePointEntities by remember(workoutRepository) {
         workoutRepository.observeAllRoutePoints()
     }.collectAsState(initial = emptyList())
+    val routeMatches = remember(finishedWorkouts, allRoutePointEntities) {
+        com.omersusin.ruta.data.RouteMatcher.matchWorkouts(
+            workouts = finishedWorkouts,
+            allPoints = allRoutePointEntities,
+        )
+    }
     val allRouteSegments = remember(allRoutePointEntities) {
         com.omersusin.ruta.data.CumulativeStats
             .filterOutlierPointsByWorkout(allRoutePointEntities)
@@ -1361,7 +1377,7 @@ private fun RutaRoot(
     fun startWorkout(mode: String = "walk") {
         if (startingWorkout || liveState.isRecording) return
         val needsGps = mode != "indoor" && mode != "wheelchair"
-        if (!hasActivityPermission) {
+        if (stepSensorAvailable && !hasActivityPermission) {
             Toast.makeText(
                 context,
                 resources.getString(R.string.start_permission_needed),
@@ -1394,6 +1410,98 @@ private fun RutaRoot(
             } finally {
                 startingWorkout = false
             }
+        }
+    }
+
+    fun resumeInterruptedWorkout(workout: WorkoutEntity) {
+        if (startingWorkout || liveState.isRecording) return
+        val needsGps = workout.mode != "indoor" && workout.mode != "wheelchair"
+        if (needsGps && !hasLocationPermission) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            Toast.makeText(
+                context,
+                resources.getString(R.string.start_permission_needed),
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        startingWorkout = true
+        scope.launch {
+            try {
+                val route = withContext(Dispatchers.IO) {
+                    workoutRepository.getRoutePointsOnce(workout.id)
+                }
+                val lastPoint = route.lastOrNull()
+                StepService.resumeWorkoutFromCheckpoint(
+                    context = context,
+                    workoutId = workout.id,
+                    startedAtMillis = workout.startedAtMillis,
+                    mode = workout.mode,
+                    distanceMeters = workout.distanceMeters,
+                    movingSeconds = workout.durationSeconds,
+                    totalSeconds = maxOf(workout.totalDurationSeconds, workout.durationSeconds),
+                    steps = workout.steps,
+                    lastSeq = lastPoint?.seq ?: 0,
+                    lastLatitude = lastPoint?.latitude,
+                    lastLongitude = lastPoint?.longitude,
+                    lastPointAtMillis = lastPoint?.recordedAtMillis ?: 0L,
+                )
+                screen = RutaScreen.LIVE
+            } catch (error: Exception) {
+                Toast.makeText(
+                    context,
+                    error.message ?: resources.getString(R.string.common_unknown_error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                startingWorkout = false
+            }
+        }
+    }
+
+    fun finishInterruptedWorkout(workout: WorkoutEntity) {
+        if (finishingWorkout) return
+        finishingWorkout = true
+        scope.launch {
+            try {
+                val route = withContext(Dispatchers.IO) {
+                    workoutRepository.getRoutePointsOnce(workout.id)
+                }
+                val totalSecs = maxOf(workout.totalDurationSeconds, workout.durationSeconds)
+                val lastPointTime = route.lastOrNull()?.recordedAtMillis ?: 0L
+                val endedAt = maxOf(lastPointTime, workout.startedAtMillis + totalSecs * 1000L)
+                workoutRepository.finishWorkout(
+                    workoutId = workout.id,
+                    endedAtMillis = endedAt,
+                    distanceMeters = workout.distanceMeters,
+                    durationSeconds = workout.durationSeconds,
+                    totalDurationSeconds = totalSecs,
+                    steps = workout.steps,
+                )
+                finishSummary = FinishSummary(
+                    workoutId = workout.id,
+                    startedAtMillis = workout.startedAtMillis,
+                    endedAtMillis = endedAt,
+                    steps = workout.steps,
+                    distanceMeters = workout.distanceMeters,
+                    movingSeconds = workout.durationSeconds,
+                    totalSeconds = totalSecs,
+                    splitsSeconds = GeoMath.kmSplitsSeconds(route),
+                    routePoints = route.map { LatLng(it.latitude, it.longitude) },
+                    title = workout.title,
+                    note = workout.note,
+                    mode = workout.mode,
+                )
+                screen = RutaScreen.FINISH
+            } finally {
+                finishingWorkout = false
+            }
+        }
+    }
+
+    fun discardInterruptedWorkout(workout: WorkoutEntity) {
+        scope.launch {
+            runCatching { workoutRepository.deleteWorkout(workout.id) }
         }
     }
 
@@ -1592,12 +1700,12 @@ private fun RutaRoot(
                 },
                 onOpenHistory = { screen = RutaScreen.HISTORY },
                 onOpenStats = { screen = RutaScreen.STATS },
-                showActivityPermissionBanner = !hasActivityPermission,
+                showActivityPermissionBanner = stepSensorAvailable && !hasActivityPermission,
                 onGrantActivityClick = {
                     activityPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                 },
                 showCalibrationBanner =
-                    !settings.strideCalibrated && !settings.calibrationBannerDismissed,
+                    stepSensorAvailable && !settings.strideCalibrated && !settings.calibrationBannerDismissed,
                 onCalibrateClick = {
                     calibrating = true
                     startWorkout()
@@ -1607,6 +1715,17 @@ private fun RutaRoot(
                 },
                 useKm = settings.useKm,
                 strideMeters = settings.strideMeters,
+                showNoSensorBanner = !stepSensorAvailable,
+                interruptedWorkout = interruptedWorkout,
+                onResumeInterruptedClick = {
+                    interruptedWorkout?.let { resumeInterruptedWorkout(it) }
+                },
+                onFinishInterruptedClick = {
+                    interruptedWorkout?.let { finishInterruptedWorkout(it) }
+                },
+                onDiscardInterruptedClick = {
+                    interruptedWorkout?.let { discardInterruptedWorkout(it) }
+                },
             )
         }
 
@@ -1743,6 +1862,7 @@ private fun RutaRoot(
                     screen = RutaScreen.WORKOUT_DETAIL
                 },
                 onStartWalkClick = { startWorkout(walkMode) },
+                routeMatches = routeMatches,
                 navBar = {
                     RutaNavBar(
                         selected = RutaDestination.History,
@@ -1778,6 +1898,7 @@ private fun RutaRoot(
                     onBackClick = { screen = RutaScreen.HISTORY },
                     onExportGpxClick = { exportGpx() },
                     onExportKmlClick = { exportKml() },
+                    routeMatch = routeMatches[workout.id],
                 )
             } else if (selectedWorkoutId == null) {
                 LaunchedEffect(Unit) { screen = RutaScreen.HISTORY }

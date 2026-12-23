@@ -437,4 +437,17 @@
     <string name="badge_photo_first_subtitle">Your first photo marker</string>
     <string name="badge_night_owl_title">Night Walker</string>
     <string name="badge_night_owl_subtitle">You took a walk after midnight</string>
+    <string name="home_no_sensor_title">No step sensor detected</string>
+    <string name="home_no_sensor_body">Daily counting needs a hardware step counter. GPS walks still record normally.</string>
+    <string name="home_no_sensor_action">Start walk</string>
+    <string name="home_interrupted_title">Interrupted walk found</string>
+    <string name="home_interrupted_body">%1$s · %2$s · %3$s steps saved before the app closed.</string>
+    <string name="home_interrupted_resume">Resume</string>
+    <string name="home_interrupted_finish">Save</string>
+    <string name="home_interrupted_discard">Discard</string>
+    <string name="history_route_match_pr">PR · %1$dx</string>
+    <string name="history_route_match_count">%1$dx route</string>
+    <string name="history_detail_route_record">Route record</string>
+    <string name="history_detail_route_fastest">Fastest (%1$d walks)</string>
+    <string name="history_detail_route_slower">+%1$s/km vs best (%2$d walks)</string>
 </resources>

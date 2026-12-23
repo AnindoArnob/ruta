@@ -64,6 +64,25 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         )
     }
 
+    suspend fun checkpointWorkout(
+        workoutId: Long,
+        distanceMeters: Double,
+        durationSeconds: Long,
+        totalDurationSeconds: Long,
+        steps: Long,
+    ) {
+        workoutDao.checkpointWorkout(
+            workoutId = workoutId,
+            distanceMeters = distanceMeters,
+            durationSeconds = durationSeconds,
+            totalDurationSeconds = totalDurationSeconds,
+            steps = steps,
+        )
+    }
+
+    fun observeLatestOpenWorkout(): Flow<WorkoutEntity?> =
+        workoutDao.observeLatestOpenWorkout()
+
     suspend fun setWorkoutWeather(
         workoutId: Long,
         temperatureC: Float?,

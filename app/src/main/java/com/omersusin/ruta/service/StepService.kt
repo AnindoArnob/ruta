@@ -297,10 +297,14 @@ class StepService : Service(), SensorEventListener {
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
     }
 
+    private var lastCheckpointAtMillis: Long = 0L
+    private var hasStepSensor: Boolean = false
+
     private val elapsedTicker = object : Runnable {
         override fun run() {
             if (recordingWorkoutId != null) {
                 publishLiveState()
+                maybeCheckpointWorkout()
                 handler.postDelayed(this, 1000L)
             }
         }
@@ -314,13 +318,10 @@ class StepService : Service(), SensorEventListener {
         startForegroundCompat(workoutActive = false)
         sensorManager = getSystemService(SensorManager::class.java)
         val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-        if (stepSensor == null) {
-            // TODO(ui): devices without the sensor must be told clearly in
-            // the app; for now just stop quietly instead of crashing.
-            stopSelf()
-            return
+        hasStepSensor = stepSensor != null
+        if (stepSensor != null) {
+            sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
         }
-        sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
         // Live settings cache + tracking gate: if counting is paused in
         // Settings, this service (e.g. started from BOOT_COMPLETED) stops
         // itself. A workout in progress is never interrupted by the gate.
@@ -410,6 +411,12 @@ class StepService : Service(), SensorEventListener {
             ACTION_STOP_SERVICE -> {
                 // Never kill an in-progress workout via the tracking toggle.
                 if (recordingWorkoutId == null) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+            else -> {
+                if (!hasStepSensor && recordingWorkoutId == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
@@ -790,38 +797,85 @@ class StepService : Service(), SensorEventListener {
         }
     }
 
+    private fun maybeCheckpointWorkout(force: Boolean = false) {
+        val workoutId = recordingWorkoutId ?: return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCheckpointAtMillis < CHECKPOINT_INTERVAL_MS) return
+        lastCheckpointAtMillis = now
+        val generation = workoutGeneration.get()
+        val distance = workoutDistanceMeters
+        val moving = movingSecondsNow(now)
+        val total = elapsedSecondsNow(now)
+        val steps = workoutSteps
+        scope.launch {
+            if (workoutGeneration.get() != generation || recordingWorkoutId != workoutId) return@launch
+            runCatching {
+                (application as RutaApp).container.workoutRepository.checkpointWorkout(
+                    workoutId = workoutId,
+                    distanceMeters = distance,
+                    durationSeconds = moving,
+                    totalDurationSeconds = total,
+                    steps = steps,
+                )
+            }
+        }
+    }
+
     private fun startWorkoutRecording(intent: Intent) {
         val workoutId = intent.getLongExtra(EXTRA_WORKOUT_ID, -1L)
         if (workoutId < 0L) return
+        val startedAt = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+        val isResume = intent.getBooleanExtra(EXTRA_RESUME_CHECKPOINT, false)
+        val resumedDistance = if (isResume) intent.getDoubleExtra(EXTRA_RESUME_DISTANCE, 0.0).coerceAtLeast(0.0) else 0.0
+        val resumedMoving = if (isResume) intent.getLongExtra(EXTRA_RESUME_MOVING_SECONDS, 0L).coerceAtLeast(0L) else 0L
+        val resumedTotal = if (isResume) intent.getLongExtra(EXTRA_RESUME_TOTAL_SECONDS, 0L).coerceAtLeast(0L) else 0L
+        val resumedSteps = if (isResume) intent.getLongExtra(EXTRA_RESUME_STEPS, 0L).coerceAtLeast(0L) else 0L
+        val resumedSeq = if (isResume) intent.getIntExtra(EXTRA_RESUME_SEQ, 0).coerceAtLeast(0) else 0
+        val hasLastCoord = isResume && intent.hasExtra(EXTRA_RESUME_LAT) && intent.hasExtra(EXTRA_RESUME_LON)
+        val resumedLat = if (hasLastCoord) intent.getDoubleExtra(EXTRA_RESUME_LAT, 0.0) else null
+        val resumedLon = if (hasLastCoord) intent.getDoubleExtra(EXTRA_RESUME_LON, 0.0) else null
+        val resumedPointAt = if (isResume) intent.getLongExtra(EXTRA_RESUME_POINT_AT, 0L).coerceAtLeast(0L) else 0L
+        val now = System.currentTimeMillis()
         synchronized(stateLock) {
             workoutGeneration.incrementAndGet()
             recordingWorkoutId = workoutId
             workoutMode = intent.getStringExtra(EXTRA_MODE) ?: "walk"
-            workoutStartedAtMillis = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
-            accumulatedPausedMillis = 0L
+            workoutStartedAtMillis = startedAt
+            // When resuming after a process kill, treat time spent offline as paused
+            // so elapsed clock picks up seamlessly from the last checkpoint.
+            accumulatedPausedMillis = if (isResume) {
+                (now - startedAt - resumedTotal * 1000L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
             pausedAtMillis = 0L
-            workoutDistanceMeters = 0.0
-            workoutSteps = 0L
-            routeSeq = 0
-            lastAcceptedPointAtMillis = 0L
+            workoutDistanceMeters = resumedDistance
+            workoutSteps = resumedSteps
+            routeSeq = resumedSeq
+            lastAcceptedPointAtMillis = resumedPointAt
             lastGpsFixTimeMillis = 0L
-            lastLatitude = null
-            lastLongitude = null
+            lastLatitude = resumedLat
+            lastLongitude = resumedLon
             openBreakId = null
             breakDropInFlight = false
             pauseAnchorLatitude = null
             pauseAnchorLongitude = null
-            autoBreakClosedMillis = 0L
+            autoBreakClosedMillis = if (isResume) {
+                ((resumedTotal - resumedMoving) * 1000L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
             openAutoBreakStartedAtMillis = null
-            lastAnnouncedKm = 0
-            weatherRequested = false
+            lastAnnouncedKm = (resumedDistance / 1000.0).toInt()
+            weatherRequested = isResume
             workoutTemperatureC = null
             workoutHumidityPercent = null
             workoutWindKph = null
             lastAccuracyMeters = null
-            lastFixLatitude = null
-            lastFixLongitude = null
-            lastFixTimeMillis = 0L
+            lastFixLatitude = resumedLat
+            lastFixLongitude = resumedLon
+            lastFixTimeMillis = resumedPointAt
+            lastCheckpointAtMillis = 0L
         }
         stationaryTracker.reset()
         autoResumeDetector.reset()
@@ -851,6 +905,7 @@ class StepService : Service(), SensorEventListener {
             speak("Break started")
         }
         publishLiveState(isPaused = true)
+        maybeCheckpointWorkout(force = true)
     }
 
     private fun resumeWorkoutRecording() {
@@ -867,6 +922,7 @@ class StepService : Service(), SensorEventListener {
         startLocationUpdates()
         startForegroundCompat(workoutActive = true, paused = false)
         publishLiveState(isPaused = false)
+        maybeCheckpointWorkout(force = true)
     }
 
     private fun stopWorkoutRecording() {
@@ -1079,20 +1135,22 @@ class StepService : Service(), SensorEventListener {
     private fun startForegroundCompat(workoutActive: Boolean, paused: Boolean = false) {
         val notification = buildNotification(workoutActive, paused)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val type = if (workoutActive) {
-                // Location FGS type is only legal with the fine-location grant.
-                val fineGranted = ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                ) == PackageManager.PERMISSION_GRANTED
-                if (fineGranted) {
+            val activityGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACTIVITY_RECOGNITION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val fineGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val type = when {
+                workoutActive && fineGranted && activityGranted && hasStepSensor ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                } else {
+                workoutActive && fineGranted ->
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                else ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-                }
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
             }
             startForeground(NOTIFICATION_ID, notification, type)
         } else {
@@ -1109,6 +1167,7 @@ class StepService : Service(), SensorEventListener {
         private const val MAX_ACCURACY_METERS = 25f
         private const val MAX_SEGMENT_METERS = 150.0
         private const val MAX_SPEED_MPS = 8.0
+        private const val CHECKPOINT_INTERVAL_MS = 10_000L
 
         const val ACTION_START_WORKOUT = "com.omersusin.ruta.action.START_WORKOUT"
         const val ACTION_PAUSE_WORKOUT = "com.omersusin.ruta.action.PAUSE_WORKOUT"
@@ -1120,6 +1179,15 @@ class StepService : Service(), SensorEventListener {
         private const val EXTRA_WORKOUT_ID = "workoutId"
         private const val EXTRA_STARTED_AT = "startedAtMillis"
         private const val EXTRA_MODE = "workoutMode"
+        private const val EXTRA_RESUME_CHECKPOINT = "resumeCheckpoint"
+        private const val EXTRA_RESUME_DISTANCE = "resumeDistance"
+        private const val EXTRA_RESUME_MOVING_SECONDS = "resumeMovingSeconds"
+        private const val EXTRA_RESUME_TOTAL_SECONDS = "resumeTotalSeconds"
+        private const val EXTRA_RESUME_STEPS = "resumeSteps"
+        private const val EXTRA_RESUME_SEQ = "resumeSeq"
+        private const val EXTRA_RESUME_LAT = "resumeLat"
+        private const val EXTRA_RESUME_LON = "resumeLon"
+        private const val EXTRA_RESUME_POINT_AT = "resumePointAt"
 
         /** Shared with the UI (same process by design). */
         val liveState = MutableStateFlow(LiveWorkoutState())
@@ -1144,6 +1212,42 @@ class StepService : Service(), SensorEventListener {
                     putExtra(EXTRA_WORKOUT_ID, workoutId)
                     putExtra(EXTRA_STARTED_AT, startedAtMillis)
                     putExtra(EXTRA_MODE, mode)
+                },
+            )
+        }
+
+        fun resumeWorkoutFromCheckpoint(
+            context: Context,
+            workoutId: Long,
+            startedAtMillis: Long,
+            mode: String,
+            distanceMeters: Double,
+            movingSeconds: Long,
+            totalSeconds: Long,
+            steps: Long,
+            lastSeq: Int,
+            lastLatitude: Double?,
+            lastLongitude: Double?,
+            lastPointAtMillis: Long,
+        ) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, StepService::class.java).apply {
+                    action = ACTION_START_WORKOUT
+                    putExtra(EXTRA_WORKOUT_ID, workoutId)
+                    putExtra(EXTRA_STARTED_AT, startedAtMillis)
+                    putExtra(EXTRA_MODE, mode)
+                    putExtra(EXTRA_RESUME_CHECKPOINT, true)
+                    putExtra(EXTRA_RESUME_DISTANCE, distanceMeters)
+                    putExtra(EXTRA_RESUME_MOVING_SECONDS, movingSeconds)
+                    putExtra(EXTRA_RESUME_TOTAL_SECONDS, totalSeconds)
+                    putExtra(EXTRA_RESUME_STEPS, steps)
+                    putExtra(EXTRA_RESUME_SEQ, lastSeq)
+                    if (lastLatitude != null && lastLongitude != null) {
+                        putExtra(EXTRA_RESUME_LAT, lastLatitude)
+                        putExtra(EXTRA_RESUME_LON, lastLongitude)
+                    }
+                    putExtra(EXTRA_RESUME_POINT_AT, lastPointAtMillis)
                 },
             )
         }
