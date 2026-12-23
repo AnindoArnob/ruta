@@ -1452,11 +1452,11 @@ private fun MarkerRow(
     val tokens = RutaThemeTokens.extended
     val locale = LocalConfiguration.current.locales[0]
     var draft by remember(marker.id, marker.note) { mutableStateOf(marker.note ?: "") }
-    val photo by androidx.compose.runtime.produceState<Bitmap?>(initialValue = null, marker.photoPath) {
+    val photo = androidx.compose.runtime.produceState<Bitmap?>(initialValue = null, marker.photoPath) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             marker.photoPath?.let { runCatching { decodeSampledBitmap(it) }.getOrNull() }
         }
-    }
+    }.value
     val timeText = if (fromStartMinutes > 0) {
         stringResource(
             R.string.history_marker_time_offset,
