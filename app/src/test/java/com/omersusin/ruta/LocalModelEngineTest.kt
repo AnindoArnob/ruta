@@ -80,4 +80,29 @@ class LocalModelEngineTest {
         assertTrue(data.contains("goalSteps"))
         assertTrue(data.contains("Use only the numbers"))
     }
+
+    @Test
+    fun formatThrowableIncludesTypeWhenMessageMissing() {
+        val npe = NullPointerException()
+        assertEquals(
+            "Could not initialize Gemini Nano (NullPointerException)",
+            LocalModelEngine.formatThrowable(npe, "Could not initialize Gemini Nano"),
+        )
+        val withMsg = IllegalStateException("AICore missing")
+        assertEquals(
+            "IllegalStateException: AICore missing",
+            LocalModelEngine.formatThrowable(withMsg, "Init failed"),
+        )
+    }
+
+    @Test
+    fun resolveDiscoveredEnginesPreservesDiagnosticDetail() {
+        val discovered = LocalModelEngine.resolveDiscoveredEngines(
+            installedPackages = setOf("com.google.android.aicore"),
+            geminiNanoStatus = LocalModelStatus.UNAVAILABLE,
+            geminiNanoDetail = "Init failed (NullPointerException)",
+        )
+        assertEquals(1, discovered.size)
+        assertEquals("Init failed (NullPointerException)", discovered.first().detail)
+    }
 }

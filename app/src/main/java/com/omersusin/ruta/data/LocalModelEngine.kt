@@ -34,6 +34,7 @@ data class LocalEngineInfo(
     val packageName: String,
     val status: LocalModelStatus,
     val usableInApp: Boolean,
+    val detail: String? = null,
 )
 
 /**
@@ -92,6 +93,7 @@ object LocalModelEngine {
     internal fun resolveDiscoveredEngines(
         installedPackages: Set<String>,
         geminiNanoStatus: LocalModelStatus?,
+        geminiNanoDetail: String? = null,
     ): List<LocalEngineInfo> {
         val result = mutableListOf<LocalEngineInfo>()
         KNOWN_ENGINES.forEach { engine ->
@@ -107,6 +109,7 @@ object LocalModelEngine {
                         usableInApp = effectiveStatus == LocalModelStatus.READY ||
                             effectiveStatus == LocalModelStatus.DOWNLOADABLE ||
                             effectiveStatus == LocalModelStatus.DOWNLOADING,
+                        detail = geminiNanoDetail?.takeIf { it.isNotBlank() },
                     )
                 }
             } else if (installed) {
@@ -134,10 +137,16 @@ object LocalModelEngine {
         }
     }
 
+    internal fun formatThrowable(error: Throwable, fallback: String): String {
+        val message = error.message?.takeIf { it.isNotBlank() }
+        val type = error::class.java.simpleName.ifBlank { "Error" }
+        return if (message != null) "$type: $message" else "$fallback ($type)"
+    }
+
     private fun formatGenAiError(error: GenAiException): String {
         val message = error.message?.takeIf { it.isNotBlank() }
         return when {
-            message == null -> "On-device AI error"
+            message == null -> "On-device AI error (GenAiException)"
             message.contains("BACKGROUND", ignoreCase = true) ->
                 "Keep Ruta open while using Gemini Nano"
             else -> message
@@ -172,24 +181,26 @@ object LocalModelEngine {
         val installed = withContext(Dispatchers.IO) {
             findInstalledKnownPackages(context)
         }
-        val geminiStatus = probeGeminiNanoStatus()
-        return resolveDiscoveredEngines(installed, geminiStatus)
+        val (geminiStatus, geminiDetail) = probeGeminiNanoStatus()
+        return resolveDiscoveredEngines(installed, geminiStatus, geminiDetail)
     }
 
-    private suspend fun probeGeminiNanoStatus(): LocalModelStatus {
+    private suspend fun probeGeminiNanoStatus(): Pair<LocalModelStatus, String?> {
         val model = try {
             Generation.getClient()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            return LocalModelStatus.UNAVAILABLE
+        } catch (e: Exception) {
+            return LocalModelStatus.UNAVAILABLE to formatThrowable(e, "Init failed")
         }
         return try {
-            mapFeatureStatus(model.checkStatus())
+            mapFeatureStatus(model.checkStatus()) to null
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            LocalModelStatus.UNAVAILABLE
+        } catch (e: GenAiException) {
+            LocalModelStatus.UNAVAILABLE to formatGenAiError(e)
+        } catch (e: Exception) {
+            LocalModelStatus.UNAVAILABLE to formatThrowable(e, "Status check failed")
         } finally {
             runCatching { model.close() }
         }
@@ -201,7 +212,12 @@ object LocalModelEngine {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return Result.failure(e)
+            return Result.failure(
+                AiInsightsClient.AiException(
+                    0,
+                    formatThrowable(e, "Could not initialize Gemini Nano"),
+                ),
+            )
         }
         return try {
             when (mapFeatureStatus(model.checkStatus())) {
@@ -233,7 +249,9 @@ object LocalModelEngine {
         } catch (e: GenAiException) {
             Result.failure(AiInsightsClient.AiException(0, formatGenAiError(e)))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(
+                AiInsightsClient.AiException(0, formatThrowable(e, "Download failed")),
+            )
         } finally {
             runCatching { model.close() }
         }
@@ -247,7 +265,7 @@ object LocalModelEngine {
         } catch (e: Exception) {
             throw AiInsightsClient.AiException(
                 0,
-                e.message ?: "Could not initialize Gemini Nano",
+                formatThrowable(e, "Could not initialize Gemini Nano"),
             )
         }
         return try {
@@ -282,7 +300,7 @@ object LocalModelEngine {
         } catch (e: Exception) {
             throw AiInsightsClient.AiException(
                 0,
-                e.message ?: "On-device generation failed",
+                formatThrowable(e, "On-device generation failed"),
             )
         } finally {
             runCatching { model.close() }

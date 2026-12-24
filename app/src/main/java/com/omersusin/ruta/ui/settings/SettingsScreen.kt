@@ -794,6 +794,13 @@ fun SettingsContent(
                                                 tokens.muted
                                             },
                                         )
+                                        if (!engine.detail.isNullOrBlank()) {
+                                            Text(
+                                                text = engine.detail,
+                                                style = RutaType.small,
+                                                color = tokens.muted,
+                                            )
+                                        }
                                     }
                                 }
                             }
