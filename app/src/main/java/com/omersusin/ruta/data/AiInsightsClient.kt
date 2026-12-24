@@ -71,6 +71,14 @@ object AiInsightsClient {
         ),
     )
 
+    const val LOCAL_PROVIDER_ID = "local_gemini_nano"
+    const val LOCAL_PROVIDER_NAME = "Gemini Nano (on-device)"
+
+    fun isLocalProvider(id: String): Boolean = id == LOCAL_PROVIDER_ID
+
+    fun displayNameFor(id: String): String =
+        if (isLocalProvider(id)) LOCAL_PROVIDER_NAME else providerById(id).displayName
+
     fun providerById(id: String): Provider =
         PROVIDERS.firstOrNull { it.id == id } ?: PROVIDERS.first()
 

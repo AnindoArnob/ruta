@@ -205,6 +205,11 @@ private fun RutaRoot(
     var aiGenerating by remember { mutableStateOf(false) }
     var aiStatusText by remember { mutableStateOf<String?>(null) }
     var aiModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var localEngines by remember {
+        mutableStateOf<List<com.omersusin.ruta.data.LocalEngineInfo>>(emptyList())
+    }
+    var localAiScanning by remember { mutableStateOf(false) }
+    var localAiDownloading by remember { mutableStateOf(false) }
 
     // Refresh the home widget whenever the app comes to the foreground.
     LaunchedEffect(Unit) {
@@ -1109,8 +1114,61 @@ private fun RutaRoot(
         }
     }
 
+    fun scanLocalModels() {
+        if (localAiScanning) return
+        scope.launch {
+            localAiScanning = true
+            try {
+                localEngines = com.omersusin.ruta.data.LocalModelEngine.discover(context)
+            } finally {
+                localAiScanning = false
+            }
+        }
+    }
+
+    fun downloadGeminiNano() {
+        if (localAiDownloading) return
+        scope.launch {
+            localAiDownloading = true
+            aiStatusText = resources.getString(R.string.settings_ai_local_downloading_mb, 0)
+            try {
+                val result = com.omersusin.ruta.data.LocalModelEngine.downloadGeminiNano { bytes ->
+                    val mb = (bytes / (1024L * 1024L)).toInt()
+                    aiStatusText = resources.getString(R.string.settings_ai_local_downloading_mb, mb)
+                }
+                result.fold(
+                    onSuccess = {
+                        aiStatusText = resources.getString(R.string.settings_ai_local_download_done)
+                        scanLocalModels()
+                    },
+                    onFailure = { error ->
+                        aiStatusText = resources.getString(
+                            R.string.settings_ai_local_download_failed,
+                            error.message ?: resources.getString(R.string.common_unknown_error),
+                        )
+                    },
+                )
+            } finally {
+                localAiDownloading = false
+            }
+        }
+    }
+
+    LaunchedEffect(screen) {
+        if (screen == RutaScreen.SETTINGS) {
+            scanLocalModels()
+        }
+    }
+
     fun saveAiConfig(providerId: String, model: String, keyPlain: String) {
         scope.launch {
+            if (com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(providerId)) {
+                settingsRepository.setAiConfig(providerId, "gemini-nano", settings.aiKeyCipher)
+                aiModels = emptyList()
+                aiStatusText = resources.getString(R.string.settings_ai_local_saved)
+                scanLocalModels()
+                return@launch
+            }
             val cipher = if (keyPlain.isBlank()) {
                 settings.aiKeyCipher
             } else {
@@ -1155,6 +1213,11 @@ private fun RutaRoot(
         scope.launch {
             aiStatusText = resources.getString(R.string.ai_testing)
             try {
+                if (com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(providerId)) {
+                    com.omersusin.ruta.data.LocalModelEngine.testConnection()
+                    aiStatusText = resources.getString(R.string.settings_ai_local_test_ok)
+                    return@launch
+                }
                 val key = keyPlain.ifBlank {
                     withContext(Dispatchers.IO) {
                         com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
@@ -1171,6 +1234,8 @@ private fun RutaRoot(
                     key,
                 )
                 aiStatusText = resources.getString(R.string.ai_connection_ok, provider.displayName)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
             } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
                 aiStatusText = error.message
             } catch (error: Exception) {
@@ -1187,23 +1252,29 @@ private fun RutaRoot(
         scope.launch {
             aiGenerating = true
             try {
-                val key = withContext(Dispatchers.IO) {
-                    com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
-                }
-                if (key.isNullOrBlank()) {
-                    aiText = insights.firstOrNull()?.body
-                    aiStatusText = resources.getString(R.string.ai_need_key)
-                    return@launch
-                }
-                // SEC-06 defense in depth: never build or send the payload
-                // without consent for this exact provider and payload
-                // version, even if a caller bypasses the Stats UI gate.
-                val consentValid = settings.aiConsentProvider == settings.aiProvider &&
-                    settings.aiConsentPayloadVersion ==
-                    com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION
-                if (!consentValid) {
-                    aiText = insights.firstOrNull()?.body
-                    return@launch
+                val isLocal =
+                    com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(settings.aiProvider)
+                var key = ""
+                if (!isLocal) {
+                    val decrypted = withContext(Dispatchers.IO) {
+                        com.omersusin.ruta.data.AiKeyStore.decrypt(settings.aiKeyCipher)
+                    }
+                    if (decrypted.isNullOrBlank()) {
+                        aiText = insights.firstOrNull()?.body
+                        aiStatusText = resources.getString(R.string.ai_need_key)
+                        return@launch
+                    }
+                    key = decrypted
+                    // SEC-06 defense in depth: never build or send the payload
+                    // without consent for this exact provider and payload
+                    // version, even if a caller bypasses the Stats UI gate.
+                    val consentValid = settings.aiConsentProvider == settings.aiProvider &&
+                        settings.aiConsentPayloadVersion ==
+                        com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION
+                    if (!consentValid) {
+                        aiText = insights.firstOrNull()?.body
+                        return@launch
+                    }
                 }
                 val payload = com.omersusin.ruta.data.AiInsightsClient.buildPayloadJson(
                     days = allDays,
@@ -1217,11 +1288,16 @@ private fun RutaRoot(
                     aiText = settings.aiCacheText
                     return@launch
                 }
-                val provider = com.omersusin.ruta.data.AiInsightsClient.providerById(settings.aiProvider)
-                val model = settings.aiModel.ifBlank { provider.defaultModel }
-                val reply = com.omersusin.ruta.data.AiInsightsClient.generate(
-                    provider, model, key, payload,
-                )
+                val reply = if (isLocal) {
+                    com.omersusin.ruta.data.LocalModelEngine.generate(payload)
+                } else {
+                    val provider =
+                        com.omersusin.ruta.data.AiInsightsClient.providerById(settings.aiProvider)
+                    val model = settings.aiModel.ifBlank { provider.defaultModel }
+                    com.omersusin.ruta.data.AiInsightsClient.generate(
+                        provider, model, key, payload,
+                    )
+                }
                 if (com.omersusin.ruta.data.AiInsightsClient.numbersGrounded(reply, payload)) {
                     aiText = reply
                     aiStatusText = null
@@ -1234,6 +1310,8 @@ private fun RutaRoot(
                         "Response contained unverified numbers",
                     )
                 }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
             } catch (error: com.omersusin.ruta.data.AiInsightsClient.AiException) {
                 aiText = insights.firstOrNull()?.body
                 aiStatusText = error.message
@@ -1945,9 +2023,12 @@ private fun RutaRoot(
                 settings.aiConsentPayloadVersion ==
                 com.omersusin.ruta.data.AiInsightsClient.PAYLOAD_VERSION,
             aiProviderName = com.omersusin.ruta.data.AiInsightsClient
-                .providerById(settings.aiProvider).displayName,
-            aiRetentionNote = com.omersusin.ruta.data.AiInsightsClient
+                .displayNameFor(settings.aiProvider),
+            aiRetentionNote = if (
+                com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(settings.aiProvider)
+            ) "" else com.omersusin.ruta.data.AiInsightsClient
                 .providerById(settings.aiProvider).retentionNote,
+            isLocalAi = com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(settings.aiProvider),
             onGenerateAiClick = { generateAiInsight() },
             onAiConsent = {
                 scope.launch {
@@ -2129,6 +2210,11 @@ private fun RutaRoot(
             onAiTest = { provider, model, key -> testAiConnection(provider, model, key) },
             aiModels = aiModels,
             onAiFetchModels = { provider, key -> fetchAiModels(provider, key) },
+            localEngines = localEngines,
+            localAiScanning = localAiScanning,
+            localAiDownloading = localAiDownloading,
+            onScanLocalModels = { scanLocalModels() },
+            onDownloadGeminiNano = { downloadGeminiNano() },
             onThemeModeChange = { mode ->
                 scope.launch { settingsRepository.setThemeMode(mode) }
             },

@@ -31,8 +31,8 @@ android {
         applicationId = "com.omersusin.ruta"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.1.9"
+        versionCode = 11
+        versionName = "0.1.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -106,6 +106,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.health.connect.client)
+    implementation(libs.mlkit.genai.prompt)
     // Nav/settings icons are hand-drawn Canvas glyphs in DHomeScreen.kt
     // (material-icons-core lacks History/Map/Tune); no icons-library dep.
 

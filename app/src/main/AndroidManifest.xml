@@ -29,6 +29,16 @@
     <!-- Health Connect: WRITE-ONLY steps (Ruta never reads other apps' data). -->
     <uses-permission android:name="android.permission.health.WRITE_STEPS" />
 
+    <!-- Package visibility (Android 11+) to discover built-in AI engines.
+         No runtime permission required. -->
+    <queries>
+        <package android:name="com.google.android.aicore" />
+        <package android:name="com.xiaomi.aicr" />
+        <package android:name="com.samsung.android.aicore" />
+        <package android:name="com.samsung.android.intellivoiceservice" />
+        <package android:name="com.huawei.hiai" />
+    </queries>
+
     <application
         android:name=".RutaApp"
         android:allowBackup="false"

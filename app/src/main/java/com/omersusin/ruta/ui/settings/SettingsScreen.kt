@@ -135,6 +135,11 @@ fun SettingsContent(
     onAiTest: (String, String, String) -> Unit = { _, _, _ -> },
     aiModels: List<String> = emptyList(),
     onAiFetchModels: (String, String) -> Unit = { _, _ -> },
+    localEngines: List<com.omersusin.ruta.data.LocalEngineInfo> = emptyList(),
+    localAiScanning: Boolean = false,
+    localAiDownloading: Boolean = false,
+    onScanLocalModels: () -> Unit = {},
+    onDownloadGeminiNano: () -> Unit = {},
     onThemeModeChange: (String) -> Unit = {},
 ) {
     val tokens = RutaThemeTokens.extended
@@ -645,8 +650,13 @@ fun SettingsContent(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
+                    val isLocalSelected =
+                        com.omersusin.ruta.data.AiInsightsClient.isLocalProvider(draftAiProvider)
                     Text(
-                        text = stringResource(R.string.settings_ai_desc),
+                        text = stringResource(
+                            if (isLocalSelected) R.string.settings_ai_local_desc
+                            else R.string.settings_ai_desc,
+                        ),
                         style = RutaType.small,
                         color = tokens.muted,
                     )
@@ -655,6 +665,33 @@ fun SettingsContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val localChipShape = RoundedCornerShape(percent = 50)
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(localChipShape)
+                                .background(if (isLocalSelected) tokens.ink else tokens.surface)
+                                .border(
+                                    1.dp,
+                                    if (isLocalSelected) tokens.ink else tokens.lineStrong,
+                                    localChipShape,
+                                )
+                                .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
+                                    haptics(RutaHaptic.Light)
+                                    draftAiProvider =
+                                        com.omersusin.ruta.data.AiInsightsClient.LOCAL_PROVIDER_ID
+                                    draftAiModel = "gemini-nano"
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_ai_local_chip),
+                                style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isLocalSelected) tokens.paper else tokens.ink,
+                                maxLines = 1,
+                            )
+                        }
                         com.omersusin.ruta.data.AiInsightsClient.PROVIDERS.forEach { provider ->
                             val selected = provider.id == draftAiProvider
                             val shape = RoundedCornerShape(percent = 50)
@@ -686,89 +723,184 @@ fun SettingsContent(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = draftAiKey,
-                        onValueChange = { draftAiKey = it },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.settings_ai_key),
-                                style = RutaType.small,
-                            )
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(
-                                    if (hasAiKey) R.string.settings_ai_key_saved
-                                    else R.string.settings_ai_key_placeholder,
-                                ),
-                                style = RutaType.small,
-                            )
-                        },
-                        textStyle = RutaType.body.copy(color = tokens.ink),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(RutaRadii.sm),
-                        colors = aiFieldColors(tokens),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = draftAiModel,
-                        onValueChange = { draftAiModel = it },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.settings_ai_model),
-                                style = RutaType.small,
-                            )
-                        },
-                        textStyle = RutaType.body.copy(color = tokens.ink),
-                        singleLine = true,
-                        shape = RoundedCornerShape(RutaRadii.sm),
-                        colors = aiFieldColors(tokens),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    FlowRow(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        InlineTextAction(
-                            text = stringResource(R.string.settings_ai_fetch_models),
-                            onClick = { onAiFetchModels(draftAiProvider, draftAiKey.trim()) },
-                        )
-                        if (aiModels.isNotEmpty()) {
-                            Box {
-                                InlineTextAction(
-                                    text = stringResource(R.string.settings_ai_pick_model),
-                                    onClick = { modelsMenuExpanded = true },
+                    if (isLocalSelected) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(RutaRadii.sm))
+                                .background(tokens.surface2)
+                                .border(1.dp, tokens.line, RoundedCornerShape(RutaRadii.sm))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_ai_local_engines_title),
+                                    style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                                    color = tokens.ink,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                DropdownMenu(
-                                    expanded = modelsMenuExpanded,
-                                    onDismissRequest = { modelsMenuExpanded = false },
-                                    modifier = Modifier.heightIn(max = 320.dp),
-                                    containerColor = tokens.surface,
-                                ) {
-                                    aiModels.take(150).forEach { model ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = model,
-                                                    style = RutaType.small,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            },
-                                            onClick = {
-                                                draftAiModel = model
-                                                modelsMenuExpanded = false
+                                InlineTextAction(
+                                    text = stringResource(
+                                        if (localAiScanning) R.string.settings_ai_local_scanning
+                                        else R.string.settings_ai_local_scan,
+                                    ),
+                                    onClick = {
+                                        if (!localAiScanning) onScanLocalModels()
+                                    },
+                                )
+                            }
+                            if (localEngines.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.settings_ai_local_none),
+                                    style = RutaType.small,
+                                    color = tokens.muted,
+                                )
+                            } else {
+                                localEngines.forEach { engine ->
+                                    val statusLabel = stringResource(
+                                        when (engine.status) {
+                                            com.omersusin.ruta.data.LocalModelStatus.READY ->
+                                                R.string.settings_ai_local_status_ready
+                                            com.omersusin.ruta.data.LocalModelStatus.DOWNLOADABLE ->
+                                                R.string.settings_ai_local_status_downloadable
+                                            com.omersusin.ruta.data.LocalModelStatus.DOWNLOADING ->
+                                                R.string.settings_ai_local_status_downloading
+                                            com.omersusin.ruta.data.LocalModelStatus.SYSTEM_ONLY ->
+                                                R.string.settings_ai_local_status_system_only
+                                            com.omersusin.ruta.data.LocalModelStatus.UNAVAILABLE ->
+                                                R.string.settings_ai_local_status_unavailable
+                                        },
+                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = engine.name,
+                                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                                            color = tokens.ink,
+                                        )
+                                        Text(
+                                            text = "${engine.packageName} · $statusLabel",
+                                            style = RutaType.small,
+                                            color = if (engine.status == com.omersusin.ruta.data.LocalModelStatus.READY) {
+                                                tokens.ink
+                                            } else {
+                                                tokens.muted
                                             },
                                         )
                                     }
                                 }
                             }
+                            Text(
+                                text = stringResource(R.string.settings_ai_local_footer_note),
+                                style = RutaType.small,
+                                color = tokens.muted,
+                            )
+                        }
+                        val geminiEngine = localEngines.firstOrNull {
+                            it.id == com.omersusin.ruta.data.AiInsightsClient.LOCAL_PROVIDER_ID
+                        }
+                        if (geminiEngine?.status == com.omersusin.ruta.data.LocalModelStatus.DOWNLOADABLE &&
+                            !localAiDownloading
+                        ) {
+                            Spacer(Modifier.height(8.dp))
+                            RutaButton(
+                                text = stringResource(R.string.settings_ai_local_download),
+                                onClick = onDownloadGeminiNano,
+                                variant = RutaButtonVariant.Outline,
+                            )
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = draftAiKey,
+                            onValueChange = { draftAiKey = it },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.settings_ai_key),
+                                    style = RutaType.small,
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(
+                                        if (hasAiKey) R.string.settings_ai_key_saved
+                                        else R.string.settings_ai_key_placeholder,
+                                    ),
+                                    style = RutaType.small,
+                                )
+                            },
+                            textStyle = RutaType.body.copy(color = tokens.ink),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(RutaRadii.sm),
+                            colors = aiFieldColors(tokens),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = draftAiModel,
+                            onValueChange = { draftAiModel = it },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.settings_ai_model),
+                                    style = RutaType.small,
+                                )
+                            },
+                            textStyle = RutaType.body.copy(color = tokens.ink),
+                            singleLine = true,
+                            shape = RoundedCornerShape(RutaRadii.sm),
+                            colors = aiFieldColors(tokens),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(
+                            verticalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            InlineTextAction(
+                                text = stringResource(R.string.settings_ai_fetch_models),
+                                onClick = { onAiFetchModels(draftAiProvider, draftAiKey.trim()) },
+                            )
+                            if (aiModels.isNotEmpty()) {
+                                Box {
+                                    InlineTextAction(
+                                        text = stringResource(R.string.settings_ai_pick_model),
+                                        onClick = { modelsMenuExpanded = true },
+                                    )
+                                    DropdownMenu(
+                                        expanded = modelsMenuExpanded,
+                                        onDismissRequest = { modelsMenuExpanded = false },
+                                        modifier = Modifier.heightIn(max = 320.dp),
+                                        containerColor = tokens.surface,
+                                    ) {
+                                        aiModels.take(150).forEach { model ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = model,
+                                                        style = RutaType.small,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    draftAiModel = model
+                                                    modelsMenuExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     RutaButton(
                         text = stringResource(R.string.settings_ai_save),
                         onClick = {
@@ -792,7 +924,7 @@ fun SettingsContent(
                                 variant = RutaButtonVariant.Outline,
                             )
                         }
-                        if (hasAiKey) {
+                        if (!isLocalSelected && hasAiKey) {
                             Box(modifier = Modifier.weight(1f)) {
                                 RutaButton(
                                     text = stringResource(R.string.settings_ai_clear),

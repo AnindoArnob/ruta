@@ -128,6 +128,7 @@ fun StatsContent(
     aiConsentGiven: Boolean = false,
     aiProviderName: String = "Groq",
     aiRetentionNote: String = "",
+    isLocalAi: Boolean = false,
     onGenerateAiClick: () -> Unit = {},
     onAiConsent: () -> Unit = {},
     onOpenAiSettingsClick: () -> Unit = {},
@@ -529,15 +530,16 @@ fun StatsContent(
                     }
                 }
 
-                // BYOK AI commentary card.
+                // BYOK or on-device AI commentary card.
                 AiCommentaryCard(
                     aiText = aiText,
                     aiGenerating = aiGenerating,
                     hasAiKey = hasAiKey,
+                    isLocalAi = isLocalAi,
                     aiProviderName = aiProviderName,
                     onOpenAiSettingsClick = onOpenAiSettingsClick,
                     onGenerateClick = {
-                        if (aiConsentGiven) onGenerateAiClick() else showAiConsent = true
+                        if (isLocalAi || aiConsentGiven) onGenerateAiClick() else showAiConsent = true
                     },
                 )
 
@@ -1182,6 +1184,7 @@ private fun AiCommentaryCard(
     aiText: String?,
     aiGenerating: Boolean,
     hasAiKey: Boolean,
+    isLocalAi: Boolean = false,
     aiProviderName: String,
     onOpenAiSettingsClick: () -> Unit,
     onGenerateClick: () -> Unit,
@@ -1212,11 +1215,14 @@ private fun AiCommentaryCard(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = stringResource(R.string.stats_ai_footer, aiProviderName),
+                    text = stringResource(
+                        if (isLocalAi) R.string.stats_ai_local_footer else R.string.stats_ai_footer,
+                        aiProviderName,
+                    ),
                     style = RutaType.small,
                     color = tokens.muted,
                 )
-            } else if (!hasAiKey) {
+            } else if (!hasAiKey && !isLocalAi) {
                 Text(
                     text = stringResource(R.string.stats_ai_no_key_body),
                     style = RutaType.small,
@@ -1232,7 +1238,10 @@ private fun AiCommentaryCard(
                 )
             } else {
                 Text(
-                    text = stringResource(R.string.stats_ai_key_body, aiProviderName),
+                    text = stringResource(
+                        if (isLocalAi) R.string.stats_ai_local_body else R.string.stats_ai_key_body,
+                        aiProviderName,
+                    ),
                     style = RutaType.small,
                     color = tokens.muted,
                 )
