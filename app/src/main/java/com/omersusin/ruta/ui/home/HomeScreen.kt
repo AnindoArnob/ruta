@@ -240,6 +240,7 @@ fun HomeContent(
     var sheetHeightDp by remember { mutableFloatStateOf(-1f) }
     var defaultHeightDp by remember { mutableFloatStateOf(-1f) }
     var dragging by remember { mutableStateOf(false) }
+    var animating by remember { mutableStateOf(false) }
     var snapSignal by remember { mutableIntStateOf(0) }
     var navHeightPx by remember { mutableIntStateOf(0) }
     var metersPerPixel by remember { mutableStateOf<Double?>(null) }
@@ -256,18 +257,23 @@ fun HomeContent(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(tokens.paper)) {
         val density = LocalDensity.current
         val pxPerDp = density.density
-        val panelMaxHeight = maxHeight * 0.62f
-        val contentMaxHeight = (panelMaxHeight - 44.dp).coerceAtLeast(0.dp)
         val navHeightDp = with(density) { navHeightPx.toDp() }
+        val panelMaxHeight = (maxHeight - navHeightDp).coerceAtLeast(0.dp) * 0.68f
+        val contentMaxHeight = (panelMaxHeight - 44.dp).coerceAtLeast(0.dp)
         val collapsedHeight = 44.dp + navHeightDp
-        val measuringDefault = defaultHeightDp <= 0f
-        val defaultHeight = if (measuringDefault) {
+        val defaultHeight = if (defaultHeightDp <= 0f) {
             (panelMaxHeight + navHeightDp).coerceAtMost(maxHeight)
         } else {
-            defaultHeightDp.dp.coerceAtMost(maxHeight)
+            defaultHeightDp.dp.coerceIn(collapsedHeight, maxHeight)
         }
         val statsHeight = maxHeight
-        val sheetHeight = if (sheetHeightDp < 0f) defaultHeight.value else sheetHeightDp
+        val useNaturalDefaultHeight =
+            sheetState == HomeSheetState.Default && !dragging && !animating
+        val sheetHeight = if (useNaturalDefaultHeight || sheetHeightDp < 0f) {
+            defaultHeight.value
+        } else {
+            sheetHeightDp
+        }
 
         fun snapToNearest() {
             val current = if (sheetHeightDp < 0f) defaultHeight.value else sheetHeightDp
@@ -289,24 +295,33 @@ fun HomeContent(
             statsHeight,
             dragging,
             reducedMotion,
-            measuringDefault,
         ) {
-            if (measuringDefault) return@LaunchedEffect
             if (dragging) return@LaunchedEffect
             val target = when (sheetState) {
                 HomeSheetState.Map -> collapsedHeight
                 HomeSheetState.Default -> defaultHeight
                 HomeSheetState.Stats -> statsHeight
             }.value.coerceIn(collapsedHeight.value, statsHeight.value)
-            if (sheetHeightDp < 0f || reducedMotion) {
+            if (
+                sheetHeightDp < 0f ||
+                reducedMotion ||
+                (sheetState == HomeSheetState.Default && snapSignal == 0) ||
+                abs(sheetHeightDp - target) < 1f
+            ) {
                 sheetHeightDp = target
+                animating = false
             } else {
-                animate(
-                    initialValue = sheetHeightDp,
-                    targetValue = target,
-                    animationSpec = tween(RutaMotion.ScreenInMs, easing = RutaMotion.Ease),
-                ) { value, _ ->
-                    sheetHeightDp = value
+                animating = true
+                try {
+                    animate(
+                        initialValue = sheetHeightDp,
+                        targetValue = target,
+                        animationSpec = tween(RutaMotion.ScreenInMs, easing = RutaMotion.Ease),
+                    ) { value, _ ->
+                        sheetHeightDp = value
+                    }
+                } finally {
+                    animating = false
                 }
             }
         }
@@ -412,14 +427,17 @@ fun HomeContent(
         }
 
         RutaSheet(
+            overlap = 0.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .then(
-                    if (measuringDefault) Modifier else Modifier.height(sheetHeight.dp),
+                    if (useNaturalDefaultHeight) Modifier else Modifier.height(sheetHeight.dp),
                 )
                 .onSizeChanged { size ->
-                    if (measuringDefault) {
-                        defaultHeightDp = size.height / pxPerDp + RutaRadii.sheet.value
+                    if (useNaturalDefaultHeight && size.height > 0) {
+                        val measured = size.height / pxPerDp
+                        defaultHeightDp = measured
+                        sheetHeightDp = measured
                     }
                 }
                 .pointerInput(Unit) {
@@ -431,7 +449,7 @@ fun HomeContent(
                 },
         ) {
             Column(
-                modifier = if (measuringDefault) {
+                modifier = if (useNaturalDefaultHeight) {
                     Modifier.fillMaxWidth()
                 } else {
                     Modifier.fillMaxSize()
@@ -468,7 +486,10 @@ fun HomeContent(
                         }
                         .pointerInput(collapsedHeight, defaultHeight, statsHeight) {
                             detectVerticalDragGestures(
-                                onDragStart = { dragging = true },
+                                onDragStart = {
+                                    if (sheetHeightDp < 0f) sheetHeightDp = defaultHeight.value
+                                    dragging = true
+                                },
                                 onDragEnd = {
                                     dragging = false
                                     snapToNearest()
@@ -504,7 +525,7 @@ fun HomeContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (measuringDefault) {
+                            if (useNaturalDefaultHeight) {
                                 Modifier.heightIn(max = contentMaxHeight)
                             } else {
                                 Modifier.weight(1f)
@@ -823,7 +844,7 @@ private fun HomeMapLabels(
         MapAttributionChip(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = (sheetHeight - 4.dp).coerceAtLeast(0.dp)),
+                .padding(end = 12.dp, bottom = sheetHeight + 10.dp),
         )
     }
 }
