@@ -33,7 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as RutaApp).container
         setContent {
             val topSettings by container.settingsRepository.settings
-                .collectAsState(initial = com.omersusin.ruta.data.RutaSettings())
+                .collectAsStateWithLifecycle(initialValue = com.omersusin.ruta.data.RutaSettings())
             val themeChoice = com.omersusin.ruta.data.resolveThemeChoice(
                 topSettings.themeMode,
                 androidx.compose.foundation.isSystemInDarkTheme(),
@@ -243,7 +243,7 @@ private fun RutaRoot(
 
     val settings by remember(settingsRepository) {
         settingsRepository.settings
-    }.collectAsState(initial = RutaSettings())
+    }.collectAsStateWithLifecycle(initialValue = RutaSettings())
 
     // Opt-in hourly reminder alarm follows its toggle.
     LaunchedEffect(settings.hourlyReminderEnabled) {
@@ -395,22 +395,22 @@ private fun RutaRoot(
     val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
     val todaySteps by remember(stepRepository, today) {
         stepRepository.observeTodaySteps(today.toEpochDay())
-    }.collectAsState(initial = 0L)
+    }.collectAsStateWithLifecycle(initialValue = 0L)
     val todayHourlySteps by remember(stepRepository, today) {
         stepRepository.observeHourlyForDay(today.toEpochDay())
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val weekSteps by remember(stepRepository, monday) {
         stepRepository.observeWeekSteps(monday.toEpochDay())
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
     // Today screen strip is a rolling 7 days ending today, not the calendar week.
     val lastSevenDaysSteps by remember(stepRepository, today) {
         stepRepository.observeStepsBetween(today.toEpochDay() - 6, today.toEpochDay())
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
 
     val lastRawSensorValue by remember(stepRepository) {
         stepRepository.observeLastRawSensorValue()
-    }.collectAsState(initial = null)
-    val nowPlaying by NowPlayingListenerService.state.collectAsState()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val nowPlaying by NowPlayingListenerService.state.collectAsStateWithLifecycle()
     val nowPlayingAccessGranted = remember(screen, settings.showNowPlaying) {
         NotificationManagerCompat.getEnabledListenerPackages(context)
             .contains(context.packageName)
@@ -427,10 +427,10 @@ private fun RutaRoot(
     }
     val stats by remember(statsRepository, settings.goalSteps, restDays, settings.strideMeters) {
         statsRepository.observeStats(settings.goalSteps, restDays, settings.strideMeters)
-    }.collectAsState(initial = null)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val allDays by remember(stepRepository) {
         stepRepository.observeAllDays()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val allStepsByDay = remember(allDays) { allDays.associate { it.epochDay to it.steps } }
     // History paging is its own state so the archive keeps the month the
     // owner was reading while Stats may sit on another one.
@@ -448,50 +448,50 @@ private fun RutaRoot(
             yearMonth.atDay(1).toEpochDay(),
             yearMonth.atEndOfMonth().toEpochDay(),
         )
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val prevMonthSteps by remember(stepRepository, yearMonth) {
         val prev = yearMonth.minusMonths(1)
         stepRepository.observeStepsBetween(
             prev.atDay(1).toEpochDay(),
             prev.atEndOfMonth().toEpochDay(),
         )
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val manualDays by remember(stepRepository) {
         stepRepository.observeManualDays()
-    }.collectAsState(initial = emptySet())
+    }.collectAsStateWithLifecycle(initialValue = emptySet())
     val yearSteps by remember(stepRepository, yearMonth) {
         stepRepository.observeStepsBetween(
             yearMonth.atDay(1).withDayOfYear(1).toEpochDay(),
             yearMonth.atDay(1).withDayOfYear(1).plusYears(1).minusDays(1).toEpochDay(),
         )
-    }.collectAsState(initial = emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
 
     val latestRouteEntities by remember(workoutRepository) {
         workoutRepository.observeLatestFinishedRoutePoints()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val latestRoutePoints = remember(latestRouteEntities) {
         GeoMath.simplified(latestRouteEntities, 15.0)
             .map { LatLng(it.latitude, it.longitude) }
     }
     val latestBreakEntities by remember(workoutRepository) {
         workoutRepository.observeLatestFinishedBreakMarkers()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val latestBreakPoints = remember(latestBreakEntities) {
         latestBreakEntities.map { LatLng(it.latitude, it.longitude) }
     }
     val latestMarkerEntities by remember(workoutRepository) {
         workoutRepository.observeLatestFinishedManualMarkers()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val latestMarkerPoints = remember(latestMarkerEntities) {
         latestMarkerEntities.map { LatLng(it.latitude, it.longitude) }
     }
 
-    val liveState by StepService.liveState.collectAsState()
+    val liveState by StepService.liveState.collectAsStateWithLifecycle()
     val liveRouteEntities by remember(liveState.workoutId, workoutRepository) {
         val id = liveState.workoutId
         if (id == null) flowOf(emptyList<RoutePointEntity>())
         else workoutRepository.observeRoutePoints(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val liveRoutePoints = remember(liveRouteEntities) {
         GeoMath.simplified(liveRouteEntities, 10.0)
             .map { LatLng(it.latitude, it.longitude) }
@@ -500,7 +500,7 @@ private fun RutaRoot(
         val id = liveState.workoutId
         if (id == null) flowOf(emptyList())
         else workoutRepository.observeBreakMarkers(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val liveBreakPoints = remember(liveBreakEntities) {
         liveBreakEntities.map { LatLng(it.latitude, it.longitude) }
     }
@@ -508,7 +508,7 @@ private fun RutaRoot(
         val id = liveState.workoutId
         if (id == null) flowOf(emptyList())
         else workoutRepository.observeManualMarkers(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val liveMarkerPoints = remember(liveMarkerEntities) {
         liveMarkerEntities.map { LatLng(it.latitude, it.longitude) }
     }
@@ -518,10 +518,10 @@ private fun RutaRoot(
 
     val finishedWorkouts by remember(workoutRepository) {
         workoutRepository.observeFinishedWorkouts()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val openWorkout by remember(workoutRepository) {
         workoutRepository.observeLatestOpenWorkout()
-    }.collectAsState(initial = null)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val interruptedWorkout = openWorkout?.takeIf {
         !liveState.isRecording && !startingWorkout && !finishingWorkout
     }
@@ -529,7 +529,7 @@ private fun RutaRoot(
     // Cumulative map (P2): every stored point, grouped per workout.
     val allRoutePointEntities by remember(workoutRepository) {
         workoutRepository.observeAllRoutePoints()
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val routeMatches = remember(finishedWorkouts, allRoutePointEntities) {
         com.omersusin.ruta.data.RouteMatcher.matchWorkouts(
             workouts = finishedWorkouts,
@@ -573,22 +573,22 @@ private fun RutaRoot(
         val id = selectedWorkoutId
         if (id == null) flowOf<WorkoutEntity?>(null)
         else workoutRepository.observeWorkout(id)
-    }.collectAsState(initial = null)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val detailRouteEntities by remember(selectedWorkoutId, workoutRepository) {
         val id = selectedWorkoutId
         if (id == null) flowOf(emptyList<RoutePointEntity>())
         else workoutRepository.observeRoutePoints(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val detailBreaks by remember(selectedWorkoutId, workoutRepository) {
         val id = selectedWorkoutId
         if (id == null) flowOf(emptyList())
         else workoutRepository.observeBreakMarkers(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val detailMarkers by remember(selectedWorkoutId, workoutRepository) {
         val id = selectedWorkoutId
         if (id == null) flowOf(emptyList())
         else workoutRepository.observeManualMarkers(id)
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val detailRoutePoints = remember(detailRouteEntities) {
         GeoMath.simplified(detailRouteEntities, 15.0)
             .map { LatLng(it.latitude, it.longitude) }
@@ -1720,7 +1720,7 @@ private fun RutaRoot(
     }
 
     // Smart-detection notification tap: start recording right away.
-    val pendingAutoStart by PendingAutoStart.value.collectAsState()
+    val pendingAutoStart by PendingAutoStart.value.collectAsStateWithLifecycle()
     LaunchedEffect(pendingAutoStart, liveState.isRecording) {
         if (pendingAutoStart && !liveState.isRecording) {
             PendingAutoStart.value.value = false

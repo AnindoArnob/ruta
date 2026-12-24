@@ -8,8 +8,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
@@ -24,6 +26,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -34,6 +37,7 @@ import com.omersusin.ruta.RutaApp
 import com.omersusin.ruta.data.AutoResumeDetector
 import com.omersusin.ruta.data.GeoMath
 import com.omersusin.ruta.data.StationaryTracker
+import com.omersusin.ruta.data.StepDeltaCalculator
 import com.omersusin.ruta.ui.widget.RutaWidgetUpdater
 import java.net.HttpURLConnection
 import java.net.URL
@@ -148,12 +152,33 @@ class StepService : Service(), SensorEventListener {
     private val stepWindow = ArrayDeque<Pair<Long, Long>>()
     private var lastDetectPromptAtMillis: Long = 0L
 
-    // Notification live counters (throttled re-posts while counting).
+    // Notification & widget live counters (throttled + screen-on gated).
+    private lateinit var notificationManager: NotificationManager
+    private lateinit var powerManager: PowerManager
+    private var stepSensor: Sensor? = null
+    private var currentStepBatchUs: Int = -1
+    private var cachedLocale: Locale? = null
+    private var cachedNumberFormat: NumberFormat? = null
     @Volatile private var todayStepsForNotification: Long = 0L
     @Volatile private var todayNotifEpochDay: Long = 0L
     @Volatile private var notifSeeded: Boolean = false
     @Volatile private var lastNotifUpdateAtMillis: Long = 0L
     @Volatile private var lastWidgetUpdateAtMillis: Long = 0L
+    @Volatile private var notifDirty: Boolean = false
+    @Volatile private var widgetDirty: Boolean = false
+
+    // Step-write coalescing (single-threaded on sensorScope).
+    private var lastSeenRawStepValue: Long? = null
+    private var pendingRawValue: Long? = null
+    private var pendingEpochDay: Long = 0L
+    private var pendingHourOfDay: Int = 0
+    private var pendingAtMillis: Long = 0L
+    private var lastPersistedEpochDay: Long = 0L
+    private var lastPersistedHourOfDay: Int = -1
+    private var lastStepFlushAtMillis: Long = 0L
+
+    // GPS network fallback state (keeps NETWORK_PROVIDER off while GPS is locked).
+    @Volatile private var networkFallbackActive: Boolean = false
 
     // Weather snapshot for the calorie model (fetched once per workout).
     private var weatherRequested: Boolean = false
@@ -161,132 +186,29 @@ class StepService : Service(), SensorEventListener {
     @Volatile private var workoutHumidityPercent: Int? = null
     @Volatile private var workoutWindKph: Float? = null
 
-    private val locationListener = object : LocationListener {
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_SCREEN_ON) return
+            val now = System.currentTimeMillis()
+            if (notifDirty) {
+                notifDirty = false
+                lastNotifUpdateAtMillis = now
+                postNotificationUpdate(
+                    workoutActive = recordingWorkoutId != null,
+                    paused = liveState.value.isPaused,
+                )
+            }
+            if (widgetDirty) {
+                widgetDirty = false
+                lastWidgetUpdateAtMillis = now
+                scope.launch { RutaWidgetUpdater.updateAll(applicationContext) }
+            }
+        }
+    }
+
+    private val networkFallbackListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            val workoutId = recordingWorkoutId ?: return
-            val generation = workoutGeneration.get()
-            val atMillis = location.time
-            // Reject mock locations so fake GPS cannot fabricate distance/kcal (DT-15).
-            val isMockFix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                location.isMock
-            } else {
-                @Suppress("DEPRECATION")
-                location.isFromMockProvider
-            }
-            if (isMockFix) return
-            // Drop out-of-order fixes across GPS/network providers.
-            if (lastAcceptedPointAtMillis > 0L && atMillis <= lastAcceptedPointAtMillis) return
-            // Prefer GPS when a recent GPS fix arrived so indoor network fixes do not ping-pong.
-            if (location.provider == LocationManager.GPS_PROVIDER) {
-                lastGpsFixTimeMillis = atMillis
-            } else if (lastGpsFixTimeMillis > 0L && atMillis - lastGpsFixTimeMillis < 10_000L) {
-                return
-            }
-            // Research rule: discard fixes worse than 25 m accuracy, unless
-            // nothing was accepted for a while (indoors), then tolerate
-            // 65 m so distance/route do not freeze completely.
-            val maxAccuracy = if (lastAcceptedPointAtMillis > 0L &&
-                atMillis - lastAcceptedPointAtMillis > 15_000L
-            ) {
-                65f
-            } else {
-                MAX_ACCURACY_METERS
-            }
-            if (location.accuracy > maxAccuracy) return
-            lastAccuracyMeters = location.accuracy
-            if (liveState.value.isPaused) {
-                handlePausedFix(location, atMillis)
-                return
-            }
-            // Break detection runs on every usable fix, before the
-            // sub-metre segment filter below (auto-pause toggle gates it;
-            // manual-pause markers are dropped separately).
-            val breakEvent = if (autoPauseEnabled) {
-                stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)
-            } else {
-                StationaryTracker.Event.None
-            }
-            when (breakEvent) {
-                StationaryTracker.Event.BreakStarted -> {
-                    dropBreakMarker(
-                        latitude = location.latitude,
-                        longitude = location.longitude,
-                        startedAtMillis = stationaryTracker.stationarySinceMillis ?: atMillis,
-                        isAuto = true,
-                    )
-                    speak("Break started")
-                }
-                StationaryTracker.Event.BreakEnded -> {
-                    closeBreakMarker(atMillis, isAuto = true)
-                    speak("Walking resumed")
-                }
-                StationaryTracker.Event.None -> Unit
-            }
-            lastFixLatitude = location.latitude
-            lastFixLongitude = location.longitude
-            lastFixTimeMillis = atMillis
-            val previousLat = lastLatitude
-            val previousLon = lastLongitude
-            var segmentMeters = 0.0
-            if (previousLat != null && previousLon != null) {
-                segmentMeters = GeoMath.distanceMeters(
-                    previousLat,
-                    previousLon,
-                    location.latitude,
-                    location.longitude,
-                )
-                // Skip sub-metre jitter so the route does not fuzz.
-                if (segmentMeters < 1.0) return
-                // Reject teleports for ALL positive dt values (previously dt < 1s bypassed
-                // this guard). Also cap single-segment jumps to 150 m (DT-15).
-                if (lastAcceptedPointAtMillis > 0L) {
-                    val dtSeconds = ((atMillis - lastAcceptedPointAtMillis) / 1000.0).coerceAtLeast(0.5)
-                    if (segmentMeters > MAX_SEGMENT_METERS || segmentMeters / dtSeconds > MAX_SPEED_MPS) {
-                        return
-                    }
-                }
-            }
-            lastLatitude = location.latitude
-            lastLongitude = location.longitude
-            val seqSnapshot = synchronized(stateLock) {
-                if (workoutGeneration.get() != generation || recordingWorkoutId != workoutId) return
-                workoutDistanceMeters += segmentMeters
-                routeSeq += 1
-                routeSeq
-            }
-            lastAcceptedPointAtMillis = atMillis
-            val repository = (application as RutaApp).container.workoutRepository
-            scope.launch {
-                repository.addRoutePoint(
-                    workoutId = workoutId,
-                    seq = seqSnapshot,
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    recordedAtMillis = location.time,
-                    accuracyMeters = location.accuracy,
-                )
-            }
-            if (!weatherRequested) {
-                weatherRequested = true
-                fetchWeatherAsync(workoutId, generation, location.latitude, location.longitude)
-            }
-            val kmNow = (workoutDistanceMeters / 1000.0).toInt()
-            if (kmNow > lastAnnouncedKm) {
-                lastAnnouncedKm = kmNow
-                val secs = if (autoPauseEnabled) {
-                    movingSecondsNow(atMillis)
-                } else {
-                    elapsedSecondsNow(atMillis)
-                }
-                if (useKm) {
-                    speak("$kmNow kilometers. Time ${spokenDuration(secs)}.")
-                } else {
-                    val miles = String.format(Locale.US, "%.1f", kmNow * 0.621371)
-                    speak("$miles miles. Time ${spokenDuration(secs)}.")
-                }
-            }
-            publishLiveState()
-            maybeUpdateNotification()
+            handleLocationFix(location)
         }
 
         override fun onProviderEnabled(provider: String) = Unit
@@ -297,12 +219,170 @@ class StepService : Service(), SensorEventListener {
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
     }
 
+    private val networkFallbackRunnable = Runnable {
+        if (recordingWorkoutId == null || workoutMode == "indoor" || liveState.value.isPaused) {
+            return@Runnable
+        }
+        val now = System.currentTimeMillis()
+        if (lastGpsFixTimeMillis > 0L && now - lastGpsFixTimeMillis < NETWORK_FALLBACK_DELAY_MS) {
+            return@Runnable
+        }
+        startNetworkFallback()
+    }
+
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            handleLocationFix(location)
+        }
+
+        override fun onProviderEnabled(provider: String) = Unit
+
+        override fun onProviderDisabled(provider: String) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
+
+    private fun handleLocationFix(location: Location) {
+        val workoutId = recordingWorkoutId ?: return
+        if (workoutMode == "indoor") return
+        val generation = workoutGeneration.get()
+        val atMillis = location.time
+        // Reject mock locations so fake GPS cannot fabricate distance/kcal (DT-15).
+        val isMockFix = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            location.isMock
+        } else {
+            @Suppress("DEPRECATION")
+            location.isFromMockProvider
+        }
+        if (isMockFix) return
+        // Drop out-of-order fixes across GPS/network providers.
+        if (lastAcceptedPointAtMillis > 0L && atMillis <= lastAcceptedPointAtMillis) return
+        // Prefer GPS when a recent GPS fix arrived and detach network fallback to save battery.
+        if (location.provider == LocationManager.GPS_PROVIDER) {
+            lastGpsFixTimeMillis = atMillis
+            if (networkFallbackActive) {
+                stopNetworkFallback()
+            }
+            if (!liveState.value.isPaused) {
+                scheduleNetworkFallback()
+            }
+        } else if (lastGpsFixTimeMillis > 0L && atMillis - lastGpsFixTimeMillis < 10_000L) {
+            return
+        }
+        // Research rule: discard fixes worse than 25 m accuracy, unless
+        // nothing was accepted for a while (indoors), then tolerate
+        // 65 m so distance/route do not freeze completely.
+        val maxAccuracy = if (lastAcceptedPointAtMillis > 0L &&
+            atMillis - lastAcceptedPointAtMillis > 15_000L
+        ) {
+            65f
+        } else {
+            MAX_ACCURACY_METERS
+        }
+        if (location.accuracy > maxAccuracy) return
+        lastAccuracyMeters = location.accuracy
+        if (liveState.value.isPaused) {
+            handlePausedFix(location, atMillis)
+            return
+        }
+        // Break detection runs on every usable fix, before the
+        // sub-metre segment filter below (auto-pause toggle gates it;
+        // manual-pause markers are dropped separately).
+        val breakEvent = if (autoPauseEnabled) {
+            stationaryTracker.onSpeed(computeSpeedMps(location, atMillis), atMillis)
+        } else {
+            StationaryTracker.Event.None
+        }
+        when (breakEvent) {
+            StationaryTracker.Event.BreakStarted -> {
+                dropBreakMarker(
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    startedAtMillis = stationaryTracker.stationarySinceMillis ?: atMillis,
+                    isAuto = true,
+                )
+                speak("Break started")
+            }
+            StationaryTracker.Event.BreakEnded -> {
+                closeBreakMarker(atMillis, isAuto = true)
+                speak("Walking resumed")
+            }
+            StationaryTracker.Event.None -> Unit
+        }
+        lastFixLatitude = location.latitude
+        lastFixLongitude = location.longitude
+        lastFixTimeMillis = atMillis
+        val previousLat = lastLatitude
+        val previousLon = lastLongitude
+        var segmentMeters = 0.0
+        if (previousLat != null && previousLon != null) {
+            segmentMeters = GeoMath.distanceMeters(
+                previousLat,
+                previousLon,
+                location.latitude,
+                location.longitude,
+            )
+            // Skip sub-metre jitter so the route does not fuzz.
+            if (segmentMeters < 1.0) return
+            // Reject teleports for ALL positive dt values (previously dt < 1s bypassed
+            // this guard). Also cap single-segment jumps to 150 m (DT-15).
+            if (lastAcceptedPointAtMillis > 0L) {
+                val dtSeconds = ((atMillis - lastAcceptedPointAtMillis) / 1000.0).coerceAtLeast(0.5)
+                if (segmentMeters > MAX_SEGMENT_METERS || segmentMeters / dtSeconds > MAX_SPEED_MPS) {
+                    return
+                }
+            }
+        }
+        lastLatitude = location.latitude
+        lastLongitude = location.longitude
+        val seqSnapshot = synchronized(stateLock) {
+            if (workoutGeneration.get() != generation || recordingWorkoutId != workoutId) return
+            workoutDistanceMeters += segmentMeters
+            routeSeq += 1
+            routeSeq
+        }
+        lastAcceptedPointAtMillis = atMillis
+        val repository = (application as RutaApp).container.workoutRepository
+        scope.launch {
+            repository.addRoutePoint(
+                workoutId = workoutId,
+                seq = seqSnapshot,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                recordedAtMillis = location.time,
+                accuracyMeters = location.accuracy,
+            )
+        }
+        if (!weatherRequested) {
+            weatherRequested = true
+            fetchWeatherAsync(workoutId, generation, location.latitude, location.longitude)
+        }
+        val kmNow = (workoutDistanceMeters / 1000.0).toInt()
+        if (kmNow > lastAnnouncedKm) {
+            lastAnnouncedKm = kmNow
+            val secs = if (autoPauseEnabled) {
+                movingSecondsNow(atMillis)
+            } else {
+                elapsedSecondsNow(atMillis)
+            }
+            if (useKm) {
+                speak("$kmNow kilometers. Time ${spokenDuration(secs)}.")
+            } else {
+                val miles = String.format(Locale.US, "%.1f", kmNow * 0.621371)
+                speak("$miles miles. Time ${spokenDuration(secs)}.")
+            }
+        }
+        publishLiveState()
+        maybeUpdateNotification()
+    }
+
     private var lastCheckpointAtMillis: Long = 0L
     private var hasStepSensor: Boolean = false
 
     private val elapsedTicker = object : Runnable {
         override fun run() {
-            if (recordingWorkoutId != null) {
+            if (recordingWorkoutId != null && !liveState.value.isPaused) {
                 publishLiveState()
                 maybeCheckpointWorkout()
                 handler.postDelayed(this, 1000L)
@@ -312,34 +392,48 @@ class StepService : Service(), SensorEventListener {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
+        notificationManager = getSystemService(NotificationManager::class.java)
+        powerManager = getSystemService(PowerManager::class.java)
+        notificationManager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Step counting", NotificationManager.IMPORTANCE_LOW),
         )
         startForegroundCompat(workoutActive = false)
         sensorManager = getSystemService(SensorManager::class.java)
-        val stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         hasStepSensor = stepSensor != null
-        if (stepSensor != null) {
-            sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
-        }
+        registerStepSensor(workoutActive = false)
+        ContextCompat.registerReceiver(
+            this,
+            screenOnReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_ON),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // Live settings cache + tracking gate: if counting is paused in
         // Settings, this service (e.g. started from BOOT_COMPLETED) stops
         // itself. A workout in progress is never interrupted by the gate.
         scope.launch {
             (application as RutaApp).container.settingsRepository.settings.collect { s ->
+                val prevSmartDetect = smartDetectEnabled
                 autoPauseEnabled = s.autoPauseEnabled
                 voiceCuesEnabled = s.voiceCuesEnabled
                 smartDetectEnabled = s.smartWalkDetectEnabled
                 autoRecordEnabled = s.autoRecordEnabled
                 autoRecordDelayMinutes = s.autoRecordDelayMinutes
                 useKm = s.useKm
+                if (voiceCuesEnabled && recordingWorkoutId != null) {
+                    ensureTextToSpeech()
+                } else if (!voiceCuesEnabled) {
+                    shutdownTextToSpeech()
+                }
+                if (prevSmartDetect != smartDetectEnabled && recordingWorkoutId == null) {
+                    registerStepSensor(workoutActive = false)
+                }
                 if (!s.trackingEnabled && recordingWorkoutId == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
             }
         }
-        initTextToSpeech()
         scheduleMidnightReset()
         scope.launch {
             val today = LocalDateTime.now().toLocalDate().toEpochDay()
@@ -355,13 +449,31 @@ class StepService : Service(), SensorEventListener {
         }
     }
 
+    private fun registerStepSensor(workoutActive: Boolean) {
+        val sensor = stepSensor ?: return
+        val desiredBatchUs = when {
+            workoutActive -> 0
+            smartDetectEnabled -> IDLE_SMART_DETECT_BATCH_US
+            else -> IDLE_BATCH_US
+        }
+        if (desiredBatchUs == currentStepBatchUs) return
+        sensorManager.unregisterListener(this, sensor)
+        sensorManager.registerListener(
+            this,
+            sensor,
+            SensorManager.SENSOR_DELAY_NORMAL,
+            desiredBatchUs,
+        )
+        currentStepBatchUs = desiredBatchUs
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_WORKOUT -> startWorkoutRecording(intent)
             ACTION_PAUSE_WORKOUT -> pauseWorkoutRecording()
             ACTION_RESUME_WORKOUT -> resumeWorkoutRecording()
             ACTION_STOP_WORKOUT -> {
-                // Notification "Bitir" lands here too: persist the finish
+                // Notification "Finish" lands here too: persist the finish
                 // (unless the UI already finished it) before resetting.
                 val finishingId = recordingWorkoutId
                 if (finishingId != null) {
@@ -386,9 +498,9 @@ class StepService : Service(), SensorEventListener {
                 stopWorkoutRecording()
             }
             ACTION_MIDNIGHT_RESET -> {
-                // Reliability pack (Stepsy pattern): roll the day over on
-                // time even with no steps and no UI resume, refresh the
-                // notification count and widget, then re-arm.
+                // Roll the day over without waking a sleeping device unnecessarily.
+                runCatching { sensorManager.flush(this) }
+                flushPendingStepsAsync()
                 val today = LocalDate.now().toEpochDay()
                 if (today != todayNotifEpochDay) {
                     scope.launch {
@@ -399,18 +511,29 @@ class StepService : Service(), SensorEventListener {
                             todayStepsForNotification = stored
                             notifSeeded = true
                         }
-                        startForegroundCompat(
-                            workoutActive = recordingWorkoutId != null,
-                            paused = liveState.value.isPaused,
-                        )
+                        if (powerManager.isInteractive || recordingWorkoutId != null) {
+                            notifDirty = false
+                            postNotificationUpdate(
+                                workoutActive = recordingWorkoutId != null,
+                                paused = liveState.value.isPaused,
+                            )
+                        } else {
+                            notifDirty = true
+                        }
                     }
                 }
-                scope.launch { RutaWidgetUpdater.updateAll(applicationContext) }
+                if (powerManager.isInteractive) {
+                    widgetDirty = false
+                    scope.launch { RutaWidgetUpdater.updateAll(applicationContext) }
+                } else {
+                    widgetDirty = true
+                }
                 scheduleMidnightReset()
             }
             ACTION_STOP_SERVICE -> {
                 // Never kill an in-progress workout via the tracking toggle.
                 if (recordingWorkoutId == null) {
+                    flushPendingStepsAsync()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
@@ -427,14 +550,13 @@ class StepService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOnReceiver) }
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(midnightPendingIntent())
         sensorManager.unregisterListener(this)
+        currentStepBatchUs = -1
         stopLocationUpdates()
         handler.removeCallbacks(elapsedTicker)
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
-        ttsReady = false
+        shutdownTextToSpeech()
         scope.cancel()
         sensorScope.cancel()
         super.onDestroy()
@@ -448,18 +570,19 @@ class StepService : Service(), SensorEventListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    /** Arms the next local midnight reset. Inexact on purpose (no exact-alarm permission). */
+    /** Arms the next local midnight reset (non-wakeup RTC so sleeping phones stay asleep). */
     private fun scheduleMidnightReset() {
         val nextMidnight = LocalDateTime.now().toLocalDate().plusDays(1)
             .atStartOfDay(ZoneId.systemDefault())
-        (getSystemService(ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
+        (getSystemService(ALARM_SERVICE) as AlarmManager).set(
+            AlarmManager.RTC,
             nextMidnight.toInstant().toEpochMilli(),
             midnightPendingIntent(),
         )
     }
 
-    private fun initTextToSpeech() {
+    private fun ensureTextToSpeech() {
+        if (tts != null) return
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
@@ -472,9 +595,19 @@ class StepService : Service(), SensorEventListener {
         }
     }
 
+    private fun shutdownTextToSpeech() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+    }
+
     private fun speak(text: String) {
         if (!voiceCuesEnabled) return
-        val engine = tts ?: return
+        val engine = tts ?: run {
+            ensureTextToSpeech()
+            return
+        }
         if (!ttsReady) return
         try {
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ruta-cue")
@@ -491,19 +624,89 @@ class StepService : Service(), SensorEventListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun flushPendingStepsAsync() {
+        val repository = (application as RutaApp).container.stepRepository
+        sensorScope.launch {
+            flushPendingStepsInternal(repository)
+        }
+    }
+
+    private suspend fun flushPendingStepsInternal(
+        repository: com.omersusin.ruta.data.StepRepository,
+    ) {
+        val raw = pendingRawValue ?: return
+        val day = pendingEpochDay
+        val hour = pendingHourOfDay
+        val atMillis = pendingAtMillis
+        pendingRawValue = null
+        repository.recordSensorReading(
+            rawValue = raw,
+            epochDay = day,
+            hourOfDay = hour,
+            nowMillis = atMillis,
+        )
+        lastPersistedEpochDay = day
+        lastPersistedHourOfDay = hour
+        lastStepFlushAtMillis = atMillis
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null || event.sensor.type != Sensor.TYPE_STEP_COUNTER) return
         val rawValue = event.values.firstOrNull()?.toLong() ?: return
         val repository = (application as RutaApp).container.stepRepository
         val now = LocalDateTime.now()
+        val epochDay = now.toLocalDate().toEpochDay()
+        val hourOfDay = now.hour
+        val nowMillis = System.currentTimeMillis()
         sensorScope.launch {
-            val delta = repository.recordSensorReading(
-                rawValue = rawValue,
-                epochDay = now.toLocalDate().toEpochDay(),
-                hourOfDay = now.hour,
-                nowMillis = System.currentTimeMillis(),
-            )
-            val epochDay = now.toLocalDate().toEpochDay()
+            val delta: Long
+            val seen = lastSeenRawStepValue
+            if (seen == null) {
+                // First event in this process: reconcile directly against Room baseline.
+                delta = repository.recordSensorReading(
+                    rawValue = rawValue,
+                    epochDay = epochDay,
+                    hourOfDay = hourOfDay,
+                    nowMillis = nowMillis,
+                )
+                lastSeenRawStepValue = rawValue
+                pendingRawValue = null
+                lastPersistedEpochDay = epochDay
+                lastPersistedHourOfDay = hourOfDay
+                lastStepFlushAtMillis = nowMillis
+            } else {
+                // Flush any buffered reading from an earlier hour/day before advancing buckets.
+                if (pendingRawValue != null &&
+                    (pendingEpochDay != epochDay || pendingHourOfDay != hourOfDay)
+                ) {
+                    flushPendingStepsInternal(repository)
+                }
+                delta = StepDeltaCalculator.delta(seen, rawValue)
+                lastSeenRawStepValue = rawValue
+                val shouldFlushNow =
+                    recordingWorkoutId != null ||
+                        lastStepFlushAtMillis == 0L ||
+                        lastPersistedEpochDay != epochDay ||
+                        lastPersistedHourOfDay != hourOfDay ||
+                        nowMillis - lastStepFlushAtMillis >= STEP_FLUSH_INTERVAL_MS
+                if (shouldFlushNow) {
+                    pendingRawValue = null
+                    repository.recordSensorReading(
+                        rawValue = rawValue,
+                        epochDay = epochDay,
+                        hourOfDay = hourOfDay,
+                        nowMillis = nowMillis,
+                    )
+                    lastPersistedEpochDay = epochDay
+                    lastPersistedHourOfDay = hourOfDay
+                    lastStepFlushAtMillis = nowMillis
+                } else {
+                    pendingRawValue = rawValue
+                    pendingEpochDay = epochDay
+                    pendingHourOfDay = hourOfDay
+                    pendingAtMillis = nowMillis
+                }
+            }
             val shouldPublishWorkout = synchronized(stateLock) {
                 if (epochDay != todayNotifEpochDay) {
                     todayNotifEpochDay = epochDay
@@ -519,14 +722,24 @@ class StepService : Service(), SensorEventListener {
                     false
                 }
             }
-            if (delta > 0L) maybeUpdateNotification()
-            // Home widget: refresh at most once a minute while counting.
-            val widgetNow = System.currentTimeMillis()
-            if (delta > 0L && widgetNow - lastWidgetUpdateAtMillis >= 60_000L) {
-                lastWidgetUpdateAtMillis = widgetNow
-                RutaWidgetUpdater.updateAll(applicationContext)
+            if (delta > 0L) {
+                if (powerManager.isInteractive || recordingWorkoutId != null) {
+                    maybeUpdateNotification()
+                } else {
+                    notifDirty = true
+                }
+                // Home widget: skip when screen is off, refresh on screen-on or every 5 min.
+                if (!powerManager.isInteractive) {
+                    widgetDirty = true
+                } else if (nowMillis - lastWidgetUpdateAtMillis >= WIDGET_UPDATE_INTERVAL_MS) {
+                    widgetDirty = false
+                    lastWidgetUpdateAtMillis = nowMillis
+                    RutaWidgetUpdater.updateAll(applicationContext)
+                } else {
+                    widgetDirty = true
+                }
             }
-            detectWalkIfIdle(delta, System.currentTimeMillis())
+            detectWalkIfIdle(delta, nowMillis)
             if (shouldPublishWorkout) {
                 publishLiveState()
             }
@@ -880,21 +1093,34 @@ class StepService : Service(), SensorEventListener {
         stationaryTracker.reset()
         autoResumeDetector.reset()
         stepWindow.clear()
+        runCatching { sensorManager.flush(this) }
+        flushPendingStepsAsync()
+        registerStepSensor(workoutActive = true)
+        if (voiceCuesEnabled) ensureTextToSpeech()
         startForegroundCompat(workoutActive = true)
-        startLocationUpdates()
+        if (workoutMode != "indoor") {
+            startLocationUpdates(paused = false)
+        } else {
+            stopLocationUpdates()
+        }
         handler.removeCallbacks(elapsedTicker)
         handler.post(elapsedTicker)
         publishLiveState()
+        NowPlayingListenerService.requestRefresh()
     }
 
     private fun pauseWorkoutRecording() {
         if (recordingWorkoutId == null || liveState.value.isPaused) return
         pausedAtMillis = System.currentTimeMillis()
-        // Keep listening while paused so movement can auto-resume the
-        // workout; route points are simply not recorded until resume.
+        handler.removeCallbacks(elapsedTicker)
+        // Slow location polling while paused so auto-resume stays available without
+        // draining GPS every second during a break.
         pauseAnchorLatitude = lastLatitude
         pauseAnchorLongitude = lastLongitude
         autoResumeDetector.reset()
+        if (workoutMode != "indoor") {
+            startLocationUpdates(paused = true)
+        }
         startForegroundCompat(workoutActive = true, paused = true)
         // Manual pause is a break too: drop the marker where we stand.
         val lat = lastLatitude
@@ -919,8 +1145,12 @@ class StepService : Service(), SensorEventListener {
         pauseAnchorLongitude = null
         closeBreakMarker(now, isAuto = false)
         speak("Walking resumed")
-        startLocationUpdates()
+        if (workoutMode != "indoor") {
+            startLocationUpdates(paused = false)
+        }
         startForegroundCompat(workoutActive = true, paused = false)
+        handler.removeCallbacks(elapsedTicker)
+        handler.post(elapsedTicker)
         publishLiveState(isPaused = false)
         maybeCheckpointWorkout(force = true)
     }
@@ -937,6 +1167,8 @@ class StepService : Service(), SensorEventListener {
             }
         }
         closeBreakMarker(System.currentTimeMillis(), isAuto = wasAutoBreak)
+        runCatching { sensorManager.flush(this) }
+        flushPendingStepsAsync()
         synchronized(stateLock) {
             workoutGeneration.incrementAndGet()
             pauseAnchorLatitude = null
@@ -968,8 +1200,18 @@ class StepService : Service(), SensorEventListener {
         stepWindow.clear()
         stopLocationUpdates()
         handler.removeCallbacks(elapsedTicker)
+        registerStepSensor(workoutActive = false)
+        shutdownTextToSpeech()
         startForegroundCompat(workoutActive = false)
         liveState.value = LiveWorkoutState()
+        NowPlayingListenerService.clear()
+        if (powerManager.isInteractive) {
+            widgetDirty = false
+            lastWidgetUpdateAtMillis = System.currentTimeMillis()
+            scope.launch { RutaWidgetUpdater.updateAll(applicationContext) }
+        } else {
+            widgetDirty = true
+        }
     }
 
     private fun elapsedSecondsNow(nowMillis: Long): Long {
@@ -1007,7 +1249,8 @@ class StepService : Service(), SensorEventListener {
         )
     }
 
-    private fun startLocationUpdates() {
+    private fun startLocationUpdates(paused: Boolean = false) {
+        if (workoutMode == "indoor") return
         // Lint + runtime correctness: never request updates without the grant.
         if (ContextCompat.checkSelfPermission(
                 this,
@@ -1020,42 +1263,113 @@ class StepService : Service(), SensorEventListener {
             ?: (getSystemService(Context.LOCATION_SERVICE) as LocationManager).also {
                 locationManager = it
             }
-        // GPS + network together so fixes keep flowing indoors too.
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .filter { provider ->
-                runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
-            }
-            .ifEmpty { listOf(LocationManager.GPS_PROVIDER) }
+        val gpsEnabled = runCatching {
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        }.getOrDefault(false)
+        val networkEnabled = runCatching {
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+        val minTimeMs = if (paused) PAUSED_LOCATION_MIN_TIME_MS else GPS_MIN_TIME_MS
+        val minDistanceM = if (paused) PAUSED_LOCATION_MIN_DISTANCE_M else GPS_MIN_DISTANCE_M
+        stopLocationUpdates()
+        val primaryProvider = when {
+            gpsEnabled -> LocationManager.GPS_PROVIDER
+            networkEnabled -> LocationManager.NETWORK_PROVIDER
+            else -> LocationManager.GPS_PROVIDER
+        }
         try {
-            manager.removeUpdates(locationListener)
+            @Suppress("DEPRECATION")
+            manager.requestLocationUpdates(primaryProvider, minTimeMs, minDistanceM, locationListener)
         } catch (e: SecurityException) {
             // Permission revoked between check and request; ignore.
+        } catch (e: IllegalArgumentException) {
+            // Provider unavailable on this device.
         }
-        for (provider in providers) {
-            try {
-                @Suppress("DEPRECATION")
-                manager.requestLocationUpdates(provider, 1000L, 1f, locationListener)
-            } catch (e: SecurityException) {
-                // Permission revoked between check and request; ignore.
-            } catch (e: IllegalArgumentException) {
-                // Provider unavailable on this device; try the next one.
-            }
+        if (gpsEnabled && networkEnabled && !paused) {
+            scheduleNetworkFallback()
         }
+    }
+
+    private fun scheduleNetworkFallback() {
+        handler.removeCallbacks(networkFallbackRunnable)
+        handler.postDelayed(networkFallbackRunnable, NETWORK_FALLBACK_DELAY_MS)
+    }
+
+    private fun startNetworkFallback() {
+        if (networkFallbackActive || workoutMode == "indoor") return
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = locationManager ?: return
+        val enabled = runCatching {
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+        if (!enabled) return
+        try {
+            @Suppress("DEPRECATION")
+            manager.requestLocationUpdates(
+                LocationManager.NETWORK_PROVIDER,
+                NETWORK_FALLBACK_MIN_TIME_MS,
+                NETWORK_FALLBACK_MIN_DISTANCE_M,
+                networkFallbackListener,
+            )
+            networkFallbackActive = true
+        } catch (_: SecurityException) {
+            // Permission revoked between check and request; ignore.
+        } catch (_: IllegalArgumentException) {
+            // Provider unavailable on this device.
+        }
+    }
+
+    private fun stopNetworkFallback() {
+        handler.removeCallbacks(networkFallbackRunnable)
+        if (!networkFallbackActive) return
+        networkFallbackActive = false
+        runCatching { locationManager?.removeUpdates(networkFallbackListener) }
     }
 
     private fun stopLocationUpdates() {
-        locationManager?.removeUpdates(locationListener)
+        stopNetworkFallback()
+        runCatching { locationManager?.removeUpdates(locationListener) }
     }
 
-    /** Throttled live-counter re-post (at most every 5 s while counting). */
+    /** Throttled live-counter notification update using notify() (avoids repeated startForeground IPC). */
     private fun maybeUpdateNotification() {
         val now = System.currentTimeMillis()
-        if (now - lastNotifUpdateAtMillis < 5_000L) return
+        val workoutActive = recordingWorkoutId != null
+        val minInterval = if (workoutActive) NOTIF_WORKOUT_INTERVAL_MS else NOTIF_IDLE_INTERVAL_MS
+        if (now - lastNotifUpdateAtMillis < minInterval) return
         lastNotifUpdateAtMillis = now
-        startForegroundCompat(
-            workoutActive = recordingWorkoutId != null,
+        notifDirty = false
+        postNotificationUpdate(
+            workoutActive = workoutActive,
             paused = liveState.value.isPaused,
         )
+    }
+
+    private fun postNotificationUpdate(workoutActive: Boolean, paused: Boolean = false) {
+        val notification = buildNotification(workoutActive, paused)
+        runCatching { notificationManager.notify(NOTIFICATION_ID, notification) }
+    }
+
+    private fun formatInteger(value: Long): String {
+        val locale = resources.configuration.locales[0]
+        return synchronized(stateLock) {
+            val cached = cachedNumberFormat
+            val format = if (cached != null && cachedLocale == locale) {
+                cached
+            } else {
+                NumberFormat.getInstance(locale).also {
+                    cachedLocale = locale
+                    cachedNumberFormat = it
+                }
+            }
+            format.format(value)
+        }
     }
 
     private fun formatClock(totalSeconds: Long): String {
@@ -1072,7 +1386,6 @@ class StepService : Service(), SensorEventListener {
     private fun buildNotification(workoutActive: Boolean, paused: Boolean = false): Notification {
         val channelId = CHANNEL_ID
         val locale = resources.configuration.locales[0]
-        val numberFormat = NumberFormat.getInstance(locale)
         val title = when {
             paused -> "Ruta walk paused"
             workoutActive -> "Ruta is recording a walk"
@@ -1093,9 +1406,9 @@ class StepService : Service(), SensorEventListener {
                 } else {
                     elapsedSecondsNow(System.currentTimeMillis())
                 }
-                "$distText $unit · ${formatClock(secs)} · ${numberFormat.format(workoutSteps)} steps"
+                "$distText $unit · ${formatClock(secs)} · ${formatInteger(workoutSteps)} steps"
             }
-            else -> "${numberFormat.format(todayStepsForNotification)} steps counted today"
+            else -> "${formatInteger(todayStepsForNotification)} steps counted today"
         }
         val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_ruta)
@@ -1143,11 +1456,12 @@ class StepService : Service(), SensorEventListener {
                 this,
                 Manifest.permission.ACCESS_FINE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED
+            val needsLocation = workoutActive && workoutMode != "indoor" && fineGranted
             val type = when {
-                workoutActive && fineGranted && activityGranted && hasStepSensor ->
+                needsLocation && activityGranted && hasStepSensor ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                workoutActive && fineGranted ->
+                needsLocation ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
                 else ->
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
@@ -1168,6 +1482,19 @@ class StepService : Service(), SensorEventListener {
         private const val MAX_SEGMENT_METERS = 150.0
         private const val MAX_SPEED_MPS = 8.0
         private const val CHECKPOINT_INTERVAL_MS = 10_000L
+        private const val IDLE_BATCH_US = 60_000_000
+        private const val IDLE_SMART_DETECT_BATCH_US = 30_000_000
+        private const val STEP_FLUSH_INTERVAL_MS = 20_000L
+        private const val NOTIF_WORKOUT_INTERVAL_MS = 5_000L
+        private const val NOTIF_IDLE_INTERVAL_MS = 15_000L
+        private const val WIDGET_UPDATE_INTERVAL_MS = 5 * 60_000L
+        private const val GPS_MIN_TIME_MS = 2_500L
+        private const val GPS_MIN_DISTANCE_M = 3f
+        private const val PAUSED_LOCATION_MIN_TIME_MS = 10_000L
+        private const val PAUSED_LOCATION_MIN_DISTANCE_M = 10f
+        private const val NETWORK_FALLBACK_DELAY_MS = 15_000L
+        private const val NETWORK_FALLBACK_MIN_TIME_MS = 5_000L
+        private const val NETWORK_FALLBACK_MIN_DISTANCE_M = 5f
 
         const val ACTION_START_WORKOUT = "com.omersusin.ruta.action.START_WORKOUT"
         const val ACTION_PAUSE_WORKOUT = "com.omersusin.ruta.action.PAUSE_WORKOUT"

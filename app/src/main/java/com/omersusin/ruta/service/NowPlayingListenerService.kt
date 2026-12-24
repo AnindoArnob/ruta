@@ -51,6 +51,7 @@ class NowPlayingListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = java.lang.ref.WeakReference(this)
         sessionsListenerRegistered = try {
             val sessionManager =
                 getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -76,6 +77,7 @@ class NowPlayingListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        activeInstance = null
         sessionsListenerRegistered = false
         try {
             val sessionManager =
@@ -106,6 +108,16 @@ class NowPlayingListenerService : NotificationListenerService() {
     }
 
     private fun refresh() {
+        // Avoid decoding album artwork and polling sessions all day while idle;
+        // the now-playing strip only renders on the live workout screen.
+        if (!StepService.liveState.value.isRecording) {
+            detachController()
+            activeController = null
+            if (state.value.title.isNotEmpty() || state.value.artwork != null || state.value.isPlaying) {
+                state.value = NowPlayingUiState()
+            }
+            return
+        }
         try {
             val sessionManager =
                 getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -173,6 +185,19 @@ class NowPlayingListenerService : NotificationListenerService() {
         // refresh; stale controllers fail silently inside runCatching.
         @Volatile
         private var activeController: MediaController? = null
+
+        @Volatile
+        private var activeInstance: java.lang.ref.WeakReference<NowPlayingListenerService>? = null
+
+        fun requestRefresh() {
+            activeInstance?.get()?.refresh()
+        }
+
+        fun clear() {
+            activeInstance?.get()?.detachController()
+            activeController = null
+            state.value = NowPlayingUiState()
+        }
 
         fun play() {
             val controller = activeController ?: return

@@ -18,7 +18,7 @@ import com.omersusin.ruta.R
 import com.omersusin.ruta.RutaApp
 import java.text.NumberFormat
 import java.time.LocalDateTime
-import java.util.Calendar
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,10 +26,10 @@ import kotlinx.coroutines.launch
 
 /**
  * Opt-in hourly nudge (P1-D): at each hour boundary, if the PREVIOUS
- * completed hour was under 250 steps (09:00–20:00 window) and the goal
+ * completed hour was under 250 steps (09:00-20:00 window) and the goal
  * isn't met yet, post one gentle notification. Reddit evidence is
- * polarized — loved when optional, hated when forced — so this is off
- * by default, cancelable in Settings, and never fires during a workout.
+ * polarized, so this is off by default, cancelable in Settings, skips
+ * overnight alarms entirely, and never fires during a workout.
  */
 object HourlyReminderScheduler {
 
@@ -38,6 +38,28 @@ object HourlyReminderScheduler {
     const val ACTION_MUTE_REMINDER = "com.omersusin.ruta.action.MUTE_HOURLY_REMINDER"
     const val NOTIFICATION_ID = 4243
     const val CHANNEL_ID = "ruta_hourly_reminder"
+
+    // Previous completed hour must be in 9..20, so valid trigger hours are 10..21.
+    private const val FIRST_TRIGGER_HOUR = 10
+    private const val LAST_TRIGGER_HOUR = 21
+
+    internal fun computeNextTriggerMillis(
+        now: LocalDateTime,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Long {
+        val candidate = when {
+            now.hour < FIRST_TRIGGER_HOUR ->
+                now.toLocalDate().atTime(FIRST_TRIGGER_HOUR, 2)
+            now.hour > LAST_TRIGGER_HOUR ||
+                (now.hour == LAST_TRIGGER_HOUR && now.minute >= 2) ->
+                now.toLocalDate().plusDays(1).atTime(FIRST_TRIGGER_HOUR, 2)
+            now.minute < 2 ->
+                now.toLocalDate().atTime(now.hour, 2)
+            else ->
+                now.toLocalDate().atTime(now.hour + 1, 2)
+        }
+        return candidate.atZone(zone).toInstant().toEpochMilli()
+    }
 
     fun mutePendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, HourlyReminderReceiver::class.java).apply {
@@ -53,16 +75,11 @@ object HourlyReminderScheduler {
 
     fun schedule(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val nextTrigger = Calendar.getInstance().apply {
-            add(Calendar.HOUR_OF_DAY, 1)
-            set(Calendar.MINUTE, 2)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        alarmManager.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP,
-            nextTrigger.timeInMillis,
-            AlarmManager.INTERVAL_HOUR,
+        val nextTriggerMillis = computeNextTriggerMillis(LocalDateTime.now())
+        // Non-wakeup RTC coalesces naturally with other wakeups and skips overnight hours.
+        alarmManager.set(
+            AlarmManager.RTC,
+            nextTriggerMillis,
             pendingIntent(context),
         )
     }
@@ -90,9 +107,8 @@ class HourlyReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (intent?.action == HourlyReminderScheduler.ACTION_MUTE_REMINDER) {
-                    // Notification "Sessiz" action (RE adoption pack): turning
-                    // the reminder off beats a settings hunt. The Settings
-                    // switch reflects the same persisted flag.
+                    // Turning the reminder off directly beats a settings hunt.
+                    // The Settings switch reflects the same persisted flag.
                     val container = (context.applicationContext as RutaApp).container
                     container.settingsRepository.setHourlyReminderEnabled(false)
                     HourlyReminderScheduler.cancel(context)
@@ -116,6 +132,8 @@ class HourlyReminderReceiver : BroadcastReceiver() {
             HourlyReminderScheduler.cancel(context)
             return
         }
+        // Re-arm for the next active daytime hour (skips overnight automatically).
+        HourlyReminderScheduler.schedule(context)
         if (StepService.liveState.value.isRecording) return
 
         val now = LocalDateTime.now()
