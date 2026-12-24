@@ -1,15 +1,15 @@
 # Translation guide
 
-English is the source language. Turkish is the first translation. The app
-follows the system language; on Android 13 and newer the system per-app
-language picker is enabled by `res/xml/locales_config.xml`.
+English is currently the only language in Ruta and serves as the source
+language. Additional translations will be added later. The app follows the
+system language; on Android 13 and newer the system per-app language picker
+is enabled by `res/xml/locales_config.xml`.
 
 ## Files
 
 | Language | File | Role |
 |---|---|---|
 | English (`en`) | `app/src/main/res/values/strings.xml` | Source, always complete |
-| Turkish (`tr`) | `app/src/main/res/values-tr/strings.xml` | First translation |
 
 The default folder has no language suffix. That is what makes English the
 fallback on a device set to a language we do not ship yet.
@@ -48,10 +48,9 @@ the file mask and the placeholders.
   label that happens to share a word gets its own key.
 - Positional placeholders only: `%1$s`, `%2$d`. Never `%s` twice in a
   translatable string.
-- Plurals use `<plurals>` with `one` and `other`. Turkish usually needs only
-  `other`, but English needs both.
+- Plurals use `<plurals>` with `one` and `other`.
 - Units, dates and numbers are localized at the call site with the current
-  locale. Do not bake `tr-TR` into a formatter.
+  locale. Do not bake a specific locale into a formatter.
 - `translatable="false"` is only for the brand and technical identifiers.
   Weblate will hide those keys.
 
@@ -59,20 +58,18 @@ the file mask and the placeholders.
 
 `scripts/check-strings.py` fails on:
 
-- a missing or extra key in Turkish
 - an empty value
-- a placeholder set that differs between English and Turkish
 - a missing `tools:locale="en"` marker
-- a missing language in `locales_config.xml`
+- a missing `en` entry in `locales_config.xml`
 - a manifest that does not reference the locale config
+- for any `values-<code>/strings.xml` folder present: missing or extra keys,
+  placeholder mismatches, or a missing entry in `locales_config.xml`
 
 The gate runs as the first CI step, before Gradle, so a broken string cannot
 reach the APK.
 
 ## Migration policy
 
-Each screen adds its strings to both files in the same commit and uses
-`stringResource` from the first line. Shared surfaces (notifications, widgets,
-export, errors, achievements and journeys) are English-first in code and
-resources; Turkish follows in `values-tr`. The CI gate keeps the resource
-files complete.
+Add all user-facing strings to `values/strings.xml` and use `stringResource`
+from the first line. New translations live in `values-<code>/strings.xml` and
+are validated automatically by the CI gate.

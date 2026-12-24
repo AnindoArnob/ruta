@@ -27,7 +27,6 @@
     <string name="home_goal_reached">Goal reached</string>
     <string name="home_percent">%1$d%%</string>
     <string name="home_minutes_unit">min</string>
-    <string name="home_mode">Mode</string>
     <string name="home_mode_title">Mode</string>
     <string name="home_mode_selected">Selected</string>
     <string name="home_mode_a11y">Mode: %1$s</string>
@@ -97,7 +96,6 @@
     <string name="finish_title_dialog">Walk name</string>
     <string name="finish_save">Save</string>
     <string name="finish_steps">Steps</string>
-    <string name="finish_distance">Distance</string>
     <string name="finish_duration">Time</string>
     <string name="finish_pace">Pace</string>
     <string name="finish_title_morning">Morning walk</string>
@@ -211,7 +209,6 @@
     <string name="settings_goal_dialog_title">Daily step goal</string>
     <string name="settings_done">Done</string>
     <string name="settings_unit">Units</string>
-    <string name="settings_unit_desc">Distance estimates use this unit.</string>
     <string name="settings_stride">Stride length</string>
     <string name="settings_stride_desc">Distance = steps × stride length. Average adult stride is about 0,74 m.</string>
     <string name="settings_stride_from_height">Use height: %1$s m</string>
@@ -252,7 +249,6 @@
     <string name="settings_hc_value_connected">Connected</string>
     <string name="settings_hc_value_off">Not connected</string>
     <string name="settings_hc_value_unavailable">Unavailable</string>
-    <string name="settings_backup">Backup</string>
     <string name="settings_backup_desc">Your data stays on device; you keep the backup. Photos are not included, marker notes are. Import also accepts Google Takeout Fit daily steps (CSV or the Takeout zip) without lowering existing days.</string>
     <string name="settings_backup_json">Create and share JSON backup</string>
     <string name="settings_backup_csv">Share steps as CSV</string>
@@ -286,7 +282,6 @@
     <string name="settings_ai_local_saved">Saved (on-device Gemini Nano)</string>
     <string name="settings_ai_local_test_ok">On-device model OK (Gemini Nano)</string>
     <string name="settings_ai_local_footer_note">Runs locally via Android AICore. Keep Ruta open during generation.</string>
-    <string name="settings_diagnostics">Device status</string>
     <string name="settings_diagnostics_desc">If step counting is not working, you can see why here.</string>
     <string name="settings_diag_sensor">Step sensor</string>
     <string name="settings_diag_activity">Activity permission</string>
@@ -346,7 +341,6 @@
     <string name="widget_today">Today</string>
     <string name="widget_today_streak">Today · %1$d day streak</string>
     <string name="widget_remaining">%1$d%% · %2$s left</string>
-    <string name="widget_steps_percent">%1$s steps · %2$d%%</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_share">Share</string>
     <!-- Audit fixes: a11y, hourly reminder, settings, statuses, badges. -->

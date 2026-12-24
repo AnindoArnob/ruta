@@ -107,7 +107,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.health.connect.client)
     implementation(libs.mlkit.genai.prompt)
-    // Nav/settings icons are hand-drawn Canvas glyphs in DHomeScreen.kt
+    // Nav/settings icons are hand-drawn Canvas glyphs in RutaIcons.kt
     // (material-icons-core lacks History/Map/Tune); no icons-library dep.
 
     testImplementation(libs.junit)

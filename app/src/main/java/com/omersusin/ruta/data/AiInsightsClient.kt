@@ -151,7 +151,7 @@ object AiInsightsClient {
     }
 
     /**
-     * Parses a numeric token that may use English (1,234.56), European/Turkish
+     * Parses a numeric token that may use English (1,234.56), decimal-comma
      * (1.234,56), or plain JSON (1234.56) formatting.
      */
     private fun parseFlexibleNumber(raw: String): Double? {

@@ -67,7 +67,6 @@ import com.omersusin.ruta.ui.components.RutaHaptic
 import com.omersusin.ruta.ui.components.RutaIcon
 import com.omersusin.ruta.ui.components.RutaIconKey
 import com.omersusin.ruta.ui.components.LocalRutaGlassBackdrop
-import com.omersusin.ruta.ui.components.RutaLabel
 import com.omersusin.ruta.ui.components.RutaMapGlassPill
 import com.omersusin.ruta.ui.components.RutaModeButton
 import com.omersusin.ruta.ui.components.RutaNavBar
@@ -79,7 +78,6 @@ import com.omersusin.ruta.ui.components.RutaTrioItem
 import com.omersusin.ruta.ui.components.RutaWeekStrip
 import com.omersusin.ruta.ui.components.rememberRutaGlassBackdropState
 import com.omersusin.ruta.ui.components.rememberRutaHaptics
-import com.omersusin.ruta.ui.theme.InstrumentSans
 import com.omersusin.ruta.ui.theme.RutaMotion
 import com.omersusin.ruta.ui.theme.RutaRadii
 import com.omersusin.ruta.ui.theme.RutaThemeTokens

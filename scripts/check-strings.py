@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Translation gate for Ruta.
 
-English is the source language in values/strings.xml. Turkish lives in
-values-tr/strings.xml. This script fails when the two files disagree on
-keys, empty values or format placeholders, so Weblate or a hand edit can
-never ship a crash from a broken format string.
+English is the source language in values/strings.xml. Any additional
+translation folders (values-<code>/strings.xml) are validated automatically
+for matching keys, non-empty values, matching format placeholders, and
+presence in locales_config.xml.
 
 Run: python3 scripts/check-strings.py
 """
@@ -12,18 +12,42 @@ Run: python3 scripts/check-strings.py
 from __future__ import annotations
 
 import re
-import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = ROOT / "app/src/main/res/values/strings.xml"
-TURKISH = ROOT / "app/src/main/res/values-tr/strings.xml"
-LOCALES = ROOT / "app/src/main/res/xml/locales_config.xml"
+RES = ROOT / "app/src/main/res"
+BASE = RES / "values/strings.xml"
+LOCALES = RES / "xml/locales_config.xml"
 MANIFEST = ROOT / "app/src/main/AndroidManifest.xml"
 
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[a-zA-Z]")
 TOOLS_LOCALE = "{http://schemas.android.com/tools}locale"
+NON_LOCALE_QUALIFIERS = {
+    "night",
+    "land",
+    "port",
+    "dark",
+    "light",
+    "v21",
+    "v23",
+    "v24",
+    "v26",
+    "v27",
+    "v28",
+    "v29",
+    "v30",
+    "v31",
+    "v33",
+    "v34",
+    "v35",
+    "sw600dp",
+    "sw720dp",
+    "large",
+    "xlarge",
+    "normal",
+    "small",
+}
 
 
 def fail(message: str) -> None:
@@ -44,11 +68,7 @@ def load(path: Path) -> tuple[ET.Element, dict[str, str]]:
             continue
         if node.tag == "string":
             values[name] = "".join(node.itertext())
-        elif node.tag == "string-array":
-            values[name] = "\u0000".join(
-                "".join(item.itertext()) for item in node.findall("item")
-            )
-        elif node.tag == "plurals":
+        elif node.tag in ("string-array", "plurals"):
             values[name] = "\u0000".join(
                 "".join(item.itertext()) for item in node.findall("item")
             )
@@ -63,46 +83,67 @@ def placeholders(text: str) -> set[str]:
     return set(PLACEHOLDER.findall(text.replace("%%", "")))
 
 
+def qualifier_to_bcp47(qualifier: str) -> str:
+    # Convert Android values-pt-rBR style qualifier to BCP-47 pt-BR.
+    return re.sub(r"-r([A-Z]{2})$", r"-\1", qualifier)
+
+
 def main() -> None:
     base_root, base = load(BASE)
-    tr_root, tr = load(TURKISH)
 
     if base_root.get(TOOLS_LOCALE) != "en":
-        fail("values/strings.xml must declare tools:locale=\"en\"")
-
-    missing = sorted(base.keys() - tr.keys())
-    if missing:
-        fail("Turkish is missing keys: " + ", ".join(missing))
-
-    extra = sorted(tr.keys() - base.keys())
-    if extra:
-        fail("Turkish has keys that English does not: " + ", ".join(extra))
-
-    for key in sorted(base):
-        base_placeholders = placeholders(base[key])
-        tr_placeholders = placeholders(tr[key])
-        if base_placeholders != tr_placeholders:
-            fail(
-                f"{key}: placeholders differ, English {sorted(base_placeholders)} "
-                f"vs Turkish {sorted(tr_placeholders)}"
-            )
+        fail('values/strings.xml must declare tools:locale="en"')
 
     if not LOCALES.is_file():
         fail("missing app/src/main/res/xml/locales_config.xml")
     locale_root = ET.parse(LOCALES).getroot()
-    locales = {
+    configured_locales = {
         node.get("{http://schemas.android.com/apk/res/android}name")
         for node in locale_root.findall("locale")
     }
-    for code in ("en", "tr"):
-        if code not in locales:
-            fail(f"locales_config.xml is missing {code}")
+    if "en" not in configured_locales:
+        fail("locales_config.xml is missing en")
 
     manifest = MANIFEST.read_text(encoding="utf-8")
     if 'android:localeConfig="@xml/locales_config"' not in manifest:
         fail("AndroidManifest.xml does not reference @xml/locales_config")
 
-    print(f"OK: {len(base)} translatable strings, English base, Turkish complete")
+    checked_locales: list[str] = []
+    for folder in sorted(RES.glob("values-*")):
+        strings_file = folder / "strings.xml"
+        if not strings_file.is_file():
+            continue
+        qualifier = folder.name.removeprefix("values-")
+        if qualifier in NON_LOCALE_QUALIFIERS:
+            continue
+        bcp47 = qualifier_to_bcp47(qualifier)
+        if bcp47 not in configured_locales:
+            fail(f"{strings_file.relative_to(ROOT)} found, but {bcp47} is missing from locales_config.xml")
+
+        _, trans = load(strings_file)
+        missing = sorted(base.keys() - trans.keys())
+        if missing:
+            fail(f"{bcp47} is missing keys: " + ", ".join(missing))
+        extra = sorted(trans.keys() - base.keys())
+        if extra:
+            fail(f"{bcp47} has keys that English does not: " + ", ".join(extra))
+        for key in sorted(base):
+            base_ph = placeholders(base[key])
+            trans_ph = placeholders(trans[key])
+            if base_ph != trans_ph:
+                fail(
+                    f"{bcp47} {key}: placeholders differ, English {sorted(base_ph)} "
+                    f"vs {bcp47} {sorted(trans_ph)}"
+                )
+        checked_locales.append(bcp47)
+
+    if checked_locales:
+        print(
+            f"OK: {len(base)} translatable strings, English base, "
+            f"checked translations: {', '.join(checked_locales)}"
+        )
+    else:
+        print(f"OK: {len(base)} translatable strings, English base only")
 
 
 if __name__ == "__main__":

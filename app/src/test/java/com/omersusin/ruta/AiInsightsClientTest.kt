@@ -23,7 +23,7 @@ class AiInsightsClientTest {
     }
 
     @Test
-    fun numbersGrounded_acceptsTurkishFormatting() {
+    fun numbersGrounded_acceptsDecimalCommaFormatting() {
         val payload = """{"avgStepsLast28":8412.5,"goalSteps":10000}"""
         assertTrue(
             AiInsightsClient.numbersGrounded(

@@ -1,6 +1,5 @@
 package com.omersusin.ruta.data
 
-import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.data.db.RutaDatabase
 import com.omersusin.ruta.data.db.WorkoutEntity
 import java.time.Instant

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -99,7 +97,7 @@ fun rutaDataStyle(size: Float = 18f): androidx.compose.ui.text.TextStyle {
     )
 }
 
-/** Uppercase mono label with the device locale, so Turkish i becomes İ. */
+/** Uppercase mono label formatted with the active device locale. */
 @Composable
 fun RutaLabel(
     text: String,
@@ -231,7 +229,7 @@ fun RutaGoalRuler(
     }
 }
 
-/** Caption row under the ruler: "1.588 adım kaldı" left, "%84" right. */
+/** Caption row under the ruler: remaining steps left, percentage right. */
 @Composable
 fun RutaGoalCaption(
     remainingText: String,
@@ -911,7 +909,7 @@ fun RutaMapGlassPill(
     }
 }
 
-/** Rotated "KAYDEDİLDİ 14:50" stamp on the finish map. */
+/** Rotated "SAVED 14:50" stamp on the finish map. */
 @Composable
 fun RutaStamp(
     text: String,

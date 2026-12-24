@@ -58,8 +58,8 @@ import com.omersusin.ruta.ui.theme.RutaType
 import com.omersusin.ruta.ui.theme.rememberReducedMotion
 
 /**
- * Button label: 18 bold at 1x, grows to 24 at most so the longest Turkish
- * action still fits on one line at font scale 2.
+ * Button label: 18 bold at 1x, grows to 24 at most so long localized
+ * actions still fit on one line at font scale 2.
  */
 @Composable
 private fun buttonTextStyle(): TextStyle {

@@ -105,7 +105,7 @@ object Achievements {
      * Machine readable side of a badge: stable id, shelf family, the
      * [target] in the same unit as [AchievementProgress.current]
      * (steps for step badges, days for streaks, metres for distance
-     * badges, seconds for duration badges) and a short Turkish [unit]
+     * badges, seconds for duration badges) and a short [unit]
      * label for Pass 4 progress text.
      */
     data class BadgeDefinition(

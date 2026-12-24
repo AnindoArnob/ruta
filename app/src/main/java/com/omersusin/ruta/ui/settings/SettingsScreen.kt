@@ -77,7 +77,6 @@ import com.omersusin.ruta.ui.theme.RutaTheme
 import com.omersusin.ruta.ui.theme.RutaThemeTokens
 import com.omersusin.ruta.ui.theme.RutaType
 import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 
