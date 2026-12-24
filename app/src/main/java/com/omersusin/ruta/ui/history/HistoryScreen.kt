@@ -3,6 +3,7 @@ package com.omersusin.ruta.ui.history
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -11,6 +12,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -36,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.omersusin.ruta.R
 import com.omersusin.ruta.data.CalorieEstimator
 import com.omersusin.ruta.data.GeoMath
+import com.omersusin.ruta.data.RouteReplay
 import com.omersusin.ruta.data.db.BreakMarkerEntity
 import com.omersusin.ruta.data.db.RoutePointEntity
 import com.omersusin.ruta.data.db.WorkoutEntity
@@ -1142,8 +1147,7 @@ fun WorkoutDetailContent(
     val numberFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     var expandedMarkerId by remember { mutableStateOf<Long?>(null) }
 
-    // Route replay: the line draws itself point by point with the now-dot
-    // at its head; pausable and cancelable.
+    // Route replay: smooth arc-length interpolation with live speed controls.
     val replayScope = rememberCoroutineScope()
     val replayContext = LocalContext.current
     val reducedMotion = remember(replayContext) {
@@ -1153,35 +1157,74 @@ fun WorkoutDetailContent(
             1f,
         ) == 0f
     }
+    val replayTrack = remember(routePoints) {
+        RouteReplay.buildTrack(routePoints.map { RouteReplay.ReplayPoint(it.latitude, it.longitude) })
+    }
+    val allBreakPoints = remember(breakMarkers) {
+        breakMarkers.map { LatLng(it.latitude, it.longitude) }
+    }
+    val allManualPoints = remember(manualMarkers) {
+        manualMarkers.map { LatLng(it.latitude, it.longitude) }
+    }
+    val breakDistances = remember(replayTrack, allBreakPoints) {
+        RouteReplay.markerDistances(
+            replayTrack,
+            allBreakPoints.map { RouteReplay.ReplayPoint(it.latitude, it.longitude) },
+        )
+    }
+    val markerDistances = remember(replayTrack, allManualPoints) {
+        RouteReplay.markerDistances(
+            replayTrack,
+            allManualPoints.map { RouteReplay.ReplayPoint(it.latitude, it.longitude) },
+        )
+    }
     val replayAnim = remember { Animatable(0f) }
     var replayActive by remember { mutableStateOf(false) }
     var replayPlaying by remember { mutableStateOf(false) }
-    val replayDurationMillis = if (reducedMotion) {
-        1
-    } else {
-        (routePoints.size * 40).coerceIn(3_000, 10_000)
+    var replaySpeed by remember { mutableFloatStateOf(1f) }
+    val replayBaseDurationMs = remember(replayTrack, reducedMotion) {
+        RouteReplay.baseDurationMillis(replayTrack, reducedMotion)
     }
-    LaunchedEffect(replayPlaying) {
+    LaunchedEffect(replayPlaying, replaySpeed, replayBaseDurationMs) {
         if (replayPlaying) {
-            val remaining = ((1f - replayAnim.value) * replayDurationMillis)
-                .toInt().coerceAtLeast(1)
-            replayAnim.animateTo(1f, tween(remaining))
+            val remaining = RouteReplay.remainingDurationMillis(
+                currentFraction = replayAnim.value,
+                baseDurationMs = replayBaseDurationMs,
+                speed = replaySpeed,
+            )
+            replayAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = remaining, easing = LinearEasing),
+            )
             replayPlaying = false
         }
     }
     val shownFraction = if (replayActive) replayAnim.value else 1f
-    val shownCount = if (routePoints.isEmpty()) {
-        0
+    val replayFrame = if (replayActive && routePoints.isNotEmpty()) {
+        RouteReplay.sampleFrame(replayTrack, shownFraction)
     } else {
-        (routePoints.size * shownFraction).toInt()
-            .coerceIn(minOf(2, routePoints.size), routePoints.size)
+        null
     }
-    val shownPoints = if (replayActive && routePoints.isNotEmpty()) {
-        routePoints.take(shownCount)
+    val shownPoints = if (replayFrame != null) {
+        replayFrame.points.map { LatLng(it.latitude, it.longitude) }
     } else {
         routePoints
     }
-    val shownSet = shownPoints.toSet()
+    val shownHead = replayFrame?.head?.let { LatLng(it.latitude, it.longitude) }
+    val shownBreakPoints = if (replayFrame != null) {
+        allBreakPoints.filterIndexed { index, _ ->
+            breakDistances.getOrElse(index) { 0.0 } <= replayFrame.coveredMeters
+        }
+    } else {
+        allBreakPoints
+    }
+    val shownManualPoints = if (replayFrame != null) {
+        allManualPoints.filterIndexed { index, _ ->
+            markerDistances.getOrElse(index) { 0.0 } <= replayFrame.coveredMeters
+        }
+    } else {
+        allManualPoints
+    }
     val paceSecondsPerKm = if (workout.distanceMeters >= 100.0 && workout.durationSeconds > 0) {
         workout.durationSeconds / (workout.distanceMeters / 1000.0)
     } else {
@@ -1244,25 +1287,25 @@ fun WorkoutDetailContent(
                 .background(tokens.mapBg),
         ) {
             RutaMap(
-                nowPoint = if (replayActive) shownPoints.lastOrNull() else null,
+                nowPoint = if (replayActive) shownHead else null,
                 routePoints = shownPoints,
-                breakPoints = breakMarkers
-                    .map { LatLng(it.latitude, it.longitude) }
-                    .filter { !replayActive || it in shownSet },
-                markerPoints = manualMarkers
-                    .map { LatLng(it.latitude, it.longitude) }
-                    .filter { !replayActive || it in shownSet },
+                breakPoints = shownBreakPoints,
+                markerPoints = shownManualPoints,
                 fitBoundsPoints = routePoints,
                 followLocation = false,
+                autoCenterOnNow = false,
                 modifier = Modifier.fillMaxSize(),
             )
         }
 
         if (routePoints.size >= 2) {
             Spacer(Modifier.height(12.dp))
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val replayLabel = when {
                     !replayActive -> stringResource(R.string.history_replay)
@@ -1301,13 +1344,15 @@ fun WorkoutDetailContent(
                     )
                 }
                 if (replayActive) {
-                    Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "%${(shownFraction * 100).toInt()}",
+                        text = stringResource(
+                            R.string.home_percent,
+                            (shownFraction * 100).toInt(),
+                        ),
                         style = rutaDataStyle(13f),
                         color = tokens.muted,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
-                    Spacer(Modifier.weight(1f))
                     Box(
                         modifier = Modifier
                             .heightIn(min = 44.dp)
@@ -1325,6 +1370,41 @@ fun WorkoutDetailContent(
                             text = stringResource(R.string.history_replay_end),
                             style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
                             color = tokens.ink,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RouteReplay.SPEED_OPTIONS.forEach { option ->
+                    val selected = replaySpeed == option
+                    val pillShape = RoundedCornerShape(percent = 50)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(pillShape)
+                            .background(if (selected) tokens.ink else tokens.surface)
+                            .border(
+                                1.dp,
+                                if (selected) tokens.ink else tokens.lineStrong,
+                                pillShape,
+                            )
+                            .rutaPressable(tintAlpha = if (tokens.isDark) 0.06f else 0.045f) {
+                                haptics(RutaHaptic.Light)
+                                replaySpeed = option
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = RouteReplay.speedLabel(option),
+                            style = RutaType.small.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (selected) tokens.paper else tokens.ink,
+                            maxLines = 1,
                         )
                     }
                 }

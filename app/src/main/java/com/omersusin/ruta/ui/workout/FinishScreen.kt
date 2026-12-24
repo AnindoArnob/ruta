@@ -233,6 +233,7 @@ fun FinishContent(
                 routePoints = summary.routePoints,
                 fitBoundsPoints = summary.routePoints,
                 followLocation = false,
+                autoCenterOnNow = false,
                 onScaleChanged = { metersPerPixel = it },
                 modifier = Modifier.fillMaxSize(),
             )

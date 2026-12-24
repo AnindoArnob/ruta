@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -87,14 +89,22 @@ private val FALLBACK_CENTER = LatLng(23.6850, 90.3563)
 private const val FALLBACK_ZOOM = 5.5
 
 /**
- * MapView that returns a blank overlay bitmap for MapLibre snapshots.
- * The stock implementation builds a drawing cache of the whole view,
- * which is unnecessary here: the glass only needs the map content and
- * the cache can be unavailable on hardware accelerated windows.
+ * MapView that returns a blank overlay bitmap for MapLibre snapshots and
+ * keeps parent scroll views from stealing pan/zoom gestures on the map.
  */
 private class RutaMapView(context: Context) : MapView(context) {
     override fun getViewContent(): Bitmap? =
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                parent?.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 }
 
 /**
@@ -162,6 +172,7 @@ fun RutaMap(
     markerPoints: List<LatLng> = emptyList(),
     fitBoundsPoints: List<LatLng> = emptyList(),
     followLocation: Boolean = false,
+    autoCenterOnNow: Boolean = true,
     recenterSignal: Int = 0,
     viewportBottomPadding: Dp = 0.dp,
     onScaleChanged: (Double) -> Unit = {},
@@ -206,21 +217,25 @@ fun RutaMap(
     var nowSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var breakSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var lastBreakCount by remember(mapView) { mutableIntStateOf(-1) }
     var markerSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var lastMarkerCount by remember(mapView) { mutableIntStateOf(-1) }
     var centeredOnce by remember(mapView) { mutableStateOf(false) }
-    var lastRoutePointCount by remember(mapView) { mutableIntStateOf(0) }
+    var lastDrawnNowPoint by remember(mapView) { mutableStateOf<LatLng?>(null) }
+    var nowCleared by remember(mapView) { mutableStateOf(false) }
+    var lastFollowedPoint by remember(mapView) { mutableStateOf<LatLng?>(null) }
     var lastDrawnSegments by remember(mapView) { mutableStateOf<List<List<LatLng>>?>(null) }
     var lastFittedPoints by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnBreaks by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     var lastDrawnMarkers by remember(mapView) { mutableStateOf<List<LatLng>?>(null) }
     val currentNowPoint by rememberUpdatedState(nowPoint)
+    val currentAutoCenterOnNow by rememberUpdatedState(autoCenterOnNow)
     val currentOnScaleChanged by rememberUpdatedState(onScaleChanged)
     var styleLoaded by remember(mapView) { mutableStateOf(false) }
     var showLoadError by remember(mapView) { mutableStateOf(false) }
-    val bottomPaddingPx = with(LocalDensity.current) { viewportBottomPadding.roundToPx() }
+    val density = LocalDensity.current
+    val bottomPaddingPx = with(density) { viewportBottomPadding.roundToPx() }
+    val fitPaddingPx = with(density) { 36.dp.roundToPx() }
     var lastBottomPaddingPx by remember(mapView) { mutableIntStateOf(-1) }
+    var mapSizeTick by remember(mapView) { mutableIntStateOf(0) }
 
     val snapshotRequester = remember(mapView, libreMap, styleLoaded, glassBackdrop) {
         val map = libreMap
@@ -404,8 +419,9 @@ fun RutaMap(
                 // A fix may have arrived before the style finished loading;
                 // center on it now that the camera actually sticks.
                 val point = currentNowPoint
-                if (point != null && !centeredOnce) {
+                if (point != null && !centeredOnce && currentAutoCenterOnNow) {
                     centeredOnce = true
+                    lastFollowedPoint = point
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
                 }
             }
@@ -420,15 +436,20 @@ fun RutaMap(
     }
 
     Box(
-        modifier = modifier.onGloballyPositioned { coordinates ->
-            glassBackdrop?.updateMapBounds(coordinates.boundsInRoot())
-        },
+        modifier = modifier
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0) mapSizeTick += 1
+            }
+            .onGloballyPositioned { coordinates ->
+                glassBackdrop?.updateMapBounds(coordinates.boundsInRoot())
+            },
     ) {
     AndroidView(
         factory = { mapView },
         modifier = Modifier.fillMaxSize(),
         update = {
             val map = libreMap
+            val sizeTick = mapSizeTick
             if (map != null && styleLoaded) {
                 val targetPadding = bottomPaddingPx.coerceIn(
                     0,
@@ -439,14 +460,28 @@ fun RutaMap(
                     map.setPadding(0, 0, 0, targetPadding)
                 }
             }
-            if (fitBoundsPoints.size >= 2 && fitBoundsPoints != lastFittedPoints) {
-                if (map != null && styleLoaded) {
-                    lastFittedPoints = fitBoundsPoints
-                    val boundsBuilder = LatLngBounds.Builder()
-                    fitBoundsPoints.forEach { boundsBuilder.include(it) }
-                    map.moveCamera(
-                        CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 64),
-                    )
+            if (fitBoundsPoints.isNotEmpty() && fitBoundsPoints != lastFittedPoints) {
+                if (map != null && styleLoaded && mapView.width > 0 && mapView.height > 0 && sizeTick >= 0) {
+                    val first = fitBoundsPoints.first()
+                    val singleLocation = fitBoundsPoints.all {
+                        it.latitude == first.latitude && it.longitude == first.longitude
+                    }
+                    val fitted = runCatching {
+                        if (singleLocation) {
+                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(first, 15.0))
+                        } else {
+                            val boundsBuilder = LatLngBounds.Builder()
+                            fitBoundsPoints.forEach { boundsBuilder.include(it) }
+                            val maxPad = (minOf(mapView.width, mapView.height) / 4).coerceAtLeast(0)
+                            val pad = fitPaddingPx.coerceAtMost(maxPad)
+                            map.moveCamera(
+                                CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), pad),
+                            )
+                        }
+                    }.isSuccess
+                    if (fitted) {
+                        lastFittedPoints = fitBoundsPoints
+                    }
                 }
             }
             if (markerPoints != lastDrawnMarkers) {
@@ -501,20 +536,37 @@ fun RutaMap(
                 }
             }
             val point = nowPoint
-            if (point != null) {
-                nowSource?.setGeoJson(
-                    FeatureCollection.fromFeatures(
-                        listOf(
-                            Feature.fromGeometry(
-                                Point.fromLngLat(point.longitude, point.latitude),
+            if (point == null) {
+                val source = nowSource
+                if (source != null && !nowCleared) {
+                    source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                    lastDrawnNowPoint = null
+                    nowCleared = true
+                }
+            } else {
+                val source = nowSource
+                if (source != null && (point != lastDrawnNowPoint || nowCleared)) {
+                    source.setGeoJson(
+                        FeatureCollection.fromFeatures(
+                            listOf(
+                                Feature.fromGeometry(
+                                    Point.fromLngLat(point.longitude, point.latitude),
+                                ),
                             ),
                         ),
-                    ),
-                )
-                val map = libreMap
-                if (map != null && styleLoaded && (followLocation || !centeredOnce)) {
-                    centeredOnce = true
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
+                    )
+                    lastDrawnNowPoint = point
+                    nowCleared = false
+                }
+                if (map != null && styleLoaded && autoCenterOnNow) {
+                    if (!centeredOnce) {
+                        centeredOnce = true
+                        lastFollowedPoint = point
+                        map.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 15.0))
+                    } else if (followLocation && point != lastFollowedPoint) {
+                        lastFollowedPoint = point
+                        map.animateCamera(CameraUpdateFactory.newLatLng(point), 250)
+                    }
                 }
             }
         },
