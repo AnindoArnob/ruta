@@ -27,6 +27,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -168,11 +170,14 @@ class StepService : Service(), SensorEventListener {
     @Volatile private var widgetDirty: Boolean = false
 
     // Step-write coalescing (single-threaded on sensorScope).
+    @Volatile private var bootCount: Int? = null
     private var lastSeenRawStepValue: Long? = null
+    private var lastSeenAtMillis: Long? = null
     private var pendingRawValue: Long? = null
     private var pendingEpochDay: Long = 0L
     private var pendingHourOfDay: Int = 0
     private var pendingAtMillis: Long = 0L
+    private var pendingElapsedSinceBootMillis: Long? = null
     private var lastPersistedEpochDay: Long = 0L
     private var lastPersistedHourOfDay: Int = -1
     private var lastStepFlushAtMillis: Long = 0L
@@ -394,6 +399,10 @@ class StepService : Service(), SensorEventListener {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
         powerManager = getSystemService(PowerManager::class.java)
+        bootCount = runCatching {
+            Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+                .takeIf { it >= 0 }
+        }.getOrNull()
         notificationManager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Step counting", NotificationManager.IMPORTANCE_LOW),
         )
@@ -638,12 +647,16 @@ class StepService : Service(), SensorEventListener {
         val day = pendingEpochDay
         val hour = pendingHourOfDay
         val atMillis = pendingAtMillis
+        val elapsedSinceBoot = pendingElapsedSinceBootMillis
         pendingRawValue = null
+        pendingElapsedSinceBootMillis = null
         repository.recordSensorReading(
             rawValue = raw,
             epochDay = day,
             hourOfDay = hour,
             nowMillis = atMillis,
+            bootCount = bootCount,
+            elapsedSinceBootMillis = elapsedSinceBoot,
         )
         lastPersistedEpochDay = day
         lastPersistedHourOfDay = hour
@@ -658,19 +671,26 @@ class StepService : Service(), SensorEventListener {
         val epochDay = now.toLocalDate().toEpochDay()
         val hourOfDay = now.hour
         val nowMillis = System.currentTimeMillis()
+        val elapsedSinceBoot = SystemClock.elapsedRealtime()
+        val currentBoot = bootCount
         sensorScope.launch {
             val delta: Long
             val seen = lastSeenRawStepValue
             if (seen == null) {
                 // First event in this process: reconcile directly against Room baseline.
-                delta = repository.recordSensorReading(
+                val result = repository.recordSensorReading(
                     rawValue = rawValue,
                     epochDay = epochDay,
                     hourOfDay = hourOfDay,
                     nowMillis = nowMillis,
+                    bootCount = currentBoot,
+                    elapsedSinceBootMillis = elapsedSinceBoot,
                 )
-                lastSeenRawStepValue = rawValue
+                delta = result.delta
+                lastSeenRawStepValue = result.nextRawValue
+                lastSeenAtMillis = nowMillis
                 pendingRawValue = null
+                pendingElapsedSinceBootMillis = null
                 lastPersistedEpochDay = epochDay
                 lastPersistedHourOfDay = hourOfDay
                 lastStepFlushAtMillis = nowMillis
@@ -681,21 +701,39 @@ class StepService : Service(), SensorEventListener {
                 ) {
                     flushPendingStepsInternal(repository)
                 }
-                delta = StepDeltaCalculator.delta(seen, rawValue)
-                lastSeenRawStepValue = rawValue
+                val result = StepDeltaCalculator.evaluate(
+                    previousRaw = seen,
+                    raw = rawValue,
+                    previousBootCount = currentBoot,
+                    currentBootCount = currentBoot,
+                    previousAtMillis = lastSeenAtMillis,
+                    nowMillis = nowMillis,
+                    elapsedSinceBootMillis = elapsedSinceBoot,
+                )
+                // Ignore same-boot drops and transient zeros without poisoning baselines or counters.
+                if (result.isAnomaly && result.nextRawValue == seen) {
+                    return@launch
+                }
+                delta = result.delta
+                lastSeenRawStepValue = result.nextRawValue
+                lastSeenAtMillis = nowMillis
                 val shouldFlushNow =
-                    recordingWorkoutId != null ||
+                    result.isAnomaly ||
+                        recordingWorkoutId != null ||
                         lastStepFlushAtMillis == 0L ||
                         lastPersistedEpochDay != epochDay ||
                         lastPersistedHourOfDay != hourOfDay ||
                         nowMillis - lastStepFlushAtMillis >= STEP_FLUSH_INTERVAL_MS
                 if (shouldFlushNow) {
                     pendingRawValue = null
+                    pendingElapsedSinceBootMillis = null
                     repository.recordSensorReading(
                         rawValue = rawValue,
                         epochDay = epochDay,
                         hourOfDay = hourOfDay,
                         nowMillis = nowMillis,
+                        bootCount = currentBoot,
+                        elapsedSinceBootMillis = elapsedSinceBoot,
                     )
                     lastPersistedEpochDay = epochDay
                     lastPersistedHourOfDay = hourOfDay
@@ -705,6 +743,7 @@ class StepService : Service(), SensorEventListener {
                     pendingEpochDay = epochDay
                     pendingHourOfDay = hourOfDay
                     pendingAtMillis = nowMillis
+                    pendingElapsedSinceBootMillis = elapsedSinceBoot
                 }
             }
             val shouldPublishWorkout = synchronized(stateLock) {

@@ -138,23 +138,46 @@ class StepRepository(private val database: RutaDatabase) {
      * bucket and sensor baseline happens in a single transaction, so a
      * process death can never leave counters half-updated.
      */
-    /** @return steps added by this reading (0 for a baseline reading). */
+    /** @return evaluated result (delta added, persisted baseline, and anomaly flag). */
     suspend fun recordSensorReading(
         rawValue: Long,
         epochDay: Long,
         hourOfDay: Int,
         nowMillis: Long,
-    ): Long {
+        bootCount: Int? = null,
+        elapsedSinceBootMillis: Long? = null,
+    ): StepDeltaCalculator.StepReadingResult {
         return database.withTransaction {
             val previous = dao.getSensorState()
-            val delta = StepDeltaCalculator.delta(previous?.lastRawValue, rawValue)
-            dao.upsertSensorState(SensorStateEntity(lastRawValue = rawValue))
-            if (delta > 0L) {
+            val result = StepDeltaCalculator.evaluate(
+                previousRaw = previous?.lastRawValue,
+                raw = rawValue,
+                previousBootCount = previous?.lastBootCount,
+                currentBootCount = bootCount,
+                previousAtMillis = previous?.lastUpdatedAtMillis,
+                nowMillis = nowMillis,
+                elapsedSinceBootMillis = elapsedSinceBootMillis,
+            )
+            val keptStaleBaseline = result.isAnomaly &&
+                previous != null &&
+                result.nextRawValue == previous.lastRawValue
+            dao.upsertSensorState(
+                SensorStateEntity(
+                    lastRawValue = result.nextRawValue,
+                    lastBootCount = bootCount ?: previous?.lastBootCount,
+                    lastUpdatedAtMillis = if (keptStaleBaseline) {
+                        previous?.lastUpdatedAtMillis ?: nowMillis
+                    } else {
+                        nowMillis
+                    },
+                ),
+            )
+            if (result.delta > 0L) {
                 val day = dao.getDay(epochDay)
                 dao.upsertDay(
                     DailyStepsEntity(
                         epochDay = epochDay,
-                        steps = (day?.steps ?: 0L) + delta,
+                        steps = (day?.steps ?: 0L) + result.delta,
                         updatedAtMillis = nowMillis,
                         manuallyCorrected = day?.manuallyCorrected ?: false,
                     ),
@@ -164,11 +187,11 @@ class StepRepository(private val database: RutaDatabase) {
                     HourlyStepsEntity(
                         epochDay = epochDay,
                         hourOfDay = hourOfDay,
-                        steps = (hour?.steps ?: 0L) + delta,
+                        steps = (hour?.steps ?: 0L) + result.delta,
                     ),
                 )
             }
-            delta
+            result
         }
     }
 }

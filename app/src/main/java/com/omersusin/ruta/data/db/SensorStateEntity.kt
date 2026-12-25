@@ -12,4 +12,6 @@ import androidx.room.PrimaryKey
 data class SensorStateEntity(
     @PrimaryKey val id: Int = 1,
     val lastRawValue: Long,
+    val lastBootCount: Int? = null,
+    val lastUpdatedAtMillis: Long? = null,
 )

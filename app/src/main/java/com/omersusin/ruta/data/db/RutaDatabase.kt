@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutePointEntity::class,
         BreakMarkerEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class RutaDatabase : RoomDatabase() {
@@ -86,6 +86,14 @@ abstract class RutaDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `workouts` ADD COLUMN `title` TEXT")
                 db.execSQL("ALTER TABLE `workouts` ADD COLUMN `note` TEXT")
+            }
+        }
+
+        /** v7 -> v8: track boot count and timestamp to block OEM step counter spikes. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sensor_state` ADD COLUMN `lastBootCount` INTEGER")
+                db.execSQL("ALTER TABLE `sensor_state` ADD COLUMN `lastUpdatedAtMillis` INTEGER")
             }
         }
 
